@@ -1,69 +1,169 @@
-import Image from "next/image";
+import Link from "next/link";
+import Navbar from "@/components/Navbar";
+import HeroSearch from "@/components/HeroSearch";
+import CategoryCard from "@/components/CategoryCard";
+import Footer from "@/components/Footer";
+import { CATEGORIES } from "@/data/categories";
+import { TOOLS_TRAY_ITEMS } from "@/data/navigation";
 
-export default function Home() {
+const PLATFORM_HIGHLIGHTS = [
+  {
+    id: "feature-pyqs",
+    href: "/pyqs",
+    title: "Previous Year Questions",
+    desc: "Original practice question sets organised by subject, term, and topic.",
+  },
+  {
+    id: "feature-notes",
+    href: "/resources",
+    title: "Subject Notes",
+    desc: "Concise unit-wise notes and formula summaries aligned with core syllabi.",
+  },
+  {
+    id: "feature-tools",
+    href: "/tools",
+    title: "Academic Planners & Calculators",
+    desc: "Course grade calculator, target score predictor, and CGPA simulator.",
+  },
+  {
+    id: "feature-structure",
+    href: "/streams",
+    title: "Structured Taxonomy",
+    desc: "Subjects organised by stream, semester, and level for effortless navigation.",
+  },
+];
+
+export default function HomePage() {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+    <>
+      <Navbar />
+
+      <main id="main-content" className="flex-1">
+        {/* Hero + Search */}
+        <HeroSearch />
+
+        {/* Streams section */}
+        <section
+          aria-labelledby="streams-heading"
+          className="mx-auto max-w-[1100px] px-5 pt-10 pb-12"
+        >
+          <div className="mb-7 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <h2
+                id="streams-heading"
+                className="mt-0 mb-1 text-[1.1rem] font-semibold text-[var(--color-text-primary)]"
+              >
+                Browse by Stream
+              </h2>
+              <p className="m-0 text-sm text-[var(--color-text-secondary)]">
+                Select your engineering discipline to find relevant PYQs, notes,
+                and tools.
+              </p>
+            </div>
+            <Link
+              href="/streams"
+              className="text-xs font-medium text-[var(--color-accent)] no-underline hover:text-[var(--color-accent-hover)]"
             >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+              View all streams →
+            </Link>
+          </div>
+
+          {/* Category cards grid */}
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4">
+            {CATEGORIES.map((category) => (
+              <CategoryCard key={category.slug} category={category} />
+            ))}
+          </div>
+        </section>
+
+        {/* Academic Tools strip */}
+        <section
+          aria-labelledby="tools-heading"
+          className="mx-auto max-w-[1100px] px-5 pb-12"
+        >
+          <div className="mb-5 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <h2
+                id="tools-heading"
+                className="mt-0 mb-1 text-[1.1rem] font-semibold text-[var(--color-text-primary)]"
+              >
+                Academic Tools
+              </h2>
+              <p className="m-0 text-sm text-[var(--color-text-secondary)]">
+                Interactive calculators and planning utilities ready to run in
+                your browser.
+              </p>
+            </div>
+            <Link
+              href="/tools"
+              className="text-xs font-medium text-[var(--color-accent)] no-underline hover:text-[var(--color-accent-hover)]"
             >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
+              Open Grade Calculator →
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {TOOLS_TRAY_ITEMS.map((tool) => (
+              <Link
+                key={tool.href}
+                href={tool.href}
+                className="group flex flex-col justify-between rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 no-underline shadow-[var(--shadow-card)] transition-[border-color,box-shadow,transform] duration-150 ease-out hover:-translate-y-0.5 hover:border-[var(--color-accent)] hover:shadow-[var(--shadow-card-hover)]"
+              >
+                <div>
+                  <div className="mb-2.5 flex items-center justify-between gap-2">
+                    <span className="rounded bg-[var(--color-accent-light)] px-2 py-0.5 text-[0.7rem] font-semibold tracking-wide text-[var(--color-accent)]">
+                      {tool.badge}
+                    </span>
+                    <span className="text-xs text-[var(--color-text-muted)] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[var(--color-accent)]">
+                      →
+                    </span>
+                  </div>
+                  <h3 className="mt-0 mb-1 text-[0.95rem] font-semibold text-[var(--color-text-primary)]">
+                    {tool.title}
+                  </h3>
+                  <p className="m-0 text-xs leading-relaxed text-[var(--color-text-secondary)]">
+                    {tool.description}
+                  </p>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+
+        {/* What you'll find section */}
+        <section
+          aria-labelledby="features-heading"
+          className="border-y border-[var(--color-border)] bg-[var(--color-bg-surface)] px-5 py-10"
+        >
+          <div className="mx-auto max-w-[1100px]">
+            <h2
+              id="features-heading"
+              className="mt-0 mb-6 text-[1.1rem] font-semibold text-[var(--color-text-primary)]"
+            >
+              What you&apos;ll find on EXCELL
+            </h2>
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4">
+              {PLATFORM_HIGHLIGHTS.map((feature) => (
+                <Link
+                  key={feature.id}
+                  id={feature.id}
+                  href={feature.href}
+                  className="block rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-muted)] p-4 no-underline transition-colors duration-150 hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-surface)]"
+                >
+                  <h3 className="mt-0 mb-1.5 text-[0.9rem] font-semibold text-[var(--color-text-primary)]">
+                    {feature.title}
+                  </h3>
+                  <p className="m-0 text-[0.835rem] leading-relaxed text-[var(--color-text-secondary)]">
+                    {feature.desc}
+                  </p>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
       </main>
-    </div>
+
+      <Footer />
+    </>
   );
 }
