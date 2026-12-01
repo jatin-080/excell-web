@@ -1,7 +1,16 @@
 /**
  * Typed Supabase PostgreSQL schema definitions matching:
- *   supabase/migrations/202612010001_initial_taxonomy_schema.sql
+ *   - supabase/migrations/202612010001_initial_taxonomy_schema.sql
+ *   - supabase/migrations/001_quiz_schema.sql
  */
+
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[];
 
 export type UserRole = "student" | "contributor" | "moderator" | "admin";
 
@@ -31,7 +40,17 @@ export type StorageProvider = "supabase" | "r2" | "inline_preview";
 
 export type BookmarkResourceKind = "pyq" | "note";
 
-export interface InstitutionRow {
+export type QuizDbSubject =
+  | "Basic Circuits"
+  | "Digital Logic & Systems"
+  | "Engineering Math"
+  | "C Programming";
+
+export type QuizDbLevel = "Foundation" | "Intermediate" | "Advanced";
+
+export type QuizDbQuestionType = "MCQ" | "MSQ" | "NAT";
+
+export type InstitutionRow = {
   id: string;
   slug: string;
   name: string;
@@ -41,9 +60,9 @@ export interface InstitutionRow {
   is_active: boolean;
   created_at: string;
   updated_at: string;
-}
+};
 
-export interface StreamRow {
+export type StreamRow = {
   id: string;
   slug: string;
   name: string;
@@ -53,9 +72,9 @@ export interface StreamRow {
   is_active: boolean;
   created_at: string;
   updated_at: string;
-}
+};
 
-export interface ProfileRow {
+export type ProfileRow = {
   id: string;
   display_name: string | null;
   role: UserRole;
@@ -63,9 +82,9 @@ export interface ProfileRow {
   preferred_stream_id: string | null;
   created_at: string;
   updated_at: string;
-}
+};
 
-export interface SubjectRow {
+export type SubjectRow = {
   id: string;
   stream_id: string;
   institution_id: string | null;
@@ -81,9 +100,9 @@ export interface SubjectRow {
   created_by: string | null;
   created_at: string;
   updated_at: string;
-}
+};
 
-export interface TopicRow {
+export type TopicRow = {
   id: string;
   subject_id: string;
   slug: string;
@@ -93,9 +112,9 @@ export interface TopicRow {
   is_active: boolean;
   created_at: string;
   updated_at: string;
-}
+};
 
-export interface PyqPaperRow {
+export type PyqPaperRow = {
   id: string;
   subject_id: string;
   institution_id: string | null;
@@ -120,9 +139,9 @@ export interface PyqPaperRow {
   rejection_reason: string | null;
   created_at: string;
   updated_at: string;
-}
+};
 
-export interface StudyNoteRow {
+export type StudyNoteRow = {
   id: string;
   subject_id: string;
   topic_id: string | null;
@@ -146,18 +165,93 @@ export interface StudyNoteRow {
   rejection_reason: string | null;
   created_at: string;
   updated_at: string;
-}
+};
 
-export interface ResourceBookmarkRow {
+export type ResourceBookmarkRow = {
   id: string;
   user_id: string;
   resource_kind: BookmarkResourceKind;
   pyq_id: string | null;
   note_id: string | null;
   created_at: string;
-}
+};
 
-export interface Database {
+export type QuizQuestionRow = {
+  id: string;
+  subject: QuizDbSubject;
+  topic: string;
+  level: QuizDbLevel;
+  exam_type: string;
+  question_type: QuizDbQuestionType;
+  prompt: string;
+  options: Json;
+  correct_answer: Json;
+  explanation: string;
+  marks: number;
+  negative_marks: number;
+  is_active: boolean;
+  created_at: string;
+};
+
+export type QuizQuestionCatalogRow = {
+  id: string;
+  subject: QuizDbSubject;
+  topic: string;
+  level: QuizDbLevel;
+  exam_type: string;
+  question_type: QuizDbQuestionType;
+  prompt: string;
+  options: Json;
+  marks: number;
+  negative_marks: number;
+};
+
+export type QuizAttemptRow = {
+  id: string;
+  user_id: string;
+  question_ids: string[];
+  question_count: number;
+  started_at: string;
+  submitted_at: string | null;
+  duration_seconds: number | null;
+  max_marks: number;
+  score: number | null;
+  correct_count: number | null;
+  incorrect_count: number | null;
+  unanswered_count: number | null;
+};
+
+export type QuizAttemptAnswerRow = {
+  attempt_id: string;
+  question_id: string;
+  selected_answer: Json | null;
+  answered_at: string;
+  subject: string;
+  topic: string;
+  level: string;
+  max_marks: number;
+  is_correct: boolean | null;
+  score_awarded: number | null;
+  correct_answer: Json | null;
+  explanation: string | null;
+};
+
+export type QuizTopicAnalyticsRow = {
+  user_id: string;
+  subject: string;
+  topic: string;
+  total_questions: number;
+  answered_questions: number;
+  correct_questions: number;
+  incorrect_questions: number;
+  skipped_questions: number;
+  score_earned: number;
+  marks_available: number;
+  accuracy_pct: number | null;
+  score_pct: number | null;
+};
+
+export type Database = {
   public: {
     Tables: {
       institutions: {
@@ -166,6 +260,7 @@ export interface Database {
           id?: string;
         };
         Update: Partial<Omit<InstitutionRow, "id" | "created_at" | "updated_at">>;
+        Relationships: [];
       };
       streams: {
         Row: StreamRow;
@@ -173,11 +268,13 @@ export interface Database {
           id?: string;
         };
         Update: Partial<Omit<StreamRow, "id" | "created_at" | "updated_at">>;
+        Relationships: [];
       };
       profiles: {
         Row: ProfileRow;
         Insert: Omit<ProfileRow, "created_at" | "updated_at">;
         Update: Partial<Omit<ProfileRow, "id" | "created_at" | "updated_at">>;
+        Relationships: [];
       };
       subjects: {
         Row: SubjectRow;
@@ -185,6 +282,7 @@ export interface Database {
           id?: string;
         };
         Update: Partial<Omit<SubjectRow, "id" | "created_at" | "updated_at">>;
+        Relationships: [];
       };
       topics: {
         Row: TopicRow;
@@ -192,6 +290,7 @@ export interface Database {
           id?: string;
         };
         Update: Partial<Omit<TopicRow, "id" | "created_at" | "updated_at">>;
+        Relationships: [];
       };
       pyq_papers: {
         Row: PyqPaperRow;
@@ -211,6 +310,7 @@ export interface Database {
           is_published?: false;
         };
         Update: Partial<Omit<PyqPaperRow, "id" | "created_at" | "updated_at">>;
+        Relationships: [];
       };
       study_notes: {
         Row: StudyNoteRow;
@@ -230,15 +330,67 @@ export interface Database {
           is_published?: false;
         };
         Update: Partial<Omit<StudyNoteRow, "id" | "created_at" | "updated_at">>;
+        Relationships: [];
       };
       resource_bookmarks: {
         Row: ResourceBookmarkRow;
         Insert: Omit<ResourceBookmarkRow, "id" | "created_at"> & { id?: string };
-        Update: never;
+        Update: Record<string, never>;
+        Relationships: [];
+      };
+      quiz_questions: {
+        Row: QuizQuestionRow;
+        Insert: Omit<
+          QuizQuestionRow,
+          "created_at" | "is_active" | "negative_marks"
+        > & {
+          is_active?: boolean;
+          negative_marks?: number;
+        };
+        Update: Pick<QuizQuestionRow, "is_active">;
+        Relationships: [];
+      };
+      quiz_attempts: {
+        Row: QuizAttemptRow;
+        Insert: {
+          question_ids: string[];
+          user_id?: string;
+        };
+        Update: Record<string, never>;
+        Relationships: [];
+      };
+      quiz_attempt_answers: {
+        Row: QuizAttemptAnswerRow;
+        Insert: {
+          attempt_id: string;
+          question_id: string;
+          selected_answer?: Json | null;
+        };
+        Update: Record<string, never>;
+        Relationships: [];
+      };
+    };
+    Views: {
+      quiz_question_catalog: {
+        Row: QuizQuestionCatalogRow;
+        Relationships: [];
+      };
+      quiz_topic_analytics: {
+        Row: QuizTopicAnalyticsRow;
+        Relationships: [];
+      };
+    };
+    Functions: {
+      submit_quiz_attempt: {
+        Args: {
+          p_attempt_id: string;
+          p_answers?: Record<string, Json>;
+        };
+        Returns: QuizAttemptRow;
       };
     };
   };
-}
+};
 
 export type PublicTableName = keyof Database["public"]["Tables"];
 export type TableRow<T extends PublicTableName> =

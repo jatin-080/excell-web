@@ -7,20 +7,24 @@ import {
   formatCorrectAnswerDisplay,
   formatDuration,
   hasAnswerValue,
+  parseNatInput,
   scoreQuestionAttempt,
 } from "@/services/quizService";
-import type {
-  QuestionStatus,
-  QuizQuestion,
-  QuizSessionConfig,
-  QuizUiTheme,
-  UserAnswer,
+import {
+  OPTION_IDS,
+  type OptionId,
+  type QuestionStatus,
+  type QuizQuestion,
+  type QuizSessionConfig,
+  type QuizUiTheme,
+  type UserAnswer,
 } from "@/types/quiz";
 
 export interface PracticeExamViewProps {
   config: QuizSessionConfig;
   questions: QuizQuestion[];
   uiTheme: QuizUiTheme;
+  isSubmitting?: boolean;
   onChangeUiTheme: (theme: QuizUiTheme) => void;
   onExit: () => void;
   onSubmit: (payload: {
@@ -110,12 +114,14 @@ export default function PracticeExamView({
   config,
   questions,
   uiTheme,
+  isSubmitting = false,
   onChangeUiTheme,
   onExit,
   onSubmit,
 }: PracticeExamViewProps) {
   const [currentIdx, setCurrentIdx] = useState<number>(0);
   const [answers, setAnswers] = useState<Record<string, UserAnswer>>({});
+  const [natDraftMap, setNatDraftMap] = useState<Record<string, string>>({});
   const [statusMap, setStatusMap] = useState<Record<string, QuestionStatus>>(
     () => createInitialStatusMap(questions)
   );
@@ -226,9 +232,18 @@ export default function PracticeExamView({
     config.mode === "exam" && remainingSec > 60 && remainingSec <= 180;
 
   const currentAnswer = answers[activeQuestion.id] ?? null;
+  const currentNatDraft =
+    natDraftMap[activeQuestion.id] ??
+    (typeof currentAnswer === "number" ? String(currentAnswer) : "");
+  const isNatDraftIncomplete =
+    activeQuestion.type === "NAT" &&
+    currentNatDraft.trim().length > 0 &&
+    parseNatInput(currentNatDraft) === null;
   const currentQTimeSec = timeSpentMap[activeQuestion.id] ?? 0;
+  const canRevealInline =
+    config.mode === "practice" && activeQuestion.correctAnswer !== undefined;
   const isAnswerRevealed =
-    config.mode === "practice" && Boolean(revealedAnswers[activeQuestion.id]);
+    canRevealInline && Boolean(revealedAnswers[activeQuestion.id]);
 
   const livePreviewScore = isAnswerRevealed
     ? scoreQuestionAttempt(
@@ -252,7 +267,7 @@ export default function PracticeExamView({
     setMobilePaletteOpen(false);
   }
 
-  function handleSelectMcqOption(optionId: string) {
+  function handleSelectMcqOption(optionId: OptionId) {
     const qId = activeQuestion.id;
     setAnswers((prev) => ({ ...prev, [qId]: optionId }));
     setStatusMap((prev) => ({
@@ -264,14 +279,17 @@ export default function PracticeExamView({
     }));
   }
 
-  function handleToggleMsqOption(optionId: string) {
+  function handleToggleMsqOption(optionId: OptionId) {
     const qId = activeQuestion.id;
-    const existing = Array.isArray(answers[qId]) ? (answers[qId] as string[]) : [];
+    const existing = Array.isArray(answers[qId]) ? answers[qId] : [];
     const nextList = existing.includes(optionId)
       ? existing.filter((id) => id !== optionId)
-      : [...existing, optionId].sort();
+      : Array.from(new Set([...existing, optionId])).sort();
 
-    setAnswers((prev) => ({ ...prev, [qId]: nextList }));
+    setAnswers((prev) => ({
+      ...prev,
+      [qId]: nextList.length > 0 ? nextList : null,
+    }));
     const hasSelection = nextList.length > 0;
     setStatusMap((prev) => {
       const wasMarked =
@@ -285,8 +303,10 @@ export default function PracticeExamView({
 
   function handleNatInputChange(rawValue: string) {
     const qId = activeQuestion.id;
-    setAnswers((prev) => ({ ...prev, [qId]: rawValue }));
-    const hasVal = rawValue.trim().length > 0;
+    setNatDraftMap((prev) => ({ ...prev, [qId]: rawValue }));
+    const parsedNumeric = parseNatInput(rawValue);
+    setAnswers((prev) => ({ ...prev, [qId]: parsedNumeric }));
+    const hasVal = parsedNumeric !== null;
     setStatusMap((prev) => {
       const wasMarked =
         prev[qId] === "marked_review" || prev[qId] === "answered_marked";
@@ -298,8 +318,7 @@ export default function PracticeExamView({
   }
 
   function handleNatKeypadPress(key: string) {
-    const current =
-      typeof currentAnswer === "string" ? currentAnswer : "";
+    const current = currentNatDraft;
     if (key === "BACKSPACE") {
       handleNatInputChange(current.slice(0, -1));
       return;
@@ -349,11 +368,12 @@ export default function PracticeExamView({
   function handleClearResponse() {
     const qId = activeQuestion.id;
     setAnswers((prev) => ({ ...prev, [qId]: null }));
+    setNatDraftMap((prev) => ({ ...prev, [qId]: "" }));
     setStatusMap((prev) => ({ ...prev, [qId]: "not_answered" }));
   }
 
   function handleToggleShowAnswer() {
-    if (config.mode !== "practice") return;
+    if (!canRevealInline) return;
     const qId = activeQuestion.id;
     setRevealedAnswers((prev) => ({ ...prev, [qId]: !prev[qId] }));
   }
@@ -770,7 +790,7 @@ export default function PracticeExamView({
 
             {/* Question Body */}
             <div className="p-4 sm:p-6">
-              <p className="mt-0 mb-5 text-[1rem] leading-relaxed font-medium text-inherit sm:text-[1.06rem]">
+              <p className="mt-0 mb-5 text-[1rem] leading-relaxed font-medium break-words whitespace-pre-wrap text-inherit sm:text-[1.06rem]">
                 {activeQuestion.prompt}
               </p>
 
@@ -781,11 +801,12 @@ export default function PracticeExamView({
                     Select one option for Question {currentIdx + 1}
                   </legend>
                   <div className="space-y-2.5">
-                    {activeQuestion.options.map((opt) => {
-                      const selected = currentAnswer === opt.id;
+                    {activeQuestion.options.map((optText, idx) => {
+                      const optId = OPTION_IDS[idx];
+                      const selected = currentAnswer === optId;
                       return (
                         <label
-                          key={opt.id}
+                          key={optId}
                           className={`flex cursor-pointer items-start gap-3 border p-3.5 text-sm transition-colors ${
                             isTcs ? "rounded" : "rounded-lg"
                           } ${
@@ -802,11 +823,11 @@ export default function PracticeExamView({
                             type="radio"
                             name={`q-${activeQuestion.id}`}
                             checked={selected}
-                            onChange={() => handleSelectMcqOption(opt.id)}
+                            onChange={() => handleSelectMcqOption(optId)}
                             className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-[#2c5b8c]"
                           />
-                          <span className="font-bold">{opt.id}.</span>
-                          <span className="leading-relaxed">{opt.text}</span>
+                          <span className="font-bold">{optId}.</span>
+                          <span className="leading-relaxed">{optText}</span>
                         </label>
                       );
                     })}
@@ -821,13 +842,14 @@ export default function PracticeExamView({
                     Select ALL applicable options:
                   </legend>
                   <div className="space-y-2.5">
-                    {activeQuestion.options.map((opt) => {
+                    {activeQuestion.options.map((optText, idx) => {
+                      const optId = OPTION_IDS[idx];
                       const selected =
                         Array.isArray(currentAnswer) &&
-                        currentAnswer.includes(opt.id);
+                        currentAnswer.includes(optId);
                       return (
                         <label
-                          key={opt.id}
+                          key={optId}
                           className={`flex cursor-pointer items-start gap-3 border p-3.5 text-sm transition-colors ${
                             isTcs ? "rounded" : "rounded-lg"
                           } ${
@@ -843,11 +865,11 @@ export default function PracticeExamView({
                           <input
                             type="checkbox"
                             checked={selected}
-                            onChange={() => handleToggleMsqOption(opt.id)}
+                            onChange={() => handleToggleMsqOption(optId)}
                             className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-[#2c5b8c]"
                           />
-                          <span className="font-bold">{opt.id}.</span>
-                          <span className="leading-relaxed">{opt.text}</span>
+                          <span className="font-bold">{optId}.</span>
+                          <span className="leading-relaxed">{optText}</span>
                         </label>
                       );
                     })}
@@ -868,15 +890,21 @@ export default function PracticeExamView({
                     id={`nat-input-${activeQuestion.id}`}
                     type="text"
                     inputMode="decimal"
-                    value={typeof currentAnswer === "string" ? currentAnswer : ""}
+                    value={currentNatDraft}
                     onChange={(e) => handleNatInputChange(e.target.value)}
-                    placeholder="Type number (e.g. 5 or 2.5)"
+                    placeholder="Type number (e.g. 6 or 53.625)"
                     className={`w-full border px-3.5 py-2.5 font-mono text-base font-semibold focus:outline-none ${
                       isTcs
                         ? "rounded border-[#64748b] bg-white focus:border-[#2c5b8c]"
                         : "rounded-lg border-[var(--color-border)] bg-[var(--color-bg-base)] focus:border-[var(--color-border-focus)] focus:bg-[var(--color-bg-surface)]"
                     }`}
                   />
+                  {isNatDraftIncomplete && (
+                    <p className="mt-1 mb-0 text-xs text-amber-700">
+                      Enter a complete finite number (e.g. 6 or 0.25) to record
+                      this response.
+                    </p>
+                  )}
 
                   {/* CBT On-screen Numeric Keypad */}
                   <div className="mt-3 grid grid-cols-3 gap-1.5 rounded-lg border border-slate-200 bg-slate-50 p-2.5">
@@ -942,9 +970,11 @@ export default function PracticeExamView({
                       </span>
                     </span>
                   </div>
-                  <p className="mt-2 mb-0 text-sm leading-relaxed text-slate-800">
-                    {activeQuestion.explanation}
-                  </p>
+                  {activeQuestion.explanation && (
+                    <p className="mt-2 mb-0 text-sm leading-relaxed text-slate-800">
+                      {activeQuestion.explanation}
+                    </p>
+                  )}
                 </div>
               )}
             </div>
@@ -984,7 +1014,7 @@ export default function PracticeExamView({
                 Clear Response
               </button>
 
-              {config.mode === "practice" && (
+              {canRevealInline ? (
                 <button
                   type="button"
                   onClick={handleToggleShowAnswer}
@@ -996,6 +1026,18 @@ export default function PracticeExamView({
                 >
                   {isAnswerRevealed ? "Hide Answer" : "Show Answer"}
                 </button>
+              ) : (
+                config.mode === "practice" && (
+                  <span
+                    className={`rounded px-2.5 py-1.5 text-[0.72rem] font-medium ${
+                      isTcs
+                        ? "border border-[#cbd5e1] bg-white text-[#475569]"
+                        : "border border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-muted)]"
+                    }`}
+                  >
+                    Keys unlock on Submit
+                  </span>
+                )
               )}
             </div>
 
@@ -1029,14 +1071,15 @@ export default function PracticeExamView({
 
               <button
                 type="button"
+                disabled={isSubmitting}
                 onClick={() => setSubmitModalOpen(true)}
-                className={`cursor-pointer border-0 px-4 py-2 text-xs font-bold text-white ${
+                className={`cursor-pointer border-0 px-4 py-2 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-50 ${
                   isTcs
                     ? "rounded bg-[#198754] hover:bg-[#157347]"
                     : "rounded-lg bg-emerald-600 hover:bg-emerald-700"
                 }`}
               >
-                Submit
+                {isSubmitting ? "Submitting..." : "Submit"}
               </button>
             </div>
           </div>
@@ -1177,10 +1220,11 @@ export default function PracticeExamView({
               </button>
               <button
                 type="button"
+                disabled={isSubmitting}
                 onClick={handleConfirmSubmit}
-                className="cursor-pointer rounded-lg border-0 bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+                className="cursor-pointer rounded-lg border-0 bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                Confirm &amp; Submit
+                {isSubmitting ? "Submitting..." : "Confirm & Submit"}
               </button>
             </div>
           </div>

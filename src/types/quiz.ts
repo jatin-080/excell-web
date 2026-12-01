@@ -1,18 +1,34 @@
 /**
- * Backend-ready TypeScript interfaces for the Quiz Practice & Mock Test Simulator.
- * Designed so static mock data and localStorage attempt persistence can be swapped
- * cleanly for Supabase queries without rewriting UI components.
+ * TypeScript interfaces for the Quiz Practice & Mock Test Simulator.
+ * Strictly aligned with `supabase/migrations/001_quiz_schema.sql`:
+ * - MCQ answers: "A" | "B" | "C" | "D"
+ * - MSQ answers: array of distinct "A".."D" strings (order-independent)
+ * - NAT answers: numeric value (number)
  */
 
 export type QuestionType = "MCQ" | "MSQ" | "NAT";
 
-export type QuizLevel = "Foundation" | "Intermediate" | "Advanced";
+export type OptionId = "A" | "B" | "C" | "D";
 
-export type QuizExamType =
-  | "Quiz 1"
-  | "Quiz 2"
-  | "End Term"
-  | "Custom Practice";
+export const OPTION_IDS: readonly OptionId[] = ["A", "B", "C", "D"] as const;
+
+export type Subject =
+  | "Basic Circuits"
+  | "Digital Logic & Systems"
+  | "Engineering Math"
+  | "C Programming";
+
+export type QuizSubject = Subject;
+
+export type Level = "Foundation" | "Intermediate" | "Advanced";
+
+export type QuizLevel = Level;
+
+export type QuizLevelFilter = QuizLevel | "All Levels";
+
+export type ExamType = "Engineering Mock";
+
+export type QuizExamType = ExamType | "Custom Practice" | (string & {});
 
 export type QuizMode = "practice" | "exam";
 
@@ -25,48 +41,92 @@ export type QuestionStatus =
   | "marked_review"
   | "answered_marked";
 
-export interface QuizOption {
-  id: string;
-  text: string;
-}
-
-export interface NatAnswerSpec {
-  value: number;
-  tolerance: number;
-  unit?: string;
-}
+export type McqAnswer = OptionId;
+export type MsqAnswer = OptionId[];
+export type NatAnswer = number;
 
 /**
- * - MCQ: single option id (e.g. "B")
- * - MSQ: sorted array of option ids (e.g. ["A", "B"])
- * - NAT: numeric answer specification with optional tolerance and unit
+ * - MCQ: single option id ("A" | "B" | "C" | "D")
+ * - MSQ: array of distinct option ids (order-independent)
+ * - NAT: numeric value (number)
  */
-export type CorrectAnswer = string | string[] | NatAnswerSpec;
+export type CorrectAnswer = McqAnswer | MsqAnswer | NatAnswer;
 
 /**
- * - MCQ: option id string (e.g. "B")
- * - MSQ: array of option id strings (e.g. ["A", "B"])
- * - NAT: raw numeric input string (e.g. "2.5")
+ * - MCQ: single option id ("A" | "B" | "C" | "D")
+ * - MSQ: array of distinct option ids (order-independent)
+ * - NAT: numeric value (number)
+ * - Unanswered: null
  */
-export type UserAnswer = string | string[] | null;
+export type UserAnswer = McqAnswer | MsqAnswer | NatAnswer | null;
 
-export interface QuizQuestion {
+interface QuizQuestionBase {
   id: string;
-  subject: string;
+  subject: QuizSubject;
   topic: string;
   level: QuizLevel;
-  examType: Exclude<QuizExamType, "Custom Practice"> | "Custom Practice";
-  type: QuestionType;
+  examType: QuizExamType;
   prompt: string;
-  options: QuizOption[];
-  correctAnswer: CorrectAnswer;
-  explanation: string;
   marks: number;
   negativeMarks: number;
 }
 
+/**
+ * Full question record with answer key and explanation (seed/offline fallback).
+ */
+export type MockQuestion =
+  | (QuizQuestionBase & {
+      examType: ExamType;
+      marks: 1 | 2;
+      type: "MCQ";
+      options: [string, string, string, string];
+      correctAnswer: OptionId;
+      explanation: string;
+    })
+  | (QuizQuestionBase & {
+      examType: ExamType;
+      marks: 1 | 2;
+      type: "MSQ";
+      options: [string, string, string, string];
+      correctAnswer: [OptionId, OptionId, ...OptionId[]];
+      explanation: string;
+    })
+  | (QuizQuestionBase & {
+      examType: ExamType;
+      marks: 1 | 2;
+      type: "NAT";
+      options: [];
+      correctAnswer: number;
+      explanation: string;
+    });
+
+/**
+ * Client-facing question shape.
+ * When fetched from `quiz_question_catalog` before submission, `correctAnswer`
+ * and `explanation` are omitted by the server and populated only after grading.
+ */
+export type QuizQuestion =
+  | (QuizQuestionBase & {
+      type: "MCQ";
+      options: [string, string, string, string];
+      correctAnswer?: OptionId;
+      explanation?: string;
+    })
+  | (QuizQuestionBase & {
+      type: "MSQ";
+      options: [string, string, string, string];
+      correctAnswer?: OptionId[];
+      explanation?: string;
+    })
+  | (QuizQuestionBase & {
+      type: "NAT";
+      options: [];
+      correctAnswer?: number;
+      explanation?: string;
+    });
+
 export interface QuizSessionConfig {
-  level: QuizLevel;
+  level: QuizLevelFilter;
   examType: QuizExamType;
   subjects: string[];
   mode: QuizMode;
@@ -76,9 +136,9 @@ export interface QuizSessionConfig {
 }
 
 export interface QuizFilterOptions {
-  levels: QuizLevel[];
+  levels: QuizLevelFilter[];
   examTypes: QuizExamType[];
-  subjects: string[];
+  subjects: QuizSubject[];
   totalQuestions: number;
   questionCountBySubject: Record<string, number>;
 }
@@ -94,6 +154,11 @@ export interface QuestionAttemptDetail {
   marksAwarded: number;
   maxMarks: number;
   negativeMarksDeducted: number;
+  subject?: string;
+  topic?: string;
+  level?: QuizLevel;
+  correctAnswer?: CorrectAnswer;
+  explanation?: string;
 }
 
 export interface QuizAttemptRecord {
@@ -105,6 +170,7 @@ export interface QuizAttemptRecord {
   accuracy: number;
   totalTimeSec: number;
   details: QuestionAttemptDetail[];
+  source?: "local" | "supabase";
 }
 
 export type PerformanceBand = "Strong" | "Moderate" | "Needs Revision";

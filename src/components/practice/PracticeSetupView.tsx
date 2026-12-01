@@ -7,7 +7,7 @@ import type {
   QuizAttemptRecord,
   QuizExamType,
   QuizFilterOptions,
-  QuizLevel,
+  QuizLevelFilter,
   QuizMode,
   QuizSessionConfig,
   QuizUiTheme,
@@ -20,6 +20,7 @@ export interface PracticeSetupViewProps {
   matchedMarks: number;
   uiTheme: QuizUiTheme;
   attemptHistory: QuizAttemptRecord[];
+  dataMode?: "supabase" | "local";
   isLoading: boolean;
   onChangeConfig: (next: QuizSessionConfig) => void;
   onChangeUiTheme: (theme: QuizUiTheme) => void;
@@ -28,7 +29,7 @@ export interface PracticeSetupViewProps {
   onClearHistory: () => void;
 }
 
-const DURATION_OPTIONS_MIN = [10, 15, 20, 30];
+const DURATION_OPTIONS_MIN = [15, 30, 45, 60];
 
 export default function PracticeSetupView({
   filters,
@@ -37,6 +38,7 @@ export default function PracticeSetupView({
   matchedMarks,
   uiTheme,
   attemptHistory,
+  dataMode = "local",
   isLoading,
   onChangeConfig,
   onChangeUiTheme,
@@ -66,7 +68,7 @@ export default function PracticeSetupView({
     });
   }
 
-  function handleLevelChange(level: QuizLevel) {
+  function handleLevelChange(level: QuizLevelFilter) {
     onChangeConfig({ ...config, level, questionIds: undefined });
   }
 
@@ -85,8 +87,8 @@ export default function PracticeSetupView({
   function handleResetDefaults() {
     onChangeConfig({
       ...config,
-      level: "Foundation",
-      examType: "Custom Practice",
+      level: "All Levels",
+      examType: filters.examTypes[0] ?? "Engineering Mock",
       subjects: [...filters.subjects],
       questionIds: undefined,
     });
@@ -182,7 +184,7 @@ export default function PracticeSetupView({
             <span className="mb-2 block text-sm font-medium text-[var(--color-text-secondary)]">
               Difficulty Level
             </span>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {filters.levels.map((lvl) => {
                 const active = config.level === lvl;
                 return (
@@ -208,7 +210,13 @@ export default function PracticeSetupView({
             <span className="mb-2 block text-sm font-medium text-[var(--color-text-secondary)]">
               Exam Type
             </span>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div
+              className={`grid gap-2 ${
+                filters.examTypes.length <= 2
+                  ? "grid-cols-2"
+                  : "grid-cols-2 sm:grid-cols-4"
+              }`}
+            >
               {filters.examTypes.map((type) => {
                 const active = config.examType === type;
                 return (
@@ -370,15 +378,15 @@ export default function PracticeSetupView({
                 No questions match the selected filter combination yet.
               </p>
               <p className="mt-1 mb-2.5 text-xs text-amber-800">
-                The starter bank currently includes {filters.totalQuestions}{" "}
-                Foundation-level questions across 4 subjects.
+                The question bank includes {filters.totalQuestions} questions
+                across 4 subjects (Engineering Math starts at Intermediate).
               </p>
               <button
                 type="button"
                 onClick={handleResetDefaults}
                 className="cursor-pointer rounded-md border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
               >
-                Reset to Foundation &amp; All Subjects
+                Reset to All Levels &amp; All Subjects
               </button>
             </div>
           ) : (
@@ -423,15 +431,26 @@ export default function PracticeSetupView({
             aria-label="Past attempts and progress"
             className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)] sm:p-5"
           >
-            <div className="mb-3 flex items-center justify-between gap-2">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h2 className="m-0 text-lg font-semibold text-[var(--color-text-primary)]">
                 Past Attempts / Progress
               </h2>
-              {attemptHistory.length > 0 && (
-                <span className="rounded-full bg-[var(--color-accent-light)] px-2.5 py-0.5 text-xs font-semibold text-[var(--color-accent)]">
-                  {attemptHistory.length} saved
+              <div className="flex items-center gap-1.5">
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[0.68rem] font-semibold ${
+                    dataMode === "supabase"
+                      ? "bg-emerald-100 text-emerald-800"
+                      : "bg-[var(--color-bg-muted)] text-[var(--color-text-secondary)]"
+                  }`}
+                >
+                  {dataMode === "supabase" ? "Cloud Synced" : "Guest / Local"}
                 </span>
-              )}
+                {attemptHistory.length > 0 && (
+                  <span className="rounded-full bg-[var(--color-accent-light)] px-2.5 py-0.5 text-xs font-semibold text-[var(--color-accent)]">
+                    {attemptHistory.length} saved
+                  </span>
+                )}
+              </div>
             </div>
 
             {attemptHistory.length === 0 ? (
@@ -441,8 +460,8 @@ export default function PracticeSetupView({
                 </p>
                 <p className="m-0 text-xs leading-relaxed text-[var(--color-text-secondary)]">
                   Complete any Practice or Exam session to save your score
-                  history locally and unlock accuracy trends, topic strength
-                  breakdowns, and question-by-question pacing insights.
+                  history and unlock accuracy trends, topic strength breakdowns,
+                  and question-by-question pacing insights.
                 </p>
               </div>
             ) : (
@@ -530,41 +549,43 @@ export default function PracticeSetupView({
                   })}
                 </div>
 
-                {/* Clear history */}
-                <div className="mt-3 flex items-center justify-end border-t border-[var(--color-border)] pt-3">
-                  {confirmClear ? (
-                    <div className="flex items-center gap-2 text-xs">
-                      <span className="text-[var(--color-text-secondary)]">
-                        Clear saved history?
-                      </span>
+                {/* Clear history (local guest attempts only) */}
+                {dataMode === "local" && (
+                  <div className="mt-3 flex items-center justify-end border-t border-[var(--color-border)] pt-3">
+                    {confirmClear ? (
+                      <div className="flex items-center gap-2 text-xs">
+                        <span className="text-[var(--color-text-secondary)]">
+                          Clear saved history?
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfirmClear(false);
+                            onClearHistory();
+                          }}
+                          className="cursor-pointer rounded border-0 bg-rose-600 px-2.5 py-1 font-semibold text-white hover:bg-rose-700"
+                        >
+                          Yes, Clear
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmClear(false)}
+                          className="cursor-pointer rounded border border-[var(--color-border)] bg-white px-2.5 py-1 font-medium text-[var(--color-text-secondary)]"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
                       <button
                         type="button"
-                        onClick={() => {
-                          setConfirmClear(false);
-                          onClearHistory();
-                        }}
-                        className="cursor-pointer rounded border-0 bg-rose-600 px-2.5 py-1 font-semibold text-white hover:bg-rose-700"
+                        onClick={() => setConfirmClear(true)}
+                        className="cursor-pointer rounded border-0 bg-transparent px-1 py-0.5 text-xs font-medium text-[var(--color-text-muted)] hover:text-rose-600"
                       >
-                        Yes, Clear
+                        Clear local history
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmClear(false)}
-                        className="cursor-pointer rounded border border-[var(--color-border)] bg-white px-2.5 py-1 font-medium text-[var(--color-text-secondary)]"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmClear(true)}
-                      className="cursor-pointer rounded border-0 bg-transparent px-1 py-0.5 text-xs font-medium text-[var(--color-text-muted)] hover:text-rose-600"
-                    >
-                      Clear local history
-                    </button>
-                  )}
-                </div>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </section>

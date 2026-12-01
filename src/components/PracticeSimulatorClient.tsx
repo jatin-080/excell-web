@@ -7,15 +7,16 @@ import PracticeExamView from "@/components/practice/PracticeExamView";
 import PracticeInstructionsView from "@/components/practice/PracticeInstructionsView";
 import PracticeSetupView from "@/components/practice/PracticeSetupView";
 import {
-  buildQuizAttemptRecord,
   clearAttemptHistory,
   fetchQuestionsByIds,
   fetchQuizQuestions,
   getAttemptHistory,
   getAvailableFilters,
+  getQuizServiceMode,
   readSavedUiTheme,
-  saveQuizAttempt,
   saveUiTheme,
+  startQuizAttempt,
+  submitQuizAttempt,
 } from "@/services/quizService";
 import type {
   QuestionStatus,
@@ -35,29 +36,29 @@ export interface PracticeSimulatorClientProps {
 }
 
 const DEFAULT_FILTERS: QuizFilterOptions = {
-  levels: ["Foundation", "Intermediate", "Advanced"],
-  examTypes: ["Quiz 1", "Quiz 2", "End Term", "Custom Practice"],
+  levels: ["All Levels", "Foundation", "Intermediate", "Advanced"],
+  examTypes: ["Engineering Mock", "Custom Practice"],
   subjects: [
     "Basic Circuits",
-    "Digital Logic",
+    "Digital Logic & Systems",
     "Engineering Math",
     "C Programming",
   ],
-  totalQuestions: 10,
+  totalQuestions: 30,
   questionCountBySubject: {
-    "Basic Circuits": 3,
-    "Digital Logic": 3,
-    "Engineering Math": 2,
-    "C Programming": 2,
+    "Basic Circuits": 10,
+    "Digital Logic & Systems": 10,
+    "Engineering Math": 5,
+    "C Programming": 5,
   },
 };
 
 const DEFAULT_CONFIG: QuizSessionConfig = {
-  level: "Foundation",
-  examType: "Custom Practice",
+  level: "All Levels",
+  examType: "Engineering Mock",
   subjects: DEFAULT_FILTERS.subjects,
   mode: "practice",
-  durationSec: 20 * 60,
+  durationSec: 45 * 60,
 };
 
 const UI_THEME_EVENT = "excell-practice-ui-theme-change";
@@ -84,6 +85,7 @@ export default function PracticeSimulatorClient({
   const [activeExamQuestions, setActiveExamQuestions] = useState<
     QuizQuestion[]
   >([]);
+  const [activeAttemptId, setActiveAttemptId] = useState<string | null>(null);
   const [activeAttempt, setActiveAttempt] = useState<QuizAttemptRecord | null>(
     null
   );
@@ -93,7 +95,10 @@ export default function PracticeSimulatorClient({
   const [isPastAttemptReview, setIsPastAttemptReview] =
     useState<boolean>(false);
   const [attemptHistory, setAttemptHistory] = useState<QuizAttemptRecord[]>([]);
+  const [dataMode, setDataMode] = useState<"supabase" | "local">("local");
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isStartingExam, setIsStartingExam] = useState<boolean>(false);
+  const [isSubmittingExam, setIsSubmittingExam] = useState<boolean>(false);
   const [examSessionKey, setExamSessionKey] = useState<number>(1);
 
   const uiTheme = useSyncExternalStore<QuizUiTheme>(
@@ -109,16 +114,19 @@ export default function PracticeSimulatorClient({
     }
   }
 
-  // Initial load of filters, matching questions, and localStorage attempt history
+  // Initial load of mode, filters, matching questions, and attempt history
   useEffect(() => {
     let active = true;
     void (async () => {
-      const [loadedFilters, initialQuestions, history] = await Promise.all([
-        getAvailableFilters(),
-        fetchQuizQuestions(DEFAULT_CONFIG),
-        getAttemptHistory(),
-      ]);
+      const [mode, loadedFilters, initialQuestions, history] =
+        await Promise.all([
+          getQuizServiceMode(),
+          getAvailableFilters(),
+          fetchQuizQuestions(DEFAULT_CONFIG),
+          getAttemptHistory(),
+        ]);
       if (!active) return;
+      setDataMode(mode);
       setFilters(loadedFilters);
       setConfig((prev) => ({
         ...prev,
@@ -163,11 +171,21 @@ export default function PracticeSimulatorClient({
     scrollPageTop();
   }
 
-  function handleStartExam() {
-    if (activeExamQuestions.length === 0) return;
-    setExamSessionKey((k) => k + 1);
-    setStage("exam");
-    scrollPageTop();
+  async function handleStartExam() {
+    if (activeExamQuestions.length === 0 || isStartingExam) return;
+    setIsStartingExam(true);
+    try {
+      const { attemptId, mode } = await startQuizAttempt(
+        activeExamQuestions.map((q) => q.id)
+      );
+      setActiveAttemptId(attemptId);
+      setDataMode(mode);
+      setExamSessionKey((k) => k + 1);
+      setStage("exam");
+      scrollPageTop();
+    } finally {
+      setIsStartingExam(false);
+    }
   }
 
   async function handleSubmitExam(payload: {
@@ -176,32 +194,36 @@ export default function PracticeSimulatorClient({
     statusMap: Record<string, QuestionStatus>;
     totalTimeSec: number;
   }) {
-    const attemptId = `attempt-${Date.now()}`;
-    const timestamp = new Date().toISOString();
+    if (isSubmittingExam) return;
+    setIsSubmittingExam(true);
+    try {
+      const { record, reviewQuestions, history, mode } =
+        await submitQuizAttempt({
+          attemptId: activeAttemptId ?? undefined,
+          config,
+          questions: activeExamQuestions,
+          answers: payload.answers,
+          timeSpentMap: payload.timeSpentMap,
+          statusMap: payload.statusMap,
+          totalTimeSec: payload.totalTimeSec,
+        });
 
-    const record = buildQuizAttemptRecord({
-      id: attemptId,
-      timestamp,
-      config,
-      questions: activeExamQuestions,
-      answers: payload.answers,
-      timeSpentMap: payload.timeSpentMap,
-      statusMap: payload.statusMap,
-      totalTimeSec: payload.totalTimeSec,
-    });
-
-    const updatedHistory = await saveQuizAttempt(record);
-    setAttemptHistory(updatedHistory);
-    setActiveAttempt(record);
-    setActiveReviewQuestions(activeExamQuestions);
-    setIsPastAttemptReview(false);
-    setStage("analytics");
-    scrollPageTop();
+      setDataMode(mode);
+      setAttemptHistory(history);
+      setActiveAttempt(record);
+      setActiveReviewQuestions(reviewQuestions);
+      setActiveAttemptId(null);
+      setIsPastAttemptReview(false);
+      setStage("analytics");
+      scrollPageTop();
+    } finally {
+      setIsSubmittingExam(false);
+    }
   }
 
   async function handleInspectAttempt(attempt: QuizAttemptRecord) {
     const ids = attempt.details.map((d) => d.questionId);
-    const loadedQuestions = await fetchQuestionsByIds(ids);
+    const loadedQuestions = await fetchQuestionsByIds(ids, attempt.id);
     setActiveAttempt(attempt);
     setActiveReviewQuestions(loadedQuestions);
     setIsPastAttemptReview(true);
@@ -213,6 +235,7 @@ export default function PracticeSimulatorClient({
     if (incorrectIds.length === 0) return;
     const retakeConfig: QuizSessionConfig = {
       ...config,
+      level: "All Levels",
       examType: "Custom Practice",
       questionIds: incorrectIds,
       durationSec: Math.max(5, incorrectIds.length * 2) * 60,
@@ -226,6 +249,7 @@ export default function PracticeSimulatorClient({
     setConfig(retakeConfig);
     setMatchedQuestions(retakeQuestions);
     setActiveExamQuestions(retakeQuestions);
+    setActiveAttemptId(null);
     setStage("instructions");
     scrollPageTop();
   }
@@ -237,10 +261,13 @@ export default function PracticeSimulatorClient({
       title: undefined,
     };
     setConfig(resetConfig);
-    const [freshMatched, freshHistory] = await Promise.all([
+    setActiveAttemptId(null);
+    const [mode, freshMatched, freshHistory] = await Promise.all([
+      getQuizServiceMode(),
       fetchQuizQuestions(resetConfig),
       getAttemptHistory(),
     ]);
+    setDataMode(mode);
     setMatchedQuestions(freshMatched);
     setAttemptHistory(freshHistory);
     setStage("setup");
@@ -259,6 +286,7 @@ export default function PracticeSimulatorClient({
         config={config}
         questions={activeExamQuestions}
         uiTheme={uiTheme}
+        isSubmitting={isSubmittingExam}
         onChangeUiTheme={handleChangeUiTheme}
         onExit={handleReturnToSetup}
         onSubmit={handleSubmitExam}
@@ -280,6 +308,7 @@ export default function PracticeSimulatorClient({
             matchedMarks={matchedMarks}
             uiTheme={uiTheme}
             attemptHistory={attemptHistory}
+            dataMode={dataMode}
             isLoading={isLoading}
             onChangeConfig={handleConfigChange}
             onChangeUiTheme={handleChangeUiTheme}
@@ -294,6 +323,7 @@ export default function PracticeSimulatorClient({
             config={config}
             questions={activeExamQuestions}
             uiTheme={uiTheme}
+            isStarting={isStartingExam}
             onChangeUiTheme={handleChangeUiTheme}
             onBack={() => {
               setStage("setup");

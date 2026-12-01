@@ -8,11 +8,12 @@ import {
   formatDuration,
   formatUserAnswerDisplay,
 } from "@/services/quizService";
-import type {
-  PerformanceBand,
-  QuestionAttemptDetail,
-  QuizAttemptRecord,
-  QuizQuestion,
+import {
+  OPTION_IDS,
+  type PerformanceBand,
+  type QuestionAttemptDetail,
+  type QuizAttemptRecord,
+  type QuizQuestion,
 } from "@/types/quiz";
 
 export interface PracticeAnalyticsViewProps {
@@ -1135,6 +1136,13 @@ function ReviewQuestionCard({
     ? "border-emerald-200 bg-emerald-50 text-emerald-800"
     : "border-rose-200 bg-rose-50 text-rose-800";
 
+  const resolvedQuestion = (
+    question.correctAnswer !== undefined || detail.correctAnswer === undefined
+      ? question
+      : { ...question, correctAnswer: detail.correctAnswer }
+  ) as QuizQuestion;
+  const resolvedExplanation = resolvedQuestion.explanation ?? detail.explanation;
+
   return (
     <article className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-base)] p-4 sm:p-5">
       {/* Meta header */}
@@ -1144,13 +1152,13 @@ function ReviewQuestionCard({
             Q{questionNumber}
           </span>
           <span className="rounded bg-[var(--color-accent-light)] px-2 py-0.5 text-[0.7rem] font-semibold text-[var(--color-accent)]">
-            {question.subject}
+            {resolvedQuestion.subject}
           </span>
           <span className="rounded border border-[var(--color-border)] bg-white px-2 py-0.5 text-[0.7rem] font-medium text-[var(--color-text-secondary)]">
-            {question.topic}
+            {resolvedQuestion.topic}
           </span>
           <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[0.65rem] font-bold text-slate-700">
-            {question.type}
+            {resolvedQuestion.type}
           </span>
           {detail.isMarkedForReview && (
             <span className="rounded border border-violet-200 bg-violet-50 px-2 py-0.5 text-[0.68rem] font-semibold text-violet-700">
@@ -1178,20 +1186,21 @@ function ReviewQuestionCard({
       </div>
 
       {/* Prompt */}
-      <p className="mt-0 mb-3 text-sm leading-relaxed font-medium text-[var(--color-text-primary)] sm:text-[0.95rem]">
-        {question.prompt}
+      <p className="mt-0 mb-3 text-sm leading-relaxed font-medium break-words whitespace-pre-wrap text-[var(--color-text-primary)] sm:text-[0.95rem]">
+        {resolvedQuestion.prompt}
       </p>
 
       {/* Options list for MCQ / MSQ */}
-      {question.options.length > 0 && (
+      {resolvedQuestion.options.length > 0 && (
         <div className="mb-3 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-          {question.options.map((opt) => {
-            const isExpected = Array.isArray(question.correctAnswer)
-              ? question.correctAnswer.includes(opt.id)
-              : question.correctAnswer === opt.id;
+          {resolvedQuestion.options.map((optText, idx) => {
+            const optId = OPTION_IDS[idx];
+            const isExpected = Array.isArray(resolvedQuestion.correctAnswer)
+              ? resolvedQuestion.correctAnswer.includes(optId)
+              : resolvedQuestion.correctAnswer === optId;
             const isChosen = Array.isArray(detail.selectedAnswer)
-              ? detail.selectedAnswer.includes(opt.id)
-              : detail.selectedAnswer === opt.id;
+              ? detail.selectedAnswer.includes(optId)
+              : detail.selectedAnswer === optId;
 
             let optClass =
               "border-[var(--color-border)] bg-white text-[var(--color-text-secondary)]";
@@ -1205,11 +1214,11 @@ function ReviewQuestionCard({
 
             return (
               <div
-                key={opt.id}
+                key={optId}
                 className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-xs ${optClass}`}
               >
-                <span className="font-bold">{opt.id}.</span>
-                <span className="flex-1">{opt.text}</span>
+                <span className="font-bold">{optId}.</span>
+                <span className="flex-1">{optText}</span>
                 {isExpected && (
                   <span className="shrink-0 text-[0.68rem] font-bold text-emerald-700">
                     ✓ Correct
@@ -1233,7 +1242,7 @@ function ReviewQuestionCard({
             Your Answer:{" "}
           </span>
           <span className="font-semibold text-[var(--color-text-primary)]">
-            {formatUserAnswerDisplay(question, detail.selectedAnswer)}
+            {formatUserAnswerDisplay(resolvedQuestion, detail.selectedAnswer)}
           </span>
         </div>
         <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2">
@@ -1241,18 +1250,20 @@ function ReviewQuestionCard({
             Correct Answer:{" "}
           </span>
           <span className="font-bold text-emerald-950">
-            {formatCorrectAnswerDisplay(question)}
+            {formatCorrectAnswerDisplay(resolvedQuestion)}
           </span>
         </div>
       </div>
 
       {/* Explanation */}
-      <div className="rounded-lg border border-[var(--color-border)] bg-white p-3 text-xs leading-relaxed text-[var(--color-text-secondary)] sm:text-[0.83rem]">
-        <strong className="text-[var(--color-text-primary)]">
-          Explanation:{" "}
-        </strong>
-        {question.explanation}
-      </div>
+      {resolvedExplanation && (
+        <div className="rounded-lg border border-[var(--color-border)] bg-white p-3 text-xs leading-relaxed text-[var(--color-text-secondary)] sm:text-[0.83rem]">
+          <strong className="text-[var(--color-text-primary)]">
+            Explanation:{" "}
+          </strong>
+          {resolvedExplanation}
+        </div>
+      )}
     </article>
   );
 }

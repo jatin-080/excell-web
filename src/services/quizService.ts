@@ -1,33 +1,66 @@
-import { MOCK_QUESTIONS } from "@/data/mockQuestions";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { mockQuestions } from "@/data/mockQuestions";
+import { getSupabaseClient, type Database } from "@/lib/supabase";
 import type {
-  NatAnswerSpec,
-  PerformanceBand,
-  QuestionAttemptDetail,
-  QuestionStatus,
-  QuizAnalyticsSummary,
-  QuizAttemptRecord,
-  QuizExamType,
-  QuizFilterOptions,
-  QuizLevel,
-  QuizQuestion,
-  QuizSessionConfig,
-  QuizUiTheme,
-  SubjectPerformanceItem,
-  TopicPerformanceItem,
-  UserAnswer,
+  Json,
+  QuizAttemptAnswerRow,
+  QuizAttemptRow,
+  QuizQuestionCatalogRow,
+  QuizTopicAnalyticsRow,
+} from "@/lib/supabase/types";
+import {
+  OPTION_IDS,
+  type CorrectAnswer,
+  type OptionId,
+  type PerformanceBand,
+  type QuestionAttemptDetail,
+  type QuestionStatus,
+  type QuestionType,
+  type QuizAnalyticsSummary,
+  type QuizAttemptRecord,
+  type QuizExamType,
+  type QuizFilterOptions,
+  type QuizLevel,
+  type QuizLevelFilter,
+  type QuizQuestion,
+  type QuizSessionConfig,
+  type QuizSubject,
+  type QuizUiTheme,
+  type SubjectPerformanceItem,
+  type TopicPerformanceItem,
+  type UserAnswer,
 } from "@/types/quiz";
 
 const ATTEMPT_HISTORY_STORAGE_KEY = "excell_practice_attempt_history_v1";
+const ATTEMPT_META_STORAGE_KEY = "excell_practice_attempt_meta_v1";
 const UI_THEME_STORAGE_KEY = "excell_practice_ui_theme_v1";
 const MAX_STORED_ATTEMPTS = 50;
 
-const ALL_LEVELS: QuizLevel[] = ["Foundation", "Intermediate", "Advanced"];
-const ALL_EXAM_TYPES: QuizExamType[] = [
-  "Quiz 1",
-  "Quiz 2",
-  "End Term",
-  "Custom Practice",
+const CANONICAL_SUBJECTS: readonly QuizSubject[] = [
+  "Basic Circuits",
+  "Digital Logic & Systems",
+  "Engineering Math",
+  "C Programming",
 ];
+const ALL_LEVEL_FILTERS: readonly QuizLevelFilter[] = [
+  "All Levels",
+  "Foundation",
+  "Intermediate",
+  "Advanced",
+];
+const VALID_LEVELS: readonly QuizLevel[] = [
+  "Foundation",
+  "Intermediate",
+  "Advanced",
+];
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+interface StoredAttemptMeta {
+  config: QuizSessionConfig;
+  timeSpentMap: Record<string, number>;
+  statusMap: Record<string, QuestionStatus>;
+}
 
 function isBrowser(): boolean {
   return typeof window !== "undefined";
@@ -35,6 +68,32 @@ function isBrowser(): boolean {
 
 function roundTwo(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+function isOptionId(value: unknown): value is OptionId {
+  return value === "A" || value === "B" || value === "C" || value === "D";
+}
+
+function isQuizSubject(value: unknown): value is QuizSubject {
+  return (
+    typeof value === "string" &&
+    (CANONICAL_SUBJECTS as readonly string[]).includes(value)
+  );
+}
+
+function isQuizLevel(value: unknown): value is QuizLevel {
+  return (
+    typeof value === "string" &&
+    (VALID_LEVELS as readonly string[]).includes(value)
+  );
+}
+
+function isQuestionType(value: unknown): value is QuestionType {
+  return value === "MCQ" || value === "MSQ" || value === "NAT";
+}
+
+function isUuid(value: unknown): value is string {
+  return typeof value === "string" && UUID_REGEX.test(value);
 }
 
 export function formatDuration(totalSeconds: number): string {
@@ -69,48 +128,215 @@ export function saveUiTheme(theme: QuizUiTheme): void {
   }
 }
 
-/**
- * Returns available filter facets and per-subject question counts.
- * TODO: Replace with Supabase query (e.g. aggregate query on `quiz_questions` table).
- */
-export async function getAvailableFilters(): Promise<QuizFilterOptions> {
-  // TODO: Replace with Supabase query fetching distinct subjects, levels, and exam types.
-  const questionCountBySubject: Record<string, number> = {};
-  for (const question of MOCK_QUESTIONS) {
-    questionCountBySubject[question.subject] =
-      (questionCountBySubject[question.subject] ?? 0) + 1;
+export function parseNatInput(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed)) return null;
+  return parsed === 0 ? 0 : parsed;
+}
+
+export function normalizeAnswerForQuestion(
+  type: QuestionType,
+  raw: unknown
+): UserAnswer {
+  if (raw === null || raw === undefined) return null;
+
+  if (type === "MCQ") {
+    return isOptionId(raw) ? raw : null;
   }
 
+  if (type === "MSQ") {
+    if (!Array.isArray(raw)) return null;
+    const distinct = Array.from(new Set(raw.filter(isOptionId))).sort();
+    return distinct.length > 0 ? distinct : null;
+  }
+
+  if (type === "NAT") {
+    if (typeof raw === "number") {
+      if (!Number.isFinite(raw)) return null;
+      return raw === 0 ? 0 : raw;
+    }
+    if (typeof raw === "string") {
+      return parseNatInput(raw);
+    }
+    return null;
+  }
+
+  return null;
+}
+
+function parseCorrectAnswerJson(
+  type: QuestionType,
+  raw: Json | null | undefined
+): CorrectAnswer | undefined {
+  if (raw === null || raw === undefined) return undefined;
+
+  if (type === "MCQ") {
+    return isOptionId(raw) ? raw : undefined;
+  }
+
+  if (type === "MSQ") {
+    if (!Array.isArray(raw)) return undefined;
+    const distinct = Array.from(new Set(raw.filter(isOptionId))).sort();
+    return distinct.length > 0 ? distinct : undefined;
+  }
+
+  if (type === "NAT") {
+    if (typeof raw === "number" && Number.isFinite(raw)) {
+      return raw === 0 ? 0 : raw;
+    }
+    if (typeof raw === "string") {
+      const parsed = parseNatInput(raw);
+      return parsed ?? undefined;
+    }
+    return undefined;
+  }
+
+  return undefined;
+}
+
+function inferQuestionTypeFromCorrectAnswer(
+  raw: Json | null | undefined
+): QuestionType {
+  if (Array.isArray(raw)) return "MSQ";
+  if (typeof raw === "number") return "NAT";
+  if (typeof raw === "string" && isOptionId(raw)) return "MCQ";
+  return "NAT";
+}
+
+function mapCatalogRowToQuestion(
+  row: QuizQuestionCatalogRow
+): QuizQuestion | null {
+  if (
+    !isQuizSubject(row.subject) ||
+    !isQuizLevel(row.level) ||
+    !isQuestionType(row.question_type)
+  ) {
+    return null;
+  }
+
+  const base = {
+    id: row.id,
+    subject: row.subject,
+    topic: row.topic,
+    level: row.level,
+    examType: row.exam_type as QuizExamType,
+    prompt: row.prompt,
+    marks: Number(row.marks),
+    negativeMarks: Number(row.negative_marks),
+  };
+
+  if (row.question_type === "NAT") {
+    return {
+      ...base,
+      type: "NAT",
+      options: [],
+    };
+  }
+
+  if (
+    !Array.isArray(row.options) ||
+    row.options.length !== 4 ||
+    row.options.some((opt) => typeof opt !== "string")
+  ) {
+    return null;
+  }
+
+  const tupleOptions: [string, string, string, string] = [
+    String(row.options[0]),
+    String(row.options[1]),
+    String(row.options[2]),
+    String(row.options[3]),
+  ];
+
   return {
-    levels: ALL_LEVELS,
-    examTypes: ALL_EXAM_TYPES,
-    subjects: Object.keys(questionCountBySubject),
-    totalQuestions: MOCK_QUESTIONS.length,
+    ...base,
+    type: row.question_type,
+    options: tupleOptions,
+  };
+}
+
+async function getAuthenticatedContext(): Promise<{
+  client: SupabaseClient<Database>;
+  userId: string;
+} | null> {
+  const client = getSupabaseClient();
+  if (!client) return null;
+
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    return null;
+  }
+
+  try {
+    const { data, error } = await client.auth.getSession();
+    if (error || !data.session?.user?.id) {
+      return null;
+    }
+    return { client, userId: data.session.user.id };
+  } catch {
+    return null;
+  }
+}
+
+export async function getQuizServiceMode(): Promise<"supabase" | "local"> {
+  const auth = await getAuthenticatedContext();
+  return auth ? "supabase" : "local";
+}
+
+function buildFilterOptionsFromQuestions(
+  questions: ReadonlyArray<{
+    subject: QuizSubject;
+    examType: string;
+  }>
+): QuizFilterOptions {
+  const questionCountBySubject: Record<string, number> = {};
+  const examTypeSet = new Set<string>();
+
+  for (const question of questions) {
+    questionCountBySubject[question.subject] =
+      (questionCountBySubject[question.subject] ?? 0) + 1;
+    if (question.examType && question.examType !== "Custom Practice") {
+      examTypeSet.add(question.examType);
+    }
+  }
+
+  const subjects = CANONICAL_SUBJECTS.filter(
+    (subj) => (questionCountBySubject[subj] ?? 0) > 0
+  );
+  const examTypes: QuizExamType[] = [
+    ...(examTypeSet.size > 0
+      ? Array.from(examTypeSet)
+      : ["Engineering Mock"]),
+    "Custom Practice",
+  ];
+
+  return {
+    levels: [...ALL_LEVEL_FILTERS],
+    examTypes,
+    subjects: subjects.length > 0 ? subjects : [...CANONICAL_SUBJECTS],
+    totalQuestions: questions.length,
     questionCountBySubject,
   };
 }
 
-/**
- * Fetches matching questions for a session configuration (or explicit question IDs).
- * TODO: Replace with Supabase query filtering `quiz_questions` by level, exam_type, and subject.
- */
-export async function fetchQuizQuestions(
-  config: QuizSessionConfig
-): Promise<QuizQuestion[]> {
-  // TODO: Replace with Supabase query:
-  // const supabase = createBrowserSupabaseClient();
-  // Build filter query on `quiz_questions` with `.eq('level', config.level)`, `.in('subject', config.subjects)`, etc.
-
+function filterLocalQuestions(config: QuizSessionConfig): QuizQuestion[] {
   if (config.questionIds && config.questionIds.length > 0) {
     const idSet = new Set(config.questionIds);
-    const byId = new Map(MOCK_QUESTIONS.map((q) => [q.id, q]));
+    const byId = new Map<string, QuizQuestion>(
+      mockQuestions.map((q) => [q.id, q])
+    );
     return config.questionIds
       .map((id) => byId.get(id))
       .filter((q): q is QuizQuestion => Boolean(q && idSet.has(q.id)));
   }
 
-  return MOCK_QUESTIONS.filter((question) => {
-    if (question.level !== config.level) {
+  if (config.subjects.length === 0) {
+    return [];
+  }
+
+  return mockQuestions.filter((question) => {
+    if (config.level !== "All Levels" && question.level !== config.level) {
       return false;
     }
 
@@ -121,29 +347,272 @@ export async function fetchQuizQuestions(
       return false;
     }
 
-    if (
-      config.subjects.length > 0 &&
-      !config.subjects.includes(question.subject)
-    ) {
-      return false;
-    }
-
-    return true;
+    return config.subjects.includes(question.subject);
   });
 }
 
 /**
+ * Returns available filter facets and per-subject question counts.
+ * Online + Authenticated: fetches from `quiz_question_catalog`.
+ * Offline / Missing Env Vars / Guest: falls back to `mockQuestions`.
+ */
+export async function getAvailableFilters(): Promise<QuizFilterOptions> {
+  const auth = await getAuthenticatedContext();
+  if (auth) {
+    try {
+      const { data, error } = await auth.client
+        .from("quiz_question_catalog")
+        .select("subject, exam_type");
+
+      if (!error && Array.isArray(data) && data.length > 0) {
+        const mapped = data
+          .filter((row) => isQuizSubject(row.subject))
+          .map((row) => ({
+            subject: row.subject,
+            examType: row.exam_type,
+          }));
+        if (mapped.length > 0) {
+          return buildFilterOptionsFromQuestions(mapped);
+        }
+      }
+    } catch {
+      // Fall back cleanly to local question bank.
+    }
+  }
+
+  return buildFilterOptionsFromQuestions(mockQuestions);
+}
+
+/**
+ * Fetches matching questions for a session configuration (or explicit question IDs).
+ * Online + Authenticated: queries `quiz_question_catalog` (answer keys remain server-side).
+ * Offline / Missing Env Vars / Guest: filters local 30-question `mockQuestions`.
+ */
+export async function fetchQuizQuestions(
+  config: QuizSessionConfig
+): Promise<QuizQuestion[]> {
+  const auth = await getAuthenticatedContext();
+  if (auth) {
+    try {
+      let query = auth.client.from("quiz_question_catalog").select("*");
+
+      if (config.questionIds && config.questionIds.length > 0) {
+        query = query.in("id", config.questionIds);
+      } else {
+        if (config.subjects.length === 0) {
+          return [];
+        }
+        if (config.level !== "All Levels") {
+          query = query.eq("level", config.level);
+        }
+        if (config.examType !== "Custom Practice") {
+          query = query.eq("exam_type", config.examType);
+        }
+        query = query.in("subject", config.subjects as QuizSubject[]);
+      }
+
+      const { data, error } = await query;
+      if (!error && Array.isArray(data)) {
+        const mapped = data
+          .map(mapCatalogRowToQuestion)
+          .filter((q): q is QuizQuestion => Boolean(q));
+
+        if (config.questionIds && config.questionIds.length > 0) {
+          const byId = new Map(mapped.map((q) => [q.id, q]));
+          return config.questionIds
+            .map((id) => byId.get(id))
+            .filter((q): q is QuizQuestion => Boolean(q));
+        }
+
+        return mapped;
+      }
+    } catch {
+      // Fall back cleanly to local question bank.
+    }
+  }
+
+  return filterLocalQuestions(config);
+}
+
+/**
  * Fetches questions by explicit IDs for past attempt review.
- * TODO: Replace with Supabase query (`in('id', ids)`).
+ * When Online + Authenticated and `attemptId` is a server UUID, hydrates
+ * answer keys and explanations from `quiz_attempt_answers` alongside
+ * prompts/options from `quiz_question_catalog` (or local fallback).
  */
 export async function fetchQuestionsByIds(
-  ids: string[]
+  ids: string[],
+  attemptId?: string
 ): Promise<QuizQuestion[]> {
-  // TODO: Replace with Supabase query on `quiz_questions` filtered by `id`.
-  const map = new Map(MOCK_QUESTIONS.map((q) => [q.id, q]));
+  if (ids.length === 0) return [];
+
+  const localById = new Map<string, QuizQuestion>(
+    mockQuestions.map((q) => [q.id, q])
+  );
+
+  const auth = await getAuthenticatedContext();
+  if (auth) {
+    try {
+      const [catalogResult, answersResult] = await Promise.all([
+        auth.client.from("quiz_question_catalog").select("*").in("id", ids),
+        isUuid(attemptId)
+          ? auth.client
+              .from("quiz_attempt_answers")
+              .select("*")
+              .eq("attempt_id", attemptId)
+          : Promise.resolve({
+              data: null as QuizAttemptAnswerRow[] | null,
+              error: null,
+            }),
+      ]);
+
+      const catalogMap = new Map<string, QuizQuestion>();
+      if (!catalogResult.error && Array.isArray(catalogResult.data)) {
+        for (const row of catalogResult.data) {
+          const mapped = mapCatalogRowToQuestion(row);
+          if (mapped) catalogMap.set(mapped.id, mapped);
+        }
+      }
+
+      const answerMap = new Map<string, QuizAttemptAnswerRow>();
+      if (!answersResult.error && Array.isArray(answersResult.data)) {
+        for (const row of answersResult.data) {
+          answerMap.set(row.question_id, row);
+        }
+      }
+
+      if (catalogMap.size > 0 || answerMap.size > 0) {
+        const resolved: QuizQuestion[] = [];
+        for (const id of ids) {
+          const base = catalogMap.get(id) ?? localById.get(id);
+          const ansRow = answerMap.get(id);
+
+          if (base) {
+            const parsedKey = ansRow
+              ? parseCorrectAnswerJson(base.type, ansRow.correct_answer)
+              : undefined;
+            const explanation = ansRow?.explanation ?? base.explanation;
+            if (base.type === "MCQ") {
+              resolved.push({
+                ...base,
+                correctAnswer: isOptionId(parsedKey)
+                  ? parsedKey
+                  : base.correctAnswer,
+                explanation,
+              });
+            } else if (base.type === "MSQ") {
+              resolved.push({
+                ...base,
+                correctAnswer: Array.isArray(parsedKey)
+                  ? parsedKey
+                  : base.correctAnswer,
+                explanation,
+              });
+            } else {
+              resolved.push({
+                ...base,
+                correctAnswer:
+                  typeof parsedKey === "number"
+                    ? parsedKey
+                    : base.correctAnswer,
+                explanation,
+              });
+            }
+          } else if (ansRow && isQuizSubject(ansRow.subject) && isQuizLevel(ansRow.level)) {
+            const inferredType = inferQuestionTypeFromCorrectAnswer(
+              ansRow.correct_answer
+            );
+            const parsedKey = parseCorrectAnswerJson(
+              inferredType,
+              ansRow.correct_answer
+            );
+            if (inferredType === "NAT") {
+              resolved.push({
+                id,
+                subject: ansRow.subject,
+                topic: ansRow.topic,
+                level: ansRow.level,
+                examType: "Engineering Mock",
+                type: "NAT",
+                prompt: `Archived question (${id})`,
+                options: [],
+                correctAnswer: typeof parsedKey === "number" ? parsedKey : undefined,
+                explanation: ansRow.explanation ?? undefined,
+                marks: Number(ansRow.max_marks),
+                negativeMarks: 0,
+              });
+            } else {
+              resolved.push({
+                id,
+                subject: ansRow.subject,
+                topic: ansRow.topic,
+                level: ansRow.level,
+                examType: "Engineering Mock",
+                type: inferredType,
+                prompt: `Archived question (${id})`,
+                options: ["Option A", "Option B", "Option C", "Option D"],
+                correctAnswer:
+                  inferredType === "MCQ"
+                    ? isOptionId(parsedKey)
+                      ? parsedKey
+                      : undefined
+                    : Array.isArray(parsedKey)
+                    ? parsedKey
+                    : undefined,
+                explanation: ansRow.explanation ?? undefined,
+                marks: Number(ansRow.max_marks),
+                negativeMarks:
+                  inferredType === "MCQ"
+                    ? roundTwo(Number(ansRow.max_marks) * 0.25)
+                    : 0,
+              } as QuizQuestion);
+            }
+          }
+        }
+        if (resolved.length > 0) {
+          return resolved;
+        }
+      }
+    } catch {
+      // Fall back cleanly to local bank.
+    }
+  }
+
   return ids
-    .map((id) => map.get(id))
+    .map((id) => localById.get(id))
     .filter((q): q is QuizQuestion => Boolean(q));
+}
+
+function readAttemptMetaMap(): Record<string, StoredAttemptMeta> {
+  if (!isBrowser()) return {};
+  try {
+    const raw = window.localStorage.getItem(ATTEMPT_META_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return {};
+    }
+    return parsed as Record<string, StoredAttemptMeta>;
+  } catch {
+    return {};
+  }
+}
+
+function writeAttemptMeta(attemptId: string, meta: StoredAttemptMeta): void {
+  if (!isBrowser()) return;
+  try {
+    const current = readAttemptMetaMap();
+    const next: Record<string, StoredAttemptMeta> = {
+      [attemptId]: meta,
+    };
+    const entries = Object.entries(current).filter(([id]) => id !== attemptId);
+    for (const [id, val] of entries.slice(0, MAX_STORED_ATTEMPTS - 1)) {
+      next[id] = val;
+    }
+    window.localStorage.setItem(ATTEMPT_META_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota restrictions safely.
+  }
 }
 
 function isValidAttemptRecord(candidate: unknown): candidate is QuizAttemptRecord {
@@ -161,13 +630,7 @@ function isValidAttemptRecord(candidate: unknown): candidate is QuizAttemptRecor
   );
 }
 
-/**
- * Loads saved mock/practice attempt history from localStorage (newest first).
- * TODO: Replace with Supabase query selecting from `quiz_attempts` for the signed-in user.
- */
-export async function getAttemptHistory(): Promise<QuizAttemptRecord[]> {
-  // TODO: Replace with Supabase query:
-  // supabase.from('quiz_attempts').select('*').order('created_at', { ascending: false })
+function readLocalAttemptHistory(): QuizAttemptRecord[] {
   if (!isBrowser()) return [];
   try {
     const raw = window.localStorage.getItem(ATTEMPT_HISTORY_STORAGE_KEY);
@@ -185,18 +648,167 @@ export async function getAttemptHistory(): Promise<QuizAttemptRecord[]> {
   }
 }
 
+function mapSupabaseAttemptToRecord(
+  attempt: QuizAttemptRow,
+  answerRows: QuizAttemptAnswerRow[],
+  meta?: StoredAttemptMeta
+): QuizAttemptRecord {
+  const answerByQuestionId = new Map(
+    answerRows.map((row) => [row.question_id, row])
+  );
+  const localById = new Map(mockQuestions.map((q) => [q.id, q]));
+
+  const details: QuestionAttemptDetail[] = attempt.question_ids.map((qId) => {
+    const row = answerByQuestionId.get(qId);
+    const localQ = localById.get(qId);
+    const qType =
+      localQ?.type ??
+      inferQuestionTypeFromCorrectAnswer(row?.correct_answer);
+    const selectedAnswer = normalizeAnswerForQuestion(
+      qType,
+      row?.selected_answer ?? null
+    );
+    const isAttempted = selectedAnswer !== null;
+    const isCorrect = Boolean(row?.is_correct);
+    const marksAwarded = roundTwo(Number(row?.score_awarded ?? 0));
+    const maxMarks = roundTwo(Number(row?.max_marks ?? localQ?.marks ?? 0));
+    const negativeMarksDeducted =
+      marksAwarded < 0 ? roundTwo(Math.abs(marksAwarded)) : 0;
+    const status = meta?.statusMap?.[qId];
+    const isMarkedForReview =
+      status === "marked_review" || status === "answered_marked";
+
+    return {
+      questionId: qId,
+      selectedAnswer,
+      isCorrect,
+      isAttempted,
+      timeSpentSec: meta?.timeSpentMap?.[qId] ?? 0,
+      isMarkedForReview,
+      status,
+      marksAwarded,
+      maxMarks,
+      negativeMarksDeducted,
+      subject: row?.subject ?? localQ?.subject,
+      topic: row?.topic ?? localQ?.topic,
+      level: isQuizLevel(row?.level) ? row.level : localQ?.level,
+      correctAnswer: parseCorrectAnswerJson(qType, row?.correct_answer),
+      explanation: row?.explanation ?? undefined,
+    };
+  });
+
+  const correctCount =
+    attempt.correct_count ?? details.filter((d) => d.isCorrect).length;
+  const incorrectCount =
+    attempt.incorrect_count ??
+    details.filter((d) => d.isAttempted && !d.isCorrect).length;
+  const attemptedCount = correctCount + incorrectCount;
+  const accuracy =
+    attemptedCount > 0 ? roundTwo((correctCount / attemptedCount) * 100) : 0;
+
+  const inferredSubjects = Array.from(
+    new Set(
+      details
+        .map((d) => d.subject)
+        .filter((s): s is string => typeof s === "string" && s.length > 0)
+    )
+  );
+  const inferredLevels = Array.from(
+    new Set(
+      details
+        .map((d) => d.level)
+        .filter((l): l is QuizLevel => isQuizLevel(l))
+    )
+  );
+
+  const fallbackConfig: QuizSessionConfig = meta?.config ?? {
+    level: inferredLevels.length === 1 ? inferredLevels[0] : "All Levels",
+    examType: "Engineering Mock",
+    subjects:
+      inferredSubjects.length > 0 ? inferredSubjects : [...CANONICAL_SUBJECTS],
+    mode: "exam",
+    durationSec: Math.max(attempt.duration_seconds ?? 0, 45 * 60),
+    questionIds: attempt.question_ids,
+  };
+
+  return {
+    id: attempt.id,
+    timestamp: attempt.submitted_at ?? attempt.started_at,
+    config: fallbackConfig,
+    score: roundTwo(Number(attempt.score ?? 0)),
+    maxScore: roundTwo(Number(attempt.max_marks)),
+    accuracy,
+    totalTimeSec: Math.max(0, Number(attempt.duration_seconds ?? 0)),
+    details,
+    source: "supabase",
+  };
+}
+
+/**
+ * Loads saved mock/practice attempt history (newest first).
+ * Online + Authenticated: fetches finalized attempts & answers from Supabase.
+ * Offline / Missing Env Vars / Guest: reads from `localStorage`.
+ */
+export async function getAttemptHistory(): Promise<QuizAttemptRecord[]> {
+  const auth = await getAuthenticatedContext();
+  if (auth) {
+    try {
+      const { data: attempts, error } = await auth.client
+        .from("quiz_attempts")
+        .select("*")
+        .not("submitted_at", "is", null)
+        .order("submitted_at", { ascending: false })
+        .limit(MAX_STORED_ATTEMPTS);
+
+      if (!error && Array.isArray(attempts)) {
+        if (attempts.length === 0) {
+          return [];
+        }
+
+        const attemptIds = attempts.map((a) => a.id);
+        const { data: answers, error: answersError } = await auth.client
+          .from("quiz_attempt_answers")
+          .select("*")
+          .in("attempt_id", attemptIds);
+
+        if (!answersError && Array.isArray(answers)) {
+          const answersByAttempt = new Map<string, QuizAttemptAnswerRow[]>();
+          for (const row of answers) {
+            const list = answersByAttempt.get(row.attempt_id) ?? [];
+            list.push(row);
+            answersByAttempt.set(row.attempt_id, list);
+          }
+
+          const metaMap = readAttemptMetaMap();
+          return attempts.map((attempt) =>
+            mapSupabaseAttemptToRecord(
+              attempt,
+              answersByAttempt.get(attempt.id) ?? [],
+              metaMap[attempt.id]
+            )
+          );
+        }
+      }
+    } catch {
+      // Fall back cleanly to local attempt history.
+    }
+  }
+
+  return readLocalAttemptHistory();
+}
+
 /**
  * Persists a completed quiz attempt record to localStorage and returns updated history.
- * TODO: Replace with Supabase query inserting into `quiz_attempts` (and `quiz_attempt_details`).
  */
 export async function saveQuizAttempt(
   record: QuizAttemptRecord
 ): Promise<QuizAttemptRecord[]> {
-  // TODO: Replace with Supabase query:
-  // await supabase.from('quiz_attempts').insert(...)
-  const existing = await getAttemptHistory();
+  const existing = readLocalAttemptHistory();
   const deduped = existing.filter((item) => item.id !== record.id);
-  const updated = [record, ...deduped].slice(0, MAX_STORED_ATTEMPTS);
+  const updated = [{ ...record, source: "local" as const }, ...deduped].slice(
+    0,
+    MAX_STORED_ATTEMPTS
+  );
 
   if (isBrowser()) {
     try {
@@ -214,10 +826,8 @@ export async function saveQuizAttempt(
 
 /**
  * Clears locally cached attempt history.
- * TODO: Replace with Supabase mutation if user-requested deletion is supported.
  */
 export async function clearAttemptHistory(): Promise<void> {
-  // TODO: Replace with Supabase delete mutation if needed.
   if (!isBrowser()) return;
   try {
     window.localStorage.removeItem(ATTEMPT_HISTORY_STORAGE_KEY);
@@ -226,81 +836,318 @@ export async function clearAttemptHistory(): Promise<void> {
   }
 }
 
+/**
+ * Starts a quiz attempt.
+ * Online + Authenticated: creates a row in `quiz_attempts` so server timestamps
+ * and max_marks are assigned immediately.
+ * Offline / Missing Env Vars / Guest: generates a local attempt ID.
+ */
+export async function startQuizAttempt(
+  questionIds: string[]
+): Promise<{ attemptId: string; mode: "supabase" | "local" }> {
+  const distinctIds = Array.from(new Set(questionIds)).slice(0, 100);
+  const auth = await getAuthenticatedContext();
+
+  if (auth && distinctIds.length > 0) {
+    try {
+      const { data, error } = await auth.client
+        .from("quiz_attempts")
+        .insert({ question_ids: distinctIds })
+        .select()
+        .single();
+
+      if (!error && data?.id) {
+        return { attemptId: data.id, mode: "supabase" };
+      }
+    } catch {
+      // Fall back cleanly to local attempt ID.
+    }
+  }
+
+  return { attemptId: `attempt-${Date.now()}`, mode: "local" };
+}
+
+function hydrateQuestionsWithLocalFallback(
+  questions: QuizQuestion[]
+): QuizQuestion[] {
+  const localById = new Map(mockQuestions.map((q) => [q.id, q]));
+  return questions.map((q) => {
+    if (q.correctAnswer !== undefined && q.explanation !== undefined) {
+      return q;
+    }
+    const localMatch = localById.get(q.id);
+    if (!localMatch) return q;
+    if (q.type === "MCQ" && localMatch.type === "MCQ") {
+      return {
+        ...q,
+        correctAnswer: q.correctAnswer ?? localMatch.correctAnswer,
+        explanation: q.explanation ?? localMatch.explanation,
+      };
+    }
+    if (q.type === "MSQ" && localMatch.type === "MSQ") {
+      return {
+        ...q,
+        correctAnswer: q.correctAnswer ?? localMatch.correctAnswer,
+        explanation: q.explanation ?? localMatch.explanation,
+      };
+    }
+    if (q.type === "NAT" && localMatch.type === "NAT") {
+      return {
+        ...q,
+        correctAnswer: q.correctAnswer ?? localMatch.correctAnswer,
+        explanation: q.explanation ?? localMatch.explanation,
+      };
+    }
+    return q;
+  });
+}
+
+function hydrateQuestionsFromServerAnswers(
+  questions: QuizQuestion[],
+  answerRows: QuizAttemptAnswerRow[]
+): QuizQuestion[] {
+  const answerById = new Map(answerRows.map((row) => [row.question_id, row]));
+  return questions.map((q) => {
+    const ansRow = answerById.get(q.id);
+    if (!ansRow) return q;
+    const parsedKey = parseCorrectAnswerJson(q.type, ansRow.correct_answer);
+    const explanation = ansRow.explanation ?? q.explanation;
+
+    if (q.type === "MCQ") {
+      return {
+        ...q,
+        correctAnswer: isOptionId(parsedKey) ? parsedKey : q.correctAnswer,
+        explanation,
+      };
+    }
+    if (q.type === "MSQ") {
+      return {
+        ...q,
+        correctAnswer: Array.isArray(parsedKey) ? parsedKey : q.correctAnswer,
+        explanation,
+      };
+    }
+    return {
+      ...q,
+      correctAnswer:
+        typeof parsedKey === "number" ? parsedKey : q.correctAnswer,
+      explanation,
+    };
+  });
+}
+
+/**
+ * Submits and grades a completed quiz attempt.
+ * Online + Authenticated: ensures an attempt row in `quiz_attempts`, invokes
+ * `supabase.rpc('submit_quiz_attempt', ...)`, and retrieves graded review rows
+ * from `quiz_attempt_answers`.
+ * Offline / Missing Env Vars / Guest (or on transient error): grades locally
+ * against `mockQuestions` and persists to `localStorage`.
+ */
+export async function submitQuizAttempt(params: {
+  attemptId?: string;
+  config: QuizSessionConfig;
+  questions: QuizQuestion[];
+  answers: Record<string, UserAnswer>;
+  timeSpentMap: Record<string, number>;
+  statusMap: Record<string, QuestionStatus>;
+  totalTimeSec: number;
+}): Promise<{
+  record: QuizAttemptRecord;
+  reviewQuestions: QuizQuestion[];
+  history: QuizAttemptRecord[];
+  mode: "supabase" | "local";
+}> {
+  const auth = await getAuthenticatedContext();
+
+  if (auth && params.questions.length > 0) {
+    try {
+      let attemptId = isUuid(params.attemptId) ? params.attemptId : null;
+
+      if (!attemptId) {
+        const distinctIds = Array.from(
+          new Set(params.questions.map((q) => q.id))
+        ).slice(0, 100);
+        const { data: created, error: createError } = await auth.client
+          .from("quiz_attempts")
+          .insert({ question_ids: distinctIds })
+          .select()
+          .single();
+
+        if (!createError && created?.id) {
+          attemptId = created.id;
+        }
+      }
+
+      if (attemptId) {
+        const pAnswers: Record<string, Json> = {};
+        for (const q of params.questions) {
+          const normalized = normalizeAnswerForQuestion(
+            q.type,
+            params.answers[q.id] ?? null
+          );
+          if (normalized !== null) {
+            pAnswers[q.id] = normalized;
+          }
+        }
+
+        const { data: gradedAttempt, error: rpcError } = await auth.client.rpc(
+          "submit_quiz_attempt",
+          {
+            p_attempt_id: attemptId,
+            p_answers: pAnswers,
+          }
+        );
+
+        if (!rpcError && gradedAttempt) {
+          const { data: answerRows, error: answersError } = await auth.client
+            .from("quiz_attempt_answers")
+            .select("*")
+            .eq("attempt_id", gradedAttempt.id);
+
+          if (!answersError && Array.isArray(answerRows)) {
+            const meta: StoredAttemptMeta = {
+              config: params.config,
+              timeSpentMap: params.timeSpentMap,
+              statusMap: params.statusMap,
+            };
+            writeAttemptMeta(gradedAttempt.id, meta);
+
+            const record = mapSupabaseAttemptToRecord(
+              gradedAttempt,
+              answerRows,
+              meta
+            );
+            const reviewQuestions = hydrateQuestionsFromServerAnswers(
+              params.questions,
+              answerRows
+            );
+            const history = await getAttemptHistory();
+
+            return {
+              record,
+              reviewQuestions,
+              history:
+                history.length > 0
+                  ? history
+                  : [record],
+              mode: "supabase",
+            };
+          }
+        }
+      }
+    } catch {
+      // Fall back cleanly to local grading & localStorage.
+    }
+  }
+
+  const hydratedQuestions = hydrateQuestionsWithLocalFallback(params.questions);
+  const localAttemptId =
+    params.attemptId && !isUuid(params.attemptId)
+      ? params.attemptId
+      : `attempt-${Date.now()}`;
+
+  const record = buildQuizAttemptRecord({
+    id: localAttemptId,
+    timestamp: new Date().toISOString(),
+    config: params.config,
+    questions: hydratedQuestions,
+    answers: params.answers,
+    timeSpentMap: params.timeSpentMap,
+    statusMap: params.statusMap,
+    totalTimeSec: params.totalTimeSec,
+  });
+
+  const history = await saveQuizAttempt(record);
+  return {
+    record,
+    reviewQuestions: hydratedQuestions,
+    history,
+    mode: "local",
+  };
+}
+
+/**
+ * Queries personal topic analytics from `quiz_topic_analytics` when Online + Authenticated.
+ * Returns empty array in offline/guest mode.
+ */
+export async function fetchServerTopicAnalytics(): Promise<
+  QuizTopicAnalyticsRow[]
+> {
+  const auth = await getAuthenticatedContext();
+  if (!auth) return [];
+
+  try {
+    const { data, error } = await auth.client
+      .from("quiz_topic_analytics")
+      .select("*");
+    if (error || !Array.isArray(data)) return [];
+    return data;
+  } catch {
+    return [];
+  }
+}
+
 export function hasAnswerValue(
   question: QuizQuestion,
   selectedAnswer: UserAnswer
 ): boolean {
-  if (selectedAnswer === null || selectedAnswer === undefined) return false;
-  if (question.type === "MSQ") {
-    return Array.isArray(selectedAnswer) && selectedAnswer.length > 0;
-  }
-  if (question.type === "NAT") {
-    return typeof selectedAnswer === "string" && selectedAnswer.trim().length > 0;
-  }
-  return typeof selectedAnswer === "string" && selectedAnswer.length > 0;
+  return normalizeAnswerForQuestion(question.type, selectedAnswer) !== null;
 }
 
-export function isNatCorrectAnswer(
-  answer: QuizQuestion["correctAnswer"]
-): answer is NatAnswerSpec {
-  return (
-    typeof answer === "object" &&
-    answer !== null &&
-    !Array.isArray(answer) &&
-    typeof answer.value === "number"
-  );
+function getOptionText(question: QuizQuestion, optionId: OptionId): string | null {
+  const idx = OPTION_IDS.indexOf(optionId);
+  if (idx < 0 || idx >= question.options.length) return null;
+  return question.options[idx] ?? null;
 }
 
 export function formatCorrectAnswerDisplay(question: QuizQuestion): string {
-  if (question.type === "NAT" && isNatCorrectAnswer(question.correctAnswer)) {
-    const unit = question.correctAnswer.unit ? ` ${question.correctAnswer.unit}` : "";
-    const tol =
-      question.correctAnswer.tolerance > 0
-        ? ` (±${question.correctAnswer.tolerance})`
-        : "";
-    return `${question.correctAnswer.value}${unit}${tol}`;
+  if (question.correctAnswer === undefined) {
+    return "Submitted on server";
+  }
+
+  if (typeof question.correctAnswer === "number") {
+    return String(question.correctAnswer);
   }
 
   if (Array.isArray(question.correctAnswer)) {
-    const labels = question.correctAnswer.map((id) => {
-      const opt = question.options.find((o) => o.id === id);
-      return opt ? `${id} (${opt.text})` : id;
-    });
-    return labels.join(", ");
+    return question.correctAnswer
+      .map((id) => {
+        const text = getOptionText(question, id);
+        return text ? `${id} (${text})` : id;
+      })
+      .join(", ");
   }
 
-  const singleId = String(question.correctAnswer);
-  const opt = question.options.find((o) => o.id === singleId);
-  return opt ? `${singleId} (${opt.text})` : singleId;
+  const singleId = question.correctAnswer;
+  const text = getOptionText(question, singleId);
+  return text ? `${singleId} (${text})` : singleId;
 }
 
 export function formatUserAnswerDisplay(
   question: QuizQuestion,
   selectedAnswer: UserAnswer
 ): string {
-  if (!hasAnswerValue(question, selectedAnswer)) {
+  const normalized = normalizeAnswerForQuestion(question.type, selectedAnswer);
+  if (normalized === null) {
     return "Not Attempted";
   }
 
-  if (question.type === "NAT") {
-    const unit =
-      isNatCorrectAnswer(question.correctAnswer) && question.correctAnswer.unit
-        ? ` ${question.correctAnswer.unit}`
-        : "";
-    return `${String(selectedAnswer).trim()}${unit}`;
+  if (typeof normalized === "number") {
+    return String(normalized);
   }
 
-  if (Array.isArray(selectedAnswer)) {
-    return selectedAnswer
+  if (Array.isArray(normalized)) {
+    return normalized
       .map((id) => {
-        const opt = question.options.find((o) => o.id === id);
-        return opt ? `${id} (${opt.text})` : id;
+        const text = getOptionText(question, id);
+        return text ? `${id} (${text})` : id;
       })
       .join(", ");
   }
 
-  const opt = question.options.find((o) => o.id === selectedAnswer);
-  return opt ? `${selectedAnswer} (${opt.text})` : String(selectedAnswer);
+  const text = getOptionText(question, normalized);
+  return text ? `${normalized} (${text})` : normalized;
 }
 
 export function scoreQuestionAttempt(
@@ -309,7 +1156,11 @@ export function scoreQuestionAttempt(
   timeSpentSec: number,
   status?: QuestionStatus
 ): QuestionAttemptDetail {
-  const isAttempted = hasAnswerValue(question, selectedAnswer);
+  const normalizedSelected = normalizeAnswerForQuestion(
+    question.type,
+    selectedAnswer
+  );
+  const isAttempted = normalizedSelected !== null;
   const isMarkedForReview =
     status === "marked_review" || status === "answered_marked";
 
@@ -325,6 +1176,11 @@ export function scoreQuestionAttempt(
       maxMarks: question.marks,
       negativeMarksDeducted: 0,
       timeSpentSec: Math.max(0, Math.round(timeSpentSec)),
+      subject: question.subject,
+      topic: question.topic,
+      level: question.level,
+      correctAnswer: question.correctAnswer,
+      explanation: question.explanation,
     };
   }
 
@@ -332,45 +1188,44 @@ export function scoreQuestionAttempt(
 
   if (question.type === "MCQ") {
     isCorrect =
-      typeof selectedAnswer === "string" &&
+      typeof normalizedSelected === "string" &&
       typeof question.correctAnswer === "string" &&
-      selectedAnswer === question.correctAnswer;
+      normalizedSelected === question.correctAnswer;
   } else if (question.type === "MSQ") {
     if (
-      Array.isArray(selectedAnswer) &&
+      Array.isArray(normalizedSelected) &&
       Array.isArray(question.correctAnswer)
     ) {
-      const normalizedUser = [...new Set(selectedAnswer)].sort();
-      const normalizedExpected = [...new Set(question.correctAnswer)].sort();
+      const normalizedUser = Array.from(new Set(normalizedSelected)).sort();
+      const normalizedExpected = Array.from(
+        new Set(question.correctAnswer)
+      ).sort();
       isCorrect =
         normalizedUser.length === normalizedExpected.length &&
         normalizedUser.every((val, idx) => val === normalizedExpected[idx]);
     }
   } else if (question.type === "NAT") {
     if (
-      typeof selectedAnswer === "string" &&
-      isNatCorrectAnswer(question.correctAnswer)
+      typeof normalizedSelected === "number" &&
+      typeof question.correctAnswer === "number"
     ) {
-      const numericInput = Number(selectedAnswer.trim());
-      if (Number.isFinite(numericInput)) {
-        const diff = Math.abs(numericInput - question.correctAnswer.value);
-        isCorrect = diff <= question.correctAnswer.tolerance + 1e-9;
-      }
+      isCorrect = normalizedSelected === question.correctAnswer;
     }
   }
 
-  const marksAwarded = isCorrect
-    ? question.marks
-    : -Math.abs(question.negativeMarks);
-  const negativeMarksDeducted = isCorrect
-    ? 0
-    : Math.abs(question.negativeMarks);
+  // Exact marking scheme aligned with 001_quiz_schema.sql:
+  // Wrong MCQ = -negativeMarks (25% of marks in starter bank);
+  // Wrong MSQ / NAT = 0; no partial credit.
+  const wrongPenalty =
+    question.type === "MCQ" ? Math.abs(question.negativeMarks) : 0;
+  const marksAwarded = isCorrect ? question.marks : -wrongPenalty;
+  const negativeMarksDeducted = isCorrect ? 0 : wrongPenalty;
 
   return {
     questionId: question.id,
-    selectedAnswer: Array.isArray(selectedAnswer)
-      ? [...selectedAnswer].sort()
-      : selectedAnswer,
+    selectedAnswer: Array.isArray(normalizedSelected)
+      ? [...normalizedSelected].sort()
+      : normalizedSelected,
     isCorrect,
     isAttempted: true,
     isMarkedForReview,
@@ -379,6 +1234,11 @@ export function scoreQuestionAttempt(
     maxMarks: question.marks,
     negativeMarksDeducted: roundTwo(negativeMarksDeducted),
     timeSpentSec: Math.max(0, Math.round(timeSpentSec)),
+    subject: question.subject,
+    topic: question.topic,
+    level: question.level,
+    correctAnswer: question.correctAnswer,
+    explanation: question.explanation,
   };
 }
 
@@ -421,10 +1281,14 @@ export function buildQuizAttemptRecord(params: {
     accuracy,
     totalTimeSec: Math.max(0, Math.round(params.totalTimeSec)),
     details,
+    source: "local",
   };
 }
 
-function classifyBand(accuracyPct: number, attemptedCount: number): PerformanceBand {
+function classifyBand(
+  accuracyPct: number,
+  attemptedCount: number
+): PerformanceBand {
   if (attemptedCount === 0) return "Needs Revision";
   if (accuracyPct >= 75) return "Strong";
   if (accuracyPct >= 45) return "Moderate";
@@ -464,8 +1328,8 @@ export function computeQuizAnalytics(
 
   for (const detail of record.details) {
     const q = questionById.get(detail.questionId);
-    const subject = q?.subject ?? "General";
-    const topic = q?.topic ?? "Core Concept";
+    const subject = q?.subject ?? detail.subject ?? "General";
+    const topic = q?.topic ?? detail.topic ?? "Core Concept";
 
     if (detail.isMarkedForReview) {
       markedForReviewCount += 1;

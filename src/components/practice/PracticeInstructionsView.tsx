@@ -7,6 +7,7 @@ export interface PracticeInstructionsViewProps {
   config: QuizSessionConfig;
   questions: QuizQuestion[];
   uiTheme: QuizUiTheme;
+  isStarting?: boolean;
   onChangeUiTheme: (theme: QuizUiTheme) => void;
   onBack: () => void;
   onStartExam: () => void;
@@ -67,6 +68,7 @@ export default function PracticeInstructionsView({
   config,
   questions,
   uiTheme,
+  isStarting = false,
   onChangeUiTheme,
   onBack,
   onStartExam,
@@ -218,19 +220,23 @@ export default function PracticeInstructionsView({
         </h2>
         <ul className="m-0 list-disc space-y-2 pl-5 text-sm leading-relaxed text-[var(--color-text-secondary)]">
           <li>
-            <strong>MCQ (Multiple Choice):</strong> Select one best option.{" "}
+            <strong>MCQ (Multiple Choice):</strong> Select one best option
+            (A–D).{" "}
             {hasNegativeQuestions
-              ? "Negative marks apply on wrong answers as indicated per question."
+              ? "Wrong answers incur 25% negative marking (−0.25 on 1-mark, −0.5 on 2-mark questions); skipped questions score 0."
               : "No negative marking on this selection."}
           </li>
           <li>
-            <strong>MSQ (Multiple Select):</strong> Select ALL correct options.
-            Full marks are awarded only when the exact set of correct options is
-            chosen.
+            <strong>MSQ (Multiple Select):</strong> Select ALL correct options
+            (A–D, order-independent). Full marks are awarded only when the exact
+            set is chosen, with <strong>0 negative marking</strong> and no
+            partial credit.
           </li>
           <li>
-            <strong>NAT (Numerical Answer Type):</strong> Enter the numerical
-            value using your keyboard or the on-screen keypad.
+            <strong>NAT (Numerical Answer Type):</strong> Enter the exact
+            numeric value without units using your keyboard or the on-screen
+            keypad. <strong>0 negative marking</strong> applies on wrong or
+            skipped answers.
           </li>
           <li>
             An on-screen <strong>Scientific Calculator</strong> is available in
@@ -238,7 +244,7 @@ export default function PracticeInstructionsView({
           </li>
           <li>
             {config.mode === "practice"
-              ? "Practice Mode lets you inspect answers and full explanations inline using the 'Show Answer' button."
+              ? "Practice Mode lets you inspect answers and full explanations inline when keys are available locally."
               : "Exam Mode enforces a live countdown timer and submits automatically when time expires."}
           </li>
         </ul>
@@ -249,7 +255,8 @@ export default function PracticeInstructionsView({
         <button
           type="button"
           onClick={onBack}
-          className="cursor-pointer rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-5 py-2.5 text-sm font-semibold text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+          disabled={isStarting}
+          className="cursor-pointer rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-5 py-2.5 text-sm font-semibold text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] disabled:cursor-not-allowed disabled:opacity-50"
         >
           ← Back to Setup
         </button>
@@ -257,9 +264,10 @@ export default function PracticeInstructionsView({
         <button
           type="button"
           onClick={onStartExam}
-          className="cursor-pointer rounded-lg border-0 bg-[var(--color-accent)] px-6 py-3 text-sm font-semibold text-white shadow-[var(--shadow-card)] hover:bg-[var(--color-accent-hover)]"
+          disabled={isStarting}
+          className="cursor-pointer rounded-lg border-0 bg-[var(--color-accent)] px-6 py-3 text-sm font-semibold text-white shadow-[var(--shadow-card)] hover:bg-[var(--color-accent-hover)] disabled:cursor-not-allowed disabled:opacity-50"
         >
-          Start Exam →
+          {isStarting ? "Preparing Session..." : "Start Exam →"}
         </button>
       </div>
     </div>
