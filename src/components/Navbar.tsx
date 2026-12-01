@@ -72,6 +72,7 @@ function NavbarContent({ pathname }: NavbarContentProps) {
   ]);
   const isPyqsActive = isRouteActive(pathname, ["/pyqs"]);
   const isNotesActive = isRouteActive(pathname, ["/resources"]);
+  const isPracticeActive = isRouteActive(pathname, ["/practice"]);
   const isToolsActive = isRouteActive(pathname, ["/tools"]);
 
   return (
@@ -135,13 +136,26 @@ function NavbarContent({ pathname }: NavbarContentProps) {
             <Link
               href="/resources"
               onClick={handleNavigate}
-              className={`rounded-[var(--radius-md)] px-3 py-1.5 text-[0.9rem] font-medium no-underline transition-colors duration-150 ${
+              className={`rounded-[var(--radius-md)] px-2.5 py-1.5 text-[0.9rem] font-medium no-underline transition-colors duration-150 md:px-3 ${
                 isNotesActive
                   ? "bg-[var(--color-bg-muted)] text-[var(--color-text-primary)]"
                   : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]"
               }`}
             >
               Notes
+            </Link>
+
+            <Link
+              href="/practice"
+              onClick={handleNavigate}
+              title="Practice / Quiz Prep"
+              className={`rounded-[var(--radius-md)] px-2.5 py-1.5 text-[0.9rem] font-medium whitespace-nowrap no-underline transition-colors duration-150 md:px-3 ${
+                isPracticeActive
+                  ? "bg-[var(--color-bg-muted)] text-[var(--color-text-primary)]"
+                  : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]"
+              }`}
+            >
+              Practice
             </Link>
 
             <NavDropdownTray
@@ -162,7 +176,7 @@ function NavbarContent({ pathname }: NavbarContentProps) {
               href="/signin"
               id="nav-signin-btn"
               onClick={handleNavigate}
-              className="ml-2 rounded-[var(--radius-md)] border border-[var(--color-accent)] px-4 py-1.5 text-sm font-medium text-[var(--color-accent)] no-underline transition-colors duration-150 hover:bg-[var(--color-accent-light)]"
+              className="ml-1.5 rounded-[var(--radius-md)] border border-[var(--color-accent)] px-3 py-1.5 text-sm font-medium whitespace-nowrap text-[var(--color-accent)] no-underline transition-colors duration-150 hover:bg-[var(--color-accent-light)] md:ml-2 md:px-4"
             >
               Sign in
             </Link>
@@ -244,6 +258,13 @@ function NavbarContent({ pathname }: NavbarContentProps) {
               className="block rounded-[var(--radius-md)] px-2.5 py-2 text-[0.95rem] font-medium text-[var(--color-text-primary)] no-underline hover:bg-[var(--color-bg-muted)]"
             >
               Subject Notes
+            </Link>
+            <Link
+              href="/practice"
+              onClick={handleNavigate}
+              className="block rounded-[var(--radius-md)] px-2.5 py-2 text-[0.95rem] font-medium text-[var(--color-text-primary)] no-underline hover:bg-[var(--color-bg-muted)]"
+            >
+              Practice / Quiz Prep
             </Link>
           </div>
 

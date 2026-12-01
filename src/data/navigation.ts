@@ -25,6 +25,7 @@ export const PRIMARY_NAV_LINKS: PrimaryNavLink[] = [
   },
   { href: "/pyqs", label: "PYQs", matchPrefixes: ["/pyqs"] },
   { href: "/resources", label: "Notes", matchPrefixes: ["/resources"] },
+  { href: "/practice", label: "Practice", matchPrefixes: ["/practice"] },
   { href: "/tools", label: "Tools", matchPrefixes: ["/tools"] },
 ];
 

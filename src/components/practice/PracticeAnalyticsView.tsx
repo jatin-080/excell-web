@@ -1,0 +1,1258 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import AdSlot from "@/components/AdSlot";
+import {
+  computeQuizAnalytics,
+  formatCorrectAnswerDisplay,
+  formatDuration,
+  formatUserAnswerDisplay,
+} from "@/services/quizService";
+import type {
+  PerformanceBand,
+  QuestionAttemptDetail,
+  QuizAttemptRecord,
+  QuizQuestion,
+} from "@/types/quiz";
+
+export interface PracticeAnalyticsViewProps {
+  record: QuizAttemptRecord;
+  questions: QuizQuestion[];
+  attemptHistory: QuizAttemptRecord[];
+  isPastAttemptReview?: boolean;
+  onStartNewTest: () => void;
+  onRetakeIncorrectOnly: (incorrectQuestionIds: string[]) => void;
+  onSelectPastAttempt: (attempt: QuizAttemptRecord) => void;
+}
+
+type ReviewFilter =
+  | "all"
+  | "correct"
+  | "incorrect"
+  | "unattempted"
+  | "marked";
+
+type OutcomeSegmentKey = "correct" | "incorrect" | "unattempted";
+
+function getBandClasses(band: PerformanceBand): string {
+  switch (band) {
+    case "Strong":
+      return "border-emerald-200 bg-emerald-50 text-emerald-800";
+    case "Moderate":
+      return "border-amber-200 bg-amber-50 text-amber-800";
+    case "Needs Revision":
+    default:
+      return "border-rose-200 bg-rose-50 text-rose-800";
+  }
+}
+
+function getBarColorHex(band: PerformanceBand): string {
+  switch (band) {
+    case "Strong":
+      return "#16a34a";
+    case "Moderate":
+      return "#d97706";
+    case "Needs Revision":
+    default:
+      return "#e11d48";
+  }
+}
+
+export default function PracticeAnalyticsView({
+  record,
+  questions,
+  attemptHistory,
+  isPastAttemptReview = false,
+  onStartNewTest,
+  onRetakeIncorrectOnly,
+  onSelectPastAttempt,
+}: PracticeAnalyticsViewProps) {
+  const [activeOutcome, setActiveOutcome] = useState<OutcomeSegmentKey | null>(
+    null
+  );
+  const [breakdownView, setBreakdownView] = useState<"subject" | "topic">(
+    "subject"
+  );
+  const [trendMetric, setTrendMetric] = useState<"both" | "score" | "accuracy">(
+    "both"
+  );
+  const [selectedAttemptId, setSelectedAttemptId] = useState<string>(record.id);
+  const [reviewFilter, setReviewFilter] = useState<ReviewFilter>("all");
+
+  const analytics = useMemo(
+    () => computeQuizAnalytics(record, questions),
+    [record, questions]
+  );
+
+  const questionMap = useMemo(
+    () => new Map(questions.map((q) => [q.id, q])),
+    [questions]
+  );
+
+  const incorrectQuestionIds = useMemo(
+    () =>
+      record.details
+        .filter((d) => d.isAttempted && !d.isCorrect)
+        .map((d) => d.questionId),
+    [record.details]
+  );
+
+  // Donut Geometry
+  const donutRadius = 64;
+  const donutCircumference = 2 * Math.PI * donutRadius;
+  const totalQ = Math.max(1, analytics.totalQuestions);
+
+  const donutSegments = useMemo(() => {
+    const raw: Array<{
+      key: OutcomeSegmentKey;
+      label: string;
+      count: number;
+      pct: number;
+      color: string;
+      dotClass: string;
+    }> = [
+      {
+        key: "correct",
+        label: "Correct",
+        count: analytics.correctCount,
+        pct: Math.round((analytics.correctCount / totalQ) * 100),
+        color: "#16a34a",
+        dotClass: "bg-emerald-600",
+      },
+      {
+        key: "incorrect",
+        label: "Incorrect",
+        count: analytics.incorrectCount,
+        pct: Math.round((analytics.incorrectCount / totalQ) * 100),
+        color: "#e11d48",
+        dotClass: "bg-rose-600",
+      },
+      {
+        key: "unattempted",
+        label: "Unattempted",
+        count: analytics.unattemptedCount,
+        pct: Math.round((analytics.unattemptedCount / totalQ) * 100),
+        color: "#94a3b8",
+        dotClass: "bg-slate-400",
+      },
+    ];
+
+    let offsetAccumulator = 0;
+    return raw.map((seg) => {
+      const fraction = seg.count / totalQ;
+      const dashLength = fraction * donutCircumference;
+      const dashOffset = -offsetAccumulator;
+      offsetAccumulator += dashLength;
+      return {
+        ...seg,
+        dashLength,
+        dashOffset,
+      };
+    });
+  }, [
+    analytics.correctCount,
+    analytics.incorrectCount,
+    analytics.unattemptedCount,
+    donutCircumference,
+    totalQ,
+  ]);
+
+  const activeDonutSegment = activeOutcome
+    ? donutSegments.find((s) => s.key === activeOutcome) ?? null
+    : null;
+
+  // Marks gained vs negative lost proportions
+  const marksTotalMagnitude =
+    analytics.marksGained + analytics.negativeMarksLost;
+  const gainedBarPct =
+    marksTotalMagnitude > 0
+      ? (analytics.marksGained / marksTotalMagnitude) * 100
+      : 100;
+
+  // Pacing breakdown metrics
+  const pacingTotalSec = Math.max(
+    1,
+    analytics.timeOnCorrectSec +
+      analytics.timeOnIncorrectSec +
+      analytics.timeOnUnattemptedSec
+  );
+  const pacingBuckets = [
+    {
+      key: "correct",
+      label: "On Correct",
+      seconds: analytics.timeOnCorrectSec,
+      count: analytics.correctCount,
+      pct: Math.round((analytics.timeOnCorrectSec / pacingTotalSec) * 100),
+      colorHex: "#16a34a",
+      textClass: "text-emerald-700",
+      bgClass: "bg-emerald-50 border-emerald-200",
+    },
+    {
+      key: "incorrect",
+      label: "On Incorrect",
+      seconds: analytics.timeOnIncorrectSec,
+      count: analytics.incorrectCount,
+      pct: Math.round((analytics.timeOnIncorrectSec / pacingTotalSec) * 100),
+      colorHex: "#e11d48",
+      textClass: "text-rose-700",
+      bgClass: "bg-rose-50 border-rose-200",
+    },
+    {
+      key: "unattempted",
+      label: "On Unattempted",
+      seconds: analytics.timeOnUnattemptedSec,
+      count: analytics.unattemptedCount,
+      pct: Math.round((analytics.timeOnUnattemptedSec / pacingTotalSec) * 100),
+      colorHex: "#64748b",
+      textClass: "text-slate-700",
+      bgClass: "bg-slate-50 border-slate-200",
+    },
+  ];
+  const wastedSeconds =
+    analytics.timeOnIncorrectSec + analytics.timeOnUnattemptedSec;
+  const wastedPct = Math.round((wastedSeconds / pacingTotalSec) * 100);
+
+  // Subject & Topic strong/weak summary
+  const activeBreakdownItems =
+    breakdownView === "subject"
+      ? analytics.subjectBreakdown.map((item) => ({
+          key: `subj-${item.subject}`,
+          title: item.subject,
+          subtitle: null as string | null,
+          ...item,
+        }))
+      : analytics.topicBreakdown.map((item) => ({
+          key: `topic-${item.subject}-${item.topic}`,
+          title: item.topic,
+          subtitle: item.subject,
+          ...item,
+        }));
+  const strongAreas = analytics.topicBreakdown.filter((t) => t.band === "Strong");
+  const revisionAreas = analytics.topicBreakdown.filter(
+    (t) => t.band === "Needs Revision"
+  );
+
+  // Chronological Trend (oldest -> newest, max 10)
+  const chronologicalHistory = useMemo(() => {
+    const slice = [...attemptHistory].slice(0, 10).reverse();
+    if (slice.length === 0) return [record];
+    return slice;
+  }, [attemptHistory, record]);
+
+  const chartWidth = 560;
+  const chartHeight = 190;
+  const padX = 42;
+  const padTop = 18;
+  const padBottom = 34;
+  const plotW = chartWidth - padX * 2;
+  const plotH = chartHeight - padTop - padBottom;
+
+  const trendPoints = useMemo(() => {
+    const n = chronologicalHistory.length;
+    return chronologicalHistory.map((item, idx) => {
+      const x = n === 1 ? padX + plotW / 2 : padX + (idx / (n - 1)) * plotW;
+      const scorePct =
+        item.maxScore > 0
+          ? Math.min(100, Math.max(0, (item.score / item.maxScore) * 100))
+          : 0;
+      const accPct = Math.min(100, Math.max(0, item.accuracy));
+      const yScore = padTop + (1 - scorePct / 100) * plotH;
+      const yAcc = padTop + (1 - accPct / 100) * plotH;
+      return {
+        attempt: item,
+        idx,
+        x,
+        yScore,
+        yAcc,
+        scorePct: Math.round(scorePct * 10) / 10,
+        accPct: Math.round(accPct * 10) / 10,
+      };
+    });
+  }, [chronologicalHistory, plotH, plotW]);
+
+  const scorePolyline = trendPoints
+    .map((p) => `${p.x.toFixed(1)},${p.yScore.toFixed(1)}`)
+    .join(" ");
+  const accPolyline = trendPoints
+    .map((p) => `${p.x.toFixed(1)},${p.yAcc.toFixed(1)}`)
+    .join(" ");
+
+  const highlightedPoint =
+    trendPoints.find((p) => p.attempt.id === selectedAttemptId) ??
+    trendPoints[trendPoints.length - 1];
+
+  // Filtered Question Review
+  const filteredDetails = useMemo(() => {
+    return record.details
+      .map((detail, idx) => ({ detail, index: idx }))
+      .filter(({ detail }) => {
+        switch (reviewFilter) {
+          case "correct":
+            return detail.isAttempted && detail.isCorrect;
+          case "incorrect":
+            return detail.isAttempted && !detail.isCorrect;
+          case "unattempted":
+            return !detail.isAttempted;
+          case "marked":
+            return Boolean(detail.isMarkedForReview);
+          case "all":
+          default:
+            return true;
+        }
+      });
+  }, [record.details, reviewFilter]);
+
+  const filterPills: Array<{ key: ReviewFilter; label: string; count: number }> =
+    [
+      { key: "all", label: "All", count: analytics.totalQuestions },
+      { key: "correct", label: "Correct", count: analytics.correctCount },
+      { key: "incorrect", label: "Incorrect", count: analytics.incorrectCount },
+      {
+        key: "unattempted",
+        label: "Unattempted",
+        count: analytics.unattemptedCount,
+      },
+      {
+        key: "marked",
+        label: "Marked for Review",
+        count: analytics.markedForReviewCount,
+      },
+    ];
+
+  return (
+    <div className="mx-auto w-full max-w-[1160px] px-4 py-8 sm:px-5 sm:py-10">
+      {/* Header & Top Action Bar */}
+      <div className="mb-6 flex flex-col gap-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 shadow-[var(--shadow-card)] sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <div className="mb-1.5 flex flex-wrap items-center gap-2">
+            <span className="rounded-full bg-[var(--color-accent-light)] px-2.5 py-0.5 text-xs font-semibold text-[var(--color-accent)]">
+              Stage 4 · Performance Analytics
+            </span>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase ${
+                record.config.mode === "exam"
+                  ? "bg-amber-100 text-amber-800"
+                  : "bg-emerald-100 text-emerald-800"
+              }`}
+            >
+              {record.config.mode} Mode
+            </span>
+            {isPastAttemptReview && (
+              <span className="rounded-full border border-[var(--color-border)] bg-[var(--color-bg-muted)] px-2.5 py-0.5 text-xs font-medium text-[var(--color-text-secondary)]">
+                Reviewing Saved Attempt
+              </span>
+            )}
+          </div>
+          <h1 className="m-0 text-2xl font-bold tracking-tight text-[var(--color-text-primary)] sm:text-3xl">
+            {record.config.title ||
+              `${record.config.examType} — ${record.config.level}`}
+          </h1>
+          <p className="mt-1 mb-0 text-xs text-[var(--color-text-muted)]">
+            Completed on{" "}
+            {new Date(record.timestamp).toLocaleString("en-IN", {
+              dateStyle: "medium",
+              timeStyle: "short",
+            })}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            disabled={incorrectQuestionIds.length === 0}
+            onClick={() => onRetakeIncorrectOnly(incorrectQuestionIds)}
+            className="cursor-pointer rounded-lg border border-[var(--color-accent)] bg-white px-4 py-2 text-sm font-semibold text-[var(--color-accent)] hover:bg-[var(--color-accent-light)] disabled:cursor-not-allowed disabled:border-[var(--color-border)] disabled:text-[var(--color-text-muted)] disabled:hover:bg-white"
+          >
+            {incorrectQuestionIds.length > 0
+              ? `Retake Incorrect Only (${incorrectQuestionIds.length})`
+              : "0 Incorrect to Retake"}
+          </button>
+
+          <button
+            type="button"
+            onClick={onStartNewTest}
+            className="cursor-pointer rounded-lg border-0 bg-[var(--color-accent)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--color-accent-hover)]"
+          >
+            Start New Test
+          </button>
+        </div>
+      </div>
+
+      {/* 1. KPI Summary Cards */}
+      <section
+        aria-label="Key performance indicators"
+        className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5"
+      >
+        <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)]">
+          <div className="text-xs font-medium text-[var(--color-text-muted)]">
+            Total Score
+          </div>
+          <div className="mt-1 flex items-baseline gap-1.5">
+            <span className="text-2xl font-bold text-[var(--color-text-primary)]">
+              {analytics.score}
+            </span>
+            <span className="text-sm font-medium text-[var(--color-text-muted)]">
+              / {analytics.maxScore}
+            </span>
+          </div>
+          <div className="mt-1 text-xs font-semibold text-[var(--color-accent)]">
+            {analytics.percentage}% score
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)]">
+          <div className="text-xs font-medium text-[var(--color-text-muted)]">
+            Accuracy
+          </div>
+          <div className="mt-1 text-2xl font-bold text-emerald-700">
+            {analytics.accuracy}%
+          </div>
+          <div className="mt-1 text-xs text-[var(--color-text-secondary)]">
+            {analytics.correctCount} /{" "}
+            {analytics.correctCount + analytics.incorrectCount} attempted
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)]">
+          <div className="text-xs font-medium text-[var(--color-text-muted)]">
+            Total Time Spent
+          </div>
+          <div className="mt-1 font-mono text-2xl font-bold text-[var(--color-text-primary)]">
+            {formatDuration(analytics.totalTimeSec)}
+          </div>
+          <div className="mt-1 text-xs text-[var(--color-text-secondary)]">
+            Across {analytics.totalQuestions} questions
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)]">
+          <div className="text-xs font-medium text-[var(--color-text-muted)]">
+            Avg Time / Question
+          </div>
+          <div className="mt-1 font-mono text-2xl font-bold text-[var(--color-text-primary)]">
+            {analytics.avgTimePerQuestionSec}s
+          </div>
+          <div className="mt-1 text-xs text-[var(--color-text-secondary)]">
+            Mean question dwell
+          </div>
+        </div>
+
+        <div className="col-span-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)] sm:col-span-1">
+          <div className="text-xs font-medium text-[var(--color-text-muted)]">
+            Gained vs Negative Lost
+          </div>
+          <div className="mt-1 flex items-baseline justify-between gap-2 text-sm font-bold">
+            <span className="text-emerald-700">+{analytics.marksGained}</span>
+            <span className="text-rose-700">
+              -{analytics.negativeMarksLost}
+            </span>
+          </div>
+          <svg
+            viewBox="0 0 100 8"
+            preserveAspectRatio="none"
+            className="mt-2 h-2 w-full overflow-hidden rounded-full bg-rose-100"
+            aria-hidden="true"
+          >
+            <rect
+              x="0"
+              y="0"
+              width={gainedBarPct}
+              height="8"
+              fill="#16a34a"
+            />
+          </svg>
+          <div className="mt-1 text-[0.7rem] text-[var(--color-text-muted)]">
+            Net marks: {analytics.score}
+          </div>
+        </div>
+      </section>
+
+      {/* Row 2: Outcome Donut + Subject/Topic Bars */}
+      <div className="mb-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* 2. Outcome Breakdown Donut Chart */}
+        <section
+          aria-label="Outcome breakdown donut chart"
+          className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 shadow-[var(--shadow-card)] lg:col-span-5"
+        >
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <div>
+              <h2 className="m-0 text-base font-semibold text-[var(--color-text-primary)]">
+                Outcome Breakdown
+              </h2>
+              <p className="mt-0.5 mb-0 text-xs text-[var(--color-text-secondary)]">
+                Hover or tap a slice to inspect counts
+              </p>
+            </div>
+            {activeOutcome && (
+              <button
+                type="button"
+                onClick={() => setActiveOutcome(null)}
+                className="cursor-pointer rounded border border-[var(--color-border)] bg-[var(--color-bg-base)] px-2 py-1 text-[0.7rem] font-medium text-[var(--color-text-secondary)]"
+              >
+                Reset
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-col items-center gap-5 sm:flex-row">
+            <div className="relative shrink-0">
+              <svg
+                width="176"
+                height="176"
+                viewBox="0 0 176 176"
+                role="img"
+                aria-label={`Outcome distribution: ${analytics.correctCount} correct, ${analytics.incorrectCount} incorrect, ${analytics.unattemptedCount} unattempted`}
+              >
+                <circle
+                  cx="88"
+                  cy="88"
+                  r={donutRadius}
+                  fill="none"
+                  stroke="#e4e4e7"
+                  strokeWidth="18"
+                />
+                {donutSegments.map((seg) => {
+                  if (seg.count <= 0) return null;
+                  const isActive = activeOutcome === seg.key;
+                  const isDimmed = activeOutcome !== null && !isActive;
+                  return (
+                    <circle
+                      key={seg.key}
+                      cx="88"
+                      cy="88"
+                      r={donutRadius}
+                      fill="none"
+                      stroke={seg.color}
+                      strokeWidth={isActive ? 23 : 18}
+                      strokeDasharray={`${seg.dashLength} ${donutCircumference}`}
+                      strokeDashoffset={seg.dashOffset}
+                      transform="rotate(-90 88 88)"
+                      opacity={isDimmed ? 0.32 : 1}
+                      className="cursor-pointer transition-all duration-150"
+                      onMouseEnter={() => setActiveOutcome(seg.key)}
+                      onMouseLeave={() => setActiveOutcome(null)}
+                      onClick={() =>
+                        setActiveOutcome((prev) =>
+                          prev === seg.key ? null : seg.key
+                        )
+                      }
+                    />
+                  );
+                })}
+
+                <text
+                  x="88"
+                  y="83"
+                  textAnchor="middle"
+                  className="fill-[var(--color-text-primary)] text-2xl font-bold"
+                >
+                  {activeDonutSegment
+                    ? `${activeDonutSegment.pct}%`
+                    : `${analytics.accuracy}%`}
+                </text>
+                <text
+                  x="88"
+                  y="102"
+                  textAnchor="middle"
+                  className="fill-[var(--color-text-muted)] text-[11px] font-medium"
+                >
+                  {activeDonutSegment
+                    ? `${activeDonutSegment.count} ${activeDonutSegment.label}`
+                    : "Accuracy"}
+                </text>
+              </svg>
+            </div>
+
+            <div className="w-full space-y-2">
+              {donutSegments.map((seg) => {
+                const isActive = activeOutcome === seg.key;
+                return (
+                  <button
+                    key={seg.key}
+                    type="button"
+                    onMouseEnter={() => setActiveOutcome(seg.key)}
+                    onMouseLeave={() => setActiveOutcome(null)}
+                    onClick={() =>
+                      setActiveOutcome((prev) =>
+                        prev === seg.key ? null : seg.key
+                      )
+                    }
+                    className={`flex w-full cursor-pointer items-center justify-between rounded-lg border px-3 py-2 text-left text-xs transition-colors ${
+                      isActive
+                        ? "border-[var(--color-accent)] bg-[var(--color-accent-light)]/50"
+                        : "border-[var(--color-border)] bg-[var(--color-bg-base)] hover:bg-[var(--color-bg-muted)]"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 font-medium text-[var(--color-text-primary)]">
+                      <span
+                        className={`h-2.5 w-2.5 rounded-full ${seg.dotClass}`}
+                      />
+                      {seg.label}
+                    </span>
+                    <span className="font-mono font-bold text-[var(--color-text-primary)]">
+                      {seg.count}{" "}
+                      <span className="font-normal text-[var(--color-text-muted)]">
+                        ({seg.pct}%)
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+
+              <div className="flex items-center justify-between px-1 pt-1 text-[0.72rem] text-[var(--color-text-muted)]">
+                <span>Marked for Review</span>
+                <span className="font-semibold text-violet-700">
+                  {analytics.markedForReviewCount} Qs
+                </span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 3. Subject & Topic Performance Bar Chart */}
+        <section
+          aria-label="Subject and topic performance breakdown"
+          className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 shadow-[var(--shadow-card)] lg:col-span-7"
+        >
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="m-0 text-base font-semibold text-[var(--color-text-primary)]">
+                Subject &amp; Topic Performance
+              </h2>
+              <p className="mt-0.5 mb-0 text-xs text-[var(--color-text-secondary)]">
+                Accuracy bars highlighting Strong Areas vs. Needs Revision
+              </p>
+            </div>
+
+            <div className="inline-flex rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] p-0.5">
+              <button
+                type="button"
+                onClick={() => setBreakdownView("subject")}
+                className={`cursor-pointer rounded-md border-0 px-2.5 py-1 text-xs font-semibold ${
+                  breakdownView === "subject"
+                    ? "bg-[var(--color-accent)] text-white"
+                    : "bg-transparent text-[var(--color-text-secondary)]"
+                }`}
+              >
+                By Subject
+              </button>
+              <button
+                type="button"
+                onClick={() => setBreakdownView("topic")}
+                className={`cursor-pointer rounded-md border-0 px-2.5 py-1 text-xs font-semibold ${
+                  breakdownView === "topic"
+                    ? "bg-[var(--color-accent)] text-white"
+                    : "bg-transparent text-[var(--color-text-secondary)]"
+                }`}
+              >
+                By Topic
+              </button>
+            </div>
+          </div>
+
+          {/* Strong vs Needs Revision summary pills */}
+          <div className="mb-4 flex flex-wrap gap-2 text-xs">
+            <div className="rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-emerald-900">
+              <strong>Strong Areas:</strong>{" "}
+              {strongAreas.length > 0
+                ? strongAreas.map((t) => t.topic).join(", ")
+                : "None ≥ 75% yet"}
+            </div>
+            <div className="rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 text-rose-900">
+              <strong>Needs Revision:</strong>{" "}
+              {revisionAreas.length > 0
+                ? revisionAreas.map((t) => t.topic).join(", ")
+                : "No critical weak topics"}
+            </div>
+          </div>
+
+          <div className="max-h-[250px] space-y-3 overflow-y-auto pr-1">
+            {activeBreakdownItems.map((item) => {
+              const title = item.title;
+              const subtitle = item.subtitle;
+              return (
+                <div
+                  key={item.key}
+                  className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] p-3"
+                >
+                  <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="text-sm font-semibold text-[var(--color-text-primary)]">
+                        {title}
+                      </span>
+                      {subtitle && (
+                        <span className="ml-2 text-xs text-[var(--color-text-muted)]">
+                          ({subtitle})
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-[0.68rem] font-semibold ${getBandClasses(
+                          item.band
+                        )}`}
+                      >
+                        {item.band}
+                      </span>
+                      <span className="font-mono text-xs font-bold text-[var(--color-text-primary)]">
+                        {item.accuracyPct}% acc
+                      </span>
+                    </div>
+                  </div>
+
+                  <svg
+                    viewBox="0 0 100 8"
+                    preserveAspectRatio="none"
+                    className="h-2 w-full overflow-hidden rounded-full bg-slate-200"
+                    role="img"
+                    aria-label={`${title} accuracy ${item.accuracyPct}%`}
+                  >
+                    <rect
+                      x="0"
+                      y="0"
+                      width={Math.max(2, item.accuracyPct)}
+                      height="8"
+                      fill={getBarColorHex(item.band)}
+                    />
+                  </svg>
+
+                  <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[0.72rem] text-[var(--color-text-secondary)]">
+                    <span>
+                      {item.correctCount}/{item.totalQuestions} correct ·{" "}
+                      {item.score}/{item.maxScore} marks
+                    </span>
+                    <span className="font-mono">
+                      Time: {formatDuration(item.timeSpentSec)}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      </div>
+
+      {/* Row 3: Time Management / Pacing + Progress Over Time Trend */}
+      <div className="mb-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* 4. Time Management / Pacing Breakdown */}
+        <section
+          aria-label="Time management and pacing breakdown"
+          className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 shadow-[var(--shadow-card)] lg:col-span-5"
+        >
+          <h2 className="mt-0 mb-1 text-base font-semibold text-[var(--color-text-primary)]">
+            Time Management &amp; Pacing
+          </h2>
+          <p className="mt-0 mb-4 text-xs text-[var(--color-text-secondary)]">
+            Distribution of time spent on Correct vs. Incorrect vs. Unattempted
+            questions
+          </p>
+
+          {/* Stacked SVG Time Bar */}
+          <svg
+            viewBox="0 0 100 12"
+            preserveAspectRatio="none"
+            className="mb-4 h-3.5 w-full overflow-hidden rounded-full bg-slate-100"
+            role="img"
+            aria-label="Stacked pacing time distribution bar"
+          >
+            {(() => {
+              let xCursor = 0;
+              return pacingBuckets.map((bucket) => {
+                const w = (bucket.seconds / pacingTotalSec) * 100;
+                const el = (
+                  <rect
+                    key={bucket.key}
+                    x={xCursor}
+                    y="0"
+                    width={w}
+                    height="12"
+                    fill={bucket.colorHex}
+                  />
+                );
+                xCursor += w;
+                return el;
+              });
+            })()}
+          </svg>
+
+          <div className="space-y-2.5">
+            {pacingBuckets.map((bucket) => {
+              const avgSec =
+                bucket.count > 0
+                  ? Math.round(bucket.seconds / bucket.count)
+                  : 0;
+              return (
+                <div
+                  key={bucket.key}
+                  className={`flex items-center justify-between rounded-lg border px-3 py-2.5 text-xs ${bucket.bgClass}`}
+                >
+                  <div>
+                    <div className={`font-semibold ${bucket.textClass}`}>
+                      {bucket.label} ({bucket.count} Qs)
+                    </div>
+                    <div className="mt-0.5 text-[0.7rem] text-slate-600">
+                      Avg {avgSec}s per question
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="font-mono text-sm font-bold text-slate-900">
+                      {formatDuration(bucket.seconds)}
+                    </div>
+                    <div className="text-[0.7rem] text-slate-600">
+                      {bucket.pct}% of time
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div
+            className={`mt-4 rounded-lg border p-3 text-xs leading-relaxed ${
+              wastedPct >= 45
+                ? "border-amber-200 bg-amber-50 text-amber-900"
+                : "border-emerald-200 bg-emerald-50 text-emerald-900"
+            }`}
+          >
+            {wastedPct >= 45 ? (
+              <>
+                <strong>Pacing Insight:</strong> {wastedPct}% of your test time (
+                {formatDuration(wastedSeconds)}) went into incorrect or
+                unattempted questions. Try flagging tough problems for review
+                within 45 seconds.
+              </>
+            ) : (
+              <>
+                <strong>Pacing Insight:</strong> Solid time discipline —{" "}
+                {100 - wastedPct}% of your time directly produced correct
+                answers.
+              </>
+            )}
+          </div>
+        </section>
+
+        {/* 5. Progress Over Time Trend */}
+        <section
+          aria-label="Progress over time trend"
+          className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 shadow-[var(--shadow-card)] lg:col-span-7"
+        >
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="m-0 text-base font-semibold text-[var(--color-text-primary)]">
+                Progress Over Time
+              </h2>
+              <p className="mt-0.5 mb-0 text-xs text-[var(--color-text-secondary)]">
+                Trend across saved attempts ({chronologicalHistory.length}{" "}
+                {chronologicalHistory.length === 1 ? "attempt" : "attempts"})
+              </p>
+            </div>
+
+            <div className="inline-flex rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] p-0.5">
+              {(["both", "score", "accuracy"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setTrendMetric(m)}
+                  className={`cursor-pointer rounded-md border-0 px-2.5 py-1 text-xs font-semibold capitalize ${
+                    trendMetric === m
+                      ? "bg-[var(--color-accent)] text-white"
+                      : "bg-transparent text-[var(--color-text-secondary)]"
+                  }`}
+                >
+                  {m}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* SVG Line Trend Chart */}
+          <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] p-2">
+            <svg
+              viewBox={`0 0 ${chartWidth} ${chartHeight}`}
+              className="h-44 w-full"
+              role="img"
+              aria-label="Score and accuracy trend across saved attempts"
+            >
+              {[0, 25, 50, 75, 100].map((tick) => {
+                const y = padTop + (1 - tick / 100) * plotH;
+                return (
+                  <g key={tick}>
+                    <line
+                      x1={padX}
+                      y1={y}
+                      x2={chartWidth - padX}
+                      y2={y}
+                      stroke="#e4e4e7"
+                      strokeDasharray={tick === 0 ? undefined : "3 3"}
+                    />
+                    <text
+                      x={padX - 8}
+                      y={y + 4}
+                      textAnchor="end"
+                      className="fill-[var(--color-text-muted)] text-[10px]"
+                    >
+                      {tick}%
+                    </text>
+                  </g>
+                );
+              })}
+
+              {/* Accuracy line (emerald dashed) */}
+              {(trendMetric === "both" || trendMetric === "accuracy") &&
+                trendPoints.length > 1 && (
+                  <polyline
+                    fill="none"
+                    stroke="#16a34a"
+                    strokeWidth="2"
+                    strokeDasharray="5 4"
+                    points={accPolyline}
+                  />
+                )}
+
+              {/* Score line (accent solid) */}
+              {(trendMetric === "both" || trendMetric === "score") &&
+                trendPoints.length > 1 && (
+                  <polyline
+                    fill="none"
+                    stroke="#4a6fa5"
+                    strokeWidth="2.5"
+                    points={scorePolyline}
+                  />
+                )}
+
+              {/* Interactive points */}
+              {trendPoints.map((pt) => {
+                const isSelected = pt.attempt.id === highlightedPoint?.attempt.id;
+                const isViewing = pt.attempt.id === record.id;
+                return (
+                  <g
+                    key={pt.attempt.id}
+                    className="cursor-pointer"
+                    onClick={() => setSelectedAttemptId(pt.attempt.id)}
+                  >
+                    {(trendMetric === "both" || trendMetric === "accuracy") && (
+                      <circle
+                        cx={pt.x}
+                        cy={pt.yAcc}
+                        r={isSelected ? 5 : 4}
+                        fill="#16a34a"
+                        stroke="#ffffff"
+                        strokeWidth="1.5"
+                      />
+                    )}
+                    {(trendMetric === "both" || trendMetric === "score") && (
+                      <circle
+                        cx={pt.x}
+                        cy={pt.yScore}
+                        r={isSelected ? 6.5 : 5}
+                        fill={isViewing ? "#1e1e1e" : "#4a6fa5"}
+                        stroke="#ffffff"
+                        strokeWidth="2"
+                      />
+                    )}
+                    <text
+                      x={pt.x}
+                      y={chartHeight - 10}
+                      textAnchor="middle"
+                      className="fill-[var(--color-text-muted)] text-[10px]"
+                    >
+                      #{pt.idx + 1}
+                    </text>
+                  </g>
+                );
+              })}
+            </svg>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border)] px-2 pt-2 text-[0.72rem] text-[var(--color-text-secondary)]">
+              <div className="flex items-center gap-3">
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2 w-4 rounded bg-[#4a6fa5]" />
+                  Score %
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="h-0.5 w-4 border-t-2 border-dashed border-emerald-600" />
+                  Accuracy %
+                </span>
+              </div>
+
+              {highlightedPoint && (
+                <div className="flex items-center gap-2">
+                  <span>
+                    Attempt #{highlightedPoint.idx + 1}:{" "}
+                    <strong>{highlightedPoint.scorePct}% score</strong> ·{" "}
+                    {highlightedPoint.accPct}% acc
+                  </span>
+                  {highlightedPoint.attempt.id !== record.id && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onSelectPastAttempt(highlightedPoint.attempt)
+                      }
+                      className="cursor-pointer rounded border border-[var(--color-accent)] bg-white px-2 py-0.5 text-[0.7rem] font-semibold text-[var(--color-accent)] hover:bg-[var(--color-accent-light)]"
+                    >
+                      Review
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Saved Attempts Selector List */}
+          {chronologicalHistory.length > 0 && (
+            <div className="mt-3 max-h-[120px] space-y-1.5 overflow-y-auto pr-1">
+              {[...chronologicalHistory].reverse().map((att) => {
+                const isCurrent = att.id === record.id;
+                const pct =
+                  att.maxScore > 0
+                    ? Math.round((att.score / att.maxScore) * 100)
+                    : 0;
+                return (
+                  <div
+                    key={att.id}
+                    className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
+                      isCurrent
+                        ? "border-[var(--color-accent)] bg-[var(--color-accent-light)]/55"
+                        : "border-[var(--color-border)] bg-[var(--color-bg-base)]"
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <span className="font-semibold text-[var(--color-text-primary)]">
+                        {att.config.title || att.config.examType}
+                      </span>
+                      <span className="ml-2 text-[var(--color-text-muted)]">
+                        {att.score}/{att.maxScore} ({pct}%) · {att.accuracy}%
+                        acc
+                      </span>
+                    </div>
+                    {isCurrent ? (
+                      <span className="shrink-0 rounded bg-[var(--color-accent)] px-2 py-0.5 text-[0.65rem] font-semibold text-white">
+                        Viewing
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onSelectPastAttempt(att)}
+                        className="shrink-0 cursor-pointer rounded border border-[var(--color-border)] bg-white px-2.5 py-1 text-[0.7rem] font-semibold text-[var(--color-accent)] hover:border-[var(--color-accent)]"
+                      >
+                        Review
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Analytics Result Card Ad Slot */}
+      <AdSlot
+        variant="result-card"
+        slotId="practice-analytics-result-card"
+        className="mb-6"
+      />
+
+      {/* 6. Filterable Question-by-Question Review */}
+      <section
+        aria-label="Question-by-question review"
+        className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)] sm:p-6"
+      >
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="m-0 text-lg font-semibold text-[var(--color-text-primary)]">
+              Question-by-Question Review
+            </h2>
+            <p className="mt-0.5 mb-0 text-xs text-[var(--color-text-secondary)]">
+              Inspect your selected responses, time spent, and detailed
+              explanations
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {filterPills.map((pill) => {
+              const active = reviewFilter === pill.key;
+              return (
+                <button
+                  key={pill.key}
+                  type="button"
+                  onClick={() => setReviewFilter(pill.key)}
+                  className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                    active
+                      ? "border-[var(--color-accent)] bg-[var(--color-accent)] text-white"
+                      : "border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+                  }`}
+                >
+                  {pill.label} ({pill.count})
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {filteredDetails.length === 0 ? (
+          <div className="rounded-lg border border-dashed border-[var(--color-border)] bg-[var(--color-bg-base)] p-6 text-center text-sm text-[var(--color-text-secondary)]">
+            No questions match the &ldquo;{reviewFilter}&rdquo; filter.
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {filteredDetails.map(({ detail, index }) => {
+              const question = questionMap.get(detail.questionId);
+              if (!question) return null;
+              return (
+                <ReviewQuestionCard
+                  key={detail.questionId}
+                  question={question}
+                  detail={detail}
+                  questionNumber={index + 1}
+                />
+              );
+            })}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function ReviewQuestionCard({
+  question,
+  detail,
+  questionNumber,
+}: {
+  question: QuizQuestion;
+  detail: QuestionAttemptDetail;
+  questionNumber: number;
+}) {
+  const outcomeLabel = !detail.isAttempted
+    ? "Unattempted"
+    : detail.isCorrect
+    ? "Correct"
+    : "Incorrect";
+  const outcomeBadgeClasses = !detail.isAttempted
+    ? "border-slate-300 bg-slate-100 text-slate-700"
+    : detail.isCorrect
+    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+    : "border-rose-200 bg-rose-50 text-rose-800";
+
+  return (
+    <article className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-base)] p-4 sm:p-5">
+      {/* Meta header */}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm font-bold text-[var(--color-text-primary)]">
+            Q{questionNumber}
+          </span>
+          <span className="rounded bg-[var(--color-accent-light)] px-2 py-0.5 text-[0.7rem] font-semibold text-[var(--color-accent)]">
+            {question.subject}
+          </span>
+          <span className="rounded border border-[var(--color-border)] bg-white px-2 py-0.5 text-[0.7rem] font-medium text-[var(--color-text-secondary)]">
+            {question.topic}
+          </span>
+          <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[0.65rem] font-bold text-slate-700">
+            {question.type}
+          </span>
+          {detail.isMarkedForReview && (
+            <span className="rounded border border-violet-200 bg-violet-50 px-2 py-0.5 text-[0.68rem] font-semibold text-violet-700">
+              Marked for Review
+            </span>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="font-mono text-[var(--color-text-secondary)]">
+            Time: {formatDuration(detail.timeSpentSec)}
+          </span>
+          <span className="font-mono font-semibold text-[var(--color-text-primary)]">
+            {detail.marksAwarded > 0
+              ? `+${detail.marksAwarded}`
+              : detail.marksAwarded}{" "}
+            / {detail.maxMarks}
+          </span>
+          <span
+            className={`rounded-full border px-2.5 py-0.5 text-[0.7rem] font-semibold ${outcomeBadgeClasses}`}
+          >
+            {outcomeLabel}
+          </span>
+        </div>
+      </div>
+
+      {/* Prompt */}
+      <p className="mt-0 mb-3 text-sm leading-relaxed font-medium text-[var(--color-text-primary)] sm:text-[0.95rem]">
+        {question.prompt}
+      </p>
+
+      {/* Options list for MCQ / MSQ */}
+      {question.options.length > 0 && (
+        <div className="mb-3 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+          {question.options.map((opt) => {
+            const isExpected = Array.isArray(question.correctAnswer)
+              ? question.correctAnswer.includes(opt.id)
+              : question.correctAnswer === opt.id;
+            const isChosen = Array.isArray(detail.selectedAnswer)
+              ? detail.selectedAnswer.includes(opt.id)
+              : detail.selectedAnswer === opt.id;
+
+            let optClass =
+              "border-[var(--color-border)] bg-white text-[var(--color-text-secondary)]";
+            if (isExpected) {
+              optClass =
+                "border-emerald-300 bg-emerald-50 font-medium text-emerald-950";
+            } else if (isChosen && !isExpected) {
+              optClass =
+                "border-rose-300 bg-rose-50 font-medium text-rose-950";
+            }
+
+            return (
+              <div
+                key={opt.id}
+                className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-xs ${optClass}`}
+              >
+                <span className="font-bold">{opt.id}.</span>
+                <span className="flex-1">{opt.text}</span>
+                {isExpected && (
+                  <span className="shrink-0 text-[0.68rem] font-bold text-emerald-700">
+                    ✓ Correct
+                  </span>
+                )}
+                {isChosen && !isExpected && (
+                  <span className="shrink-0 text-[0.68rem] font-bold text-rose-700">
+                    Your Pick
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Your Answer vs Correct Answer Summary */}
+      <div className="mb-3 grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
+        <div className="rounded-lg border border-[var(--color-border)] bg-white px-3 py-2">
+          <span className="font-semibold text-[var(--color-text-muted)]">
+            Your Answer:{" "}
+          </span>
+          <span className="font-semibold text-[var(--color-text-primary)]">
+            {formatUserAnswerDisplay(question, detail.selectedAnswer)}
+          </span>
+        </div>
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2">
+          <span className="font-semibold text-emerald-800">
+            Correct Answer:{" "}
+          </span>
+          <span className="font-bold text-emerald-950">
+            {formatCorrectAnswerDisplay(question)}
+          </span>
+        </div>
+      </div>
+
+      {/* Explanation */}
+      <div className="rounded-lg border border-[var(--color-border)] bg-white p-3 text-xs leading-relaxed text-[var(--color-text-secondary)] sm:text-[0.83rem]">
+        <strong className="text-[var(--color-text-primary)]">
+          Explanation:{" "}
+        </strong>
+        {question.explanation}
+      </div>
+    </article>
+  );
+}
