@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import AdSlot from "@/components/AdSlot";
+import MathText from "@/components/MathText";
+import QuestionDiagram from "@/components/practice/QuestionDiagram";
 import ScientificCalculator from "@/components/ScientificCalculator";
 import {
   formatCorrectAnswerDisplay,
@@ -429,6 +431,8 @@ export default function PracticeExamView({
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (document.querySelector('[data-diagram-lightbox="true"]')) return;
+
       if (e.key === "Escape") {
         shortcutActionsRef.current.closeOverlays();
         return;
@@ -1273,9 +1277,19 @@ export default function PracticeExamView({
 
             {/* Question Body */}
             <div className="p-4 sm:p-6">
-              <p className="mt-0 mb-5 text-[1rem] leading-relaxed font-medium break-words whitespace-pre-wrap text-inherit sm:text-[1.06rem]">
-                {activeQuestion.prompt}
-              </p>
+              <MathText
+                text={activeQuestion.prompt}
+                className="mb-5 text-[1rem] font-medium text-inherit sm:text-[1.06rem]"
+              />
+
+              <QuestionDiagram
+                key={activeQuestion.id}
+                imageUrl={activeQuestion.imageUrl}
+                imageAlt={activeQuestion.imageAlt}
+                fallbackLabel={`Diagram for Question ${currentIdx + 1}`}
+                theme={uiTheme}
+                className="mb-5"
+              />
 
               {/* MCQ Input */}
               {activeQuestion.type === "MCQ" && (
@@ -1310,7 +1324,11 @@ export default function PracticeExamView({
                             className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-[#2c5b8c]"
                           />
                           <span className="font-bold">{optId}.</span>
-                          <span className="leading-relaxed">{optText}</span>
+                          <MathText
+                            text={optText}
+                            inline
+                            className="min-w-0 flex-1 leading-relaxed"
+                          />
                         </label>
                       );
                     })}
@@ -1352,7 +1370,11 @@ export default function PracticeExamView({
                             className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-[#2c5b8c]"
                           />
                           <span className="font-bold">{optId}.</span>
-                          <span className="leading-relaxed">{optText}</span>
+                          <MathText
+                            text={optText}
+                            inline
+                            className="min-w-0 flex-1 leading-relaxed"
+                          />
                         </label>
                       );
                     })}
@@ -1449,14 +1471,18 @@ export default function PracticeExamView({
                     <span className="text-xs font-semibold text-slate-800">
                       Correct Answer:{" "}
                       <span className="font-bold">
-                        {formatCorrectAnswerDisplay(activeQuestion)}
+                        <MathText
+                          text={formatCorrectAnswerDisplay(activeQuestion)}
+                          inline
+                        />
                       </span>
                     </span>
                   </div>
                   {activeQuestion.explanation && (
-                    <p className="mt-2 mb-0 text-sm leading-relaxed text-slate-800">
-                      {activeQuestion.explanation}
-                    </p>
+                    <MathText
+                      text={activeQuestion.explanation}
+                      className="mt-2 text-sm text-slate-800"
+                    />
                   )}
                 </div>
               )}

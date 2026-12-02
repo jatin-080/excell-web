@@ -2,6 +2,7 @@
  * Typed Supabase PostgreSQL schema definitions matching:
  *   - supabase/migrations/202612010001_initial_taxonomy_schema.sql
  *   - supabase/migrations/001_quiz_schema.sql
+ *   - supabase/migrations/002_add_question_media.sql
  */
 
 export type Json =
@@ -189,6 +190,8 @@ export type QuizQuestionRow = {
   explanation: string;
   marks: number;
   negative_marks: number;
+  image_url: string | null;
+  image_alt: string | null;
   is_active: boolean;
   created_at: string;
 };
@@ -204,6 +207,8 @@ export type QuizQuestionCatalogRow = {
   options: Json;
   marks: number;
   negative_marks: number;
+  image_url: string | null;
+  image_alt: string | null;
 };
 
 export type QuizAttemptRow = {
@@ -342,10 +347,12 @@ export type Database = {
         Row: QuizQuestionRow;
         Insert: Omit<
           QuizQuestionRow,
-          "created_at" | "is_active" | "negative_marks"
+          "created_at" | "is_active" | "negative_marks" | "image_url" | "image_alt"
         > & {
           is_active?: boolean;
           negative_marks?: number;
+          image_url?: string | null;
+          image_alt?: string | null;
         };
         Update: Pick<QuizQuestionRow, "is_active">;
         Relationships: [];

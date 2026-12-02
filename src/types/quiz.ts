@@ -69,6 +69,8 @@ interface QuizQuestionBase {
   prompt: string;
   marks: number;
   negativeMarks: number;
+  imageUrl?: string;
+  imageAlt?: string;
 }
 
 /**

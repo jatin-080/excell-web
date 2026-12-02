@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import importedQuestionsRaw from "@/data/importedQuestions.json";
 import { mockQuestions } from "@/data/mockQuestions";
 import { getSupabaseClient, type Database } from "@/lib/supabase";
 import type {
@@ -95,6 +96,139 @@ function isQuestionType(value: unknown): value is QuestionType {
 function isUuid(value: unknown): value is string {
   return typeof value === "string" && UUID_REGEX.test(value);
 }
+
+function normalizeOptionalText(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function parseImportedQuestion(raw: unknown): QuizQuestion | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return null;
+  }
+
+  const candidate = raw as Record<string, unknown>;
+  const id = normalizeOptionalText(candidate.id);
+  const topic = normalizeOptionalText(candidate.topic);
+  const examType = normalizeOptionalText(candidate.examType);
+  const prompt = normalizeOptionalText(candidate.prompt);
+  const explanation = normalizeOptionalText(candidate.explanation);
+  const marks = Number(candidate.marks);
+  const negativeMarks = Number(candidate.negativeMarks ?? 0);
+
+  if (
+    !id ||
+    !topic ||
+    !examType ||
+    !prompt ||
+    !isQuizSubject(candidate.subject) ||
+    !isQuizLevel(candidate.level) ||
+    !isQuestionType(candidate.type) ||
+    (marks !== 1 && marks !== 2) ||
+    !Number.isFinite(negativeMarks) ||
+    negativeMarks < 0
+  ) {
+    return null;
+  }
+
+  const imageUrl = normalizeOptionalText(candidate.imageUrl);
+  const imageAlt = normalizeOptionalText(candidate.imageAlt);
+
+  const base = {
+    id,
+    subject: candidate.subject,
+    topic,
+    level: candidate.level,
+    examType: examType as QuizExamType,
+    prompt,
+    marks,
+    negativeMarks,
+    ...(imageUrl ? { imageUrl } : {}),
+    ...(imageAlt ? { imageAlt } : {}),
+    ...(explanation ? { explanation } : {}),
+  };
+
+  if (candidate.type === "NAT") {
+    const parsedCorrect =
+      typeof candidate.correctAnswer === "number" &&
+      Number.isFinite(candidate.correctAnswer)
+        ? candidate.correctAnswer === 0
+          ? 0
+          : candidate.correctAnswer
+        : undefined;
+    return {
+      ...base,
+      type: "NAT",
+      options: [],
+      ...(parsedCorrect !== undefined ? { correctAnswer: parsedCorrect } : {}),
+    };
+  }
+
+  if (
+    !Array.isArray(candidate.options) ||
+    candidate.options.length !== 4 ||
+    candidate.options.some((opt) => typeof opt !== "string" || !opt.trim())
+  ) {
+    return null;
+  }
+
+  const tupleOptions: [string, string, string, string] = [
+    String(candidate.options[0]),
+    String(candidate.options[1]),
+    String(candidate.options[2]),
+    String(candidate.options[3]),
+  ];
+
+  if (candidate.type === "MCQ") {
+    const correctAnswer = isOptionId(candidate.correctAnswer)
+      ? candidate.correctAnswer
+      : undefined;
+    return {
+      ...base,
+      type: "MCQ",
+      options: tupleOptions,
+      ...(correctAnswer ? { correctAnswer } : {}),
+    };
+  }
+
+  const correctAnswer = Array.isArray(candidate.correctAnswer)
+    ? Array.from(new Set(candidate.correctAnswer.filter(isOptionId))).sort()
+    : undefined;
+  return {
+    ...base,
+    type: "MSQ",
+    options: tupleOptions,
+    ...(correctAnswer && correctAnswer.length > 0 ? { correctAnswer } : {}),
+  };
+}
+
+function buildLocalQuestionBank(): QuizQuestion[] {
+  const seenIds = new Set<string>();
+  const combined: QuizQuestion[] = [];
+
+  for (const q of mockQuestions) {
+    if (!seenIds.has(q.id)) {
+      seenIds.add(q.id);
+      combined.push(q);
+    }
+  }
+
+  const rawList: unknown[] = Array.isArray(importedQuestionsRaw)
+    ? importedQuestionsRaw
+    : [];
+  for (const item of rawList) {
+    const parsed = parseImportedQuestion(item);
+    if (parsed && !seenIds.has(parsed.id)) {
+      seenIds.add(parsed.id);
+      combined.push(parsed);
+    }
+  }
+
+  return combined;
+}
+
+const LOCAL_QUESTIONS: QuizQuestion[] = buildLocalQuestionBank();
 
 export function formatDuration(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));
@@ -216,6 +350,9 @@ function mapCatalogRowToQuestion(
     return null;
   }
 
+  const imageUrl = normalizeOptionalText(row.image_url);
+  const imageAlt = normalizeOptionalText(row.image_alt);
+
   const base = {
     id: row.id,
     subject: row.subject,
@@ -225,6 +362,8 @@ function mapCatalogRowToQuestion(
     prompt: row.prompt,
     marks: Number(row.marks),
     negativeMarks: Number(row.negative_marks),
+    ...(imageUrl ? { imageUrl } : {}),
+    ...(imageAlt ? { imageAlt } : {}),
   };
 
   if (row.question_type === "NAT") {
@@ -324,7 +463,7 @@ function filterLocalQuestions(config: QuizSessionConfig): QuizQuestion[] {
   if (config.questionIds && config.questionIds.length > 0) {
     const idSet = new Set(config.questionIds);
     const byId = new Map<string, QuizQuestion>(
-      mockQuestions.map((q) => [q.id, q])
+      LOCAL_QUESTIONS.map((q) => [q.id, q])
     );
     return config.questionIds
       .map((id) => byId.get(id))
@@ -335,7 +474,7 @@ function filterLocalQuestions(config: QuizSessionConfig): QuizQuestion[] {
     return [];
   }
 
-  return mockQuestions.filter((question) => {
+  return LOCAL_QUESTIONS.filter((question) => {
     if (config.level !== "All Levels" && question.level !== config.level) {
       return false;
     }
@@ -354,7 +493,7 @@ function filterLocalQuestions(config: QuizSessionConfig): QuizQuestion[] {
 /**
  * Returns available filter facets and per-subject question counts.
  * Online + Authenticated: fetches from `quiz_question_catalog`.
- * Offline / Missing Env Vars / Guest: falls back to `mockQuestions`.
+ * Offline / Missing Env Vars / Guest: falls back to `LOCAL_QUESTIONS`.
  */
 export async function getAvailableFilters(): Promise<QuizFilterOptions> {
   const auth = await getAuthenticatedContext();
@@ -380,7 +519,7 @@ export async function getAvailableFilters(): Promise<QuizFilterOptions> {
     }
   }
 
-  return buildFilterOptionsFromQuestions(mockQuestions);
+  return buildFilterOptionsFromQuestions(LOCAL_QUESTIONS);
 }
 
 /**
@@ -447,7 +586,7 @@ export async function fetchQuestionsByIds(
   if (ids.length === 0) return [];
 
   const localById = new Map<string, QuizQuestion>(
-    mockQuestions.map((q) => [q.id, q])
+    LOCAL_QUESTIONS.map((q) => [q.id, q])
   );
 
   const auth = await getAuthenticatedContext();
@@ -656,7 +795,7 @@ function mapSupabaseAttemptToRecord(
   const answerByQuestionId = new Map(
     answerRows.map((row) => [row.question_id, row])
   );
-  const localById = new Map(mockQuestions.map((q) => [q.id, q]));
+  const localById = new Map(LOCAL_QUESTIONS.map((q) => [q.id, q]));
 
   const details: QuestionAttemptDetail[] = attempt.question_ids.map((qId) => {
     const row = answerByQuestionId.get(qId);
@@ -870,7 +1009,7 @@ export async function startQuizAttempt(
 function hydrateQuestionsWithLocalFallback(
   questions: QuizQuestion[]
 ): QuizQuestion[] {
-  const localById = new Map(mockQuestions.map((q) => [q.id, q]));
+  const localById = new Map(LOCAL_QUESTIONS.map((q) => [q.id, q]));
   return questions.map((q) => {
     if (q.correctAnswer !== undefined && q.explanation !== undefined) {
       return q;

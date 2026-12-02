@@ -1,0 +1,9 @@
+id,subject,topic,level,exam_type,question_type,prompt,option_a,option_b,option_c,option_d,correct_answer,explanation,marks,negative_marks,image_file,image_alt
+bc-901,Basic Circuits,Voltage division,Foundation,Engineering Mock,MCQ,"A $+12\,\mathrm{V}$ DC source drives a series pair of $2\,\mathrm{k}\Omega$ and $4\,\mathrm{k}\Omega$ resistors to ground. What is the voltage across the $4\,\mathrm{k}\Omega$ resistor?","$4\,\mathrm{V}$","$6\,\mathrm{V}$","$8\,\mathrm{V}$","$10\,\mathrm{V}$",C,"By voltage division, $V_{\mathrm{out}} = 12 \times \frac{4}{2 + 4} = 8\,\mathrm{V}$.",1,0.25,,
+dls-901,Digital Logic & Systems,De Morgan identities,Intermediate,Engineering Mock,MSQ,"Which Boolean identities hold for all inputs $A,B\in\{0,1\}$? Select all that apply.","$(A+B)' = A'B'$","$A\oplus B = A'B + AB'$","$(AB)' = A'B'$","$(A\oplus B)' = A\oplus B'$",A|B|D,"De Morgan's laws give $(A+B)'=A'B'$ and $(AB)'=A'+B'$. Inverting either input of an XOR gate yields XNOR, so $(A\oplus B)' = A\oplus B'$.",2,0,,
+cp-901,C Programming,Bitwise masking,Intermediate,Engineering Mock,NAT,"What integer does the following ISO C17 snippet store in `y`?
+
+```c
+unsigned int x = 0x2Du;
+unsigned int y = (x & 0x0Fu) << 1;
+```",,,,,26,"The lower nibble of `0x2D` is `0x0D = 13`. Shifting left by one bit multiplies by $2$, yielding $y = 26$.",2,0,,
