@@ -1,12 +1,14 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createClient as createSupabaseJsClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createClient as createBrowserSsrClient } from "./supabase/client";
 import { getSupabasePublicConfig, isSupabaseConfigured } from "./supabase/config";
 import type { Database } from "./supabase/types";
 
-let browserSupabaseClient: SupabaseClient<Database> | null = null;
-
 /**
- * Creates or returns a safe `@supabase/supabase-js` client backed by
+ * Creates or returns a safe Supabase client backed by
  * `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+ *
+ * In the browser, delegates to `@supabase/ssr`'s `createBrowserClient` so auth
+ * sessions stay synchronized with Next.js App Router HTTP cookies.
  *
  * Returns `null` whenever environment variables are missing, invalid, or still
  * contain `.env.example` placeholder strings so builds and guest/offline usage
@@ -18,27 +20,17 @@ export function getSupabaseClient(): SupabaseClient<Database> | null {
     return null;
   }
 
-  if (typeof window === "undefined") {
-    return createClient<Database>(url, anonKey, {
-      auth: {
-        persistSession: false,
-        autoRefreshToken: false,
-        detectSessionInUrl: false,
-      },
-    });
+  if (typeof window !== "undefined") {
+    return createBrowserSsrClient();
   }
 
-  if (!browserSupabaseClient) {
-    browserSupabaseClient = createClient<Database>(url, anonKey, {
-      auth: {
-        persistSession: true,
-        autoRefreshToken: true,
-        detectSessionInUrl: true,
-      },
-    });
-  }
-
-  return browserSupabaseClient;
+  return createSupabaseJsClient<Database>(url, anonKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+  });
 }
 
 export function createSafeSupabaseClient(): SupabaseClient<Database> | null {

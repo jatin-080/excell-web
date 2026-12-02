@@ -256,6 +256,13 @@ export type QuizTopicAnalyticsRow = {
   score_pct: number | null;
 };
 
+export type UserStudyStateRow = {
+  user_id: string;
+  bookmarked_ids: string[];
+  mistake_ids: string[];
+  updated_at: string;
+};
+
 export type Database = {
   public: {
     Tables: {
@@ -374,6 +381,21 @@ export type Database = {
           selected_answer?: Json | null;
         };
         Update: Record<string, never>;
+        Relationships: [];
+      };
+      user_study_state: {
+        Row: UserStudyStateRow;
+        Insert: {
+          user_id?: string;
+          bookmarked_ids?: string[];
+          mistake_ids?: string[];
+          updated_at?: string;
+        };
+        Update: {
+          bookmarked_ids?: string[];
+          mistake_ids?: string[];
+          updated_at?: string;
+        };
         Relationships: [];
       };
     };

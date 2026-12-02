@@ -1,30 +1,29 @@
 import type { Metadata } from "next";
-import StaticInfoPage from "@/components/StaticInfoPage";
+import { Suspense } from "react";
+import AuthSignInCard from "@/components/AuthSignInCard";
+import Footer from "@/components/Footer";
+import Navbar from "@/components/Navbar";
+import SignInPageClient from "@/components/SignInPageClient";
 
 export const metadata: Metadata = {
-  title: "Sign In — Account Access Coming in Phase 2 | EXCELL",
+  title: "Sign In | EXCELL",
   description:
-    "Authentication and personal study bookmarks are scheduled for Phase 2 via Supabase Auth.",
+    "Sign in with Google to sync your practice attempts, bookmarks, and mistake notebook across devices.",
 };
 
 export default function SignInPage() {
   return (
-    <StaticInfoPage
-      eyebrow="Phase 2 Preview"
-      title="Account Sign In"
-      lead="All Electronics & Electrical notes, practice PYQs, and calculators are freely accessible without an account. Sign in for bookmarks and contributor uploads is planned for Phase 2."
-      sections={[
-        {
-          heading: "Mobile-First OTP Authentication (Upcoming)",
-          body: "Sign-in will use email or OTP authentication backed by Supabase Auth with strict row-level security for bookmarks and moderated submissions.",
-        },
-        {
-          heading: "No Login Required for Study Tools",
-          body: "You can already use the Grade Calculator, Grade Predictor, CGPA Planner, and Quiz Evaluator preview without creating an account.",
-        },
-      ]}
-      ctaHref="/tools"
-      ctaLabel="Open Academic Tools"
-    />
+    <>
+      <Navbar />
+      <main
+        id="main-content"
+        className="flex flex-1 items-center justify-center px-4 py-12 sm:px-6"
+      >
+        <Suspense fallback={<AuthSignInCard variant="page" />}>
+          <SignInPageClient />
+        </Suspense>
+      </main>
+      <Footer />
+    </>
   );
 }

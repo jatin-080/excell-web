@@ -1,8 +1,42 @@
+import { createServerClient } from "@supabase/ssr";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { cookies } from "next/headers";
 import { getSupabasePublicConfig, getSupabaseServerConfig } from "./config";
 import { createRestClient, type SupabaseRestClient } from "./rest";
+import type { Database } from "./types";
 
 /**
- * Server-side public (anon) Supabase client subject to RLS policies.
+ * Next.js 16 App Router server-side Supabase SSR client backed by async `cookies()`.
+ * Returns `null` safely when Supabase env vars are missing or placeholders.
+ */
+export async function createClient(): Promise<SupabaseClient<Database> | null> {
+  const { url, anonKey, isConfigured } = getSupabasePublicConfig();
+  if (!isConfigured || !url || !anonKey) {
+    return null;
+  }
+
+  const cookieStore = await cookies();
+
+  return createServerClient<Database>(url, anonKey, {
+    cookies: {
+      getAll() {
+        return cookieStore.getAll();
+      },
+      setAll(cookiesToSet) {
+        try {
+          for (const { name, value, options } of cookiesToSet) {
+            cookieStore.set(name, value, options);
+          }
+        } catch {
+          // Server Components cannot mutate cookies directly; src/proxy.ts handles refresh.
+        }
+      },
+    },
+  });
+}
+
+/**
+ * Server-side public (anon) PostgREST client subject to RLS policies.
  * Safe to invoke during local builds even when Supabase env vars are unset.
  */
 export function createServerPublicClient(): SupabaseRestClient {

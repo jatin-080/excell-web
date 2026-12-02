@@ -445,8 +445,9 @@ export default function PracticeSetupView({
                   2. Focused Revision Sets
                 </h2>
                 <p className="mt-0.5 mb-0 text-xs text-[var(--color-text-secondary)]">
-                  Launch targeted practice sessions saved locally in your
-                  browser.
+                  {dataMode === "supabase"
+                    ? "Launch targeted practice sessions synced with your account."
+                    : "Launch targeted practice sessions saved locally in your browser."}
                 </p>
               </div>
             </div>

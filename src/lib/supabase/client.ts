@@ -1,13 +1,37 @@
+import { createBrowserClient } from "@supabase/ssr";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabasePublicConfig } from "./config";
 import { createRestClient, type SupabaseRestClient } from "./rest";
+import type { Database } from "./types";
+
+let browserClient: SupabaseClient<Database> | null = null;
 
 /**
- * Creates a browser-safe Supabase client using NEXT_PUBLIC_SUPABASE_URL and
- * NEXT_PUBLIC_SUPABASE_ANON_KEY. Returns an inert unconfigured client if
- * environment variables are missing or still hold `.env.example` placeholders.
+ * Returns a cookie-backed `@supabase/ssr` browser client singleton using
+ * `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
  *
- * When adding live Supabase Auth cookies later, install `@supabase/ssr` and
- * swap `createRestClient(...)` for `createBrowserClient<Database>(url, anonKey)`.
+ * Returns `null` when environment variables are unset or hold `.env.example`
+ * placeholder values so guest/local preview mode works without errors.
+ */
+export function createClient(): SupabaseClient<Database> | null {
+  const { url, anonKey, isConfigured } = getSupabasePublicConfig();
+  if (!isConfigured || !url || !anonKey) {
+    return null;
+  }
+
+  if (typeof window === "undefined") {
+    return null;
+  }
+
+  if (!browserClient) {
+    browserClient = createBrowserClient<Database>(url, anonKey);
+  }
+
+  return browserClient;
+}
+
+/**
+ * Legacy PostgREST helper retained for backwards compatibility with existing imports.
  */
 export function createBrowserSupabaseClient(): SupabaseRestClient {
   const { url, anonKey } = getSupabasePublicConfig();

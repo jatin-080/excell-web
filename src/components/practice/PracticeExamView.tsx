@@ -624,6 +624,11 @@ export default function PracticeExamView({
     }
   }
 
+  function handlePrevQuestion() {
+    if (currentIdx <= 0) return;
+    navigateToQuestion(currentIdx - 1);
+  }
+
   function handleMarkForReviewAndNext() {
     const q = activeQuestion;
     const hasAns = hasAnswerValue(q, answers[q.id] ?? null);
@@ -692,8 +697,8 @@ export default function PracticeExamView({
       <div
         className={
           isTcs
-            ? "border-b border-[#b6cce2] bg-[#337ab7] px-3.5 py-2 text-xs font-bold tracking-wide text-white uppercase"
-            : "border-b border-[var(--color-border)] px-4 py-3 text-sm font-semibold text-[var(--color-text-primary)]"
+            ? "border-b border-[#b6cce2] bg-[#337ab7] px-3 py-1.5 text-xs font-bold tracking-wide text-white uppercase"
+            : "border-b border-[var(--color-border)] px-3.5 py-2 text-sm font-semibold text-[var(--color-text-primary)]"
         }
       >
         Question Palette
@@ -701,13 +706,13 @@ export default function PracticeExamView({
 
       {/* Live 5-state counters */}
       <div
-        className={`grid grid-cols-2 gap-2 p-3 text-xs ${
+        className={`grid grid-cols-2 gap-1.5 p-2.5 text-xs lg:gap-1 lg:p-2 ${
           isTcs ? "border-b border-[#b6cce2] bg-white" : "border-b border-[var(--color-border)]"
         }`}
       >
         <div className="flex items-center gap-2">
           <span
-            className={`inline-flex h-6 w-6 shrink-0 items-center justify-center text-[0.7rem] font-bold ${getPaletteBadgeClasses(
+            className={`inline-flex h-5 w-5 shrink-0 items-center justify-center text-[0.68rem] font-bold ${getPaletteBadgeClasses(
               "answered",
               false,
               isTcs
@@ -715,12 +720,12 @@ export default function PracticeExamView({
           >
             {statusCounts.answered}
           </span>
-          <span className="truncate text-[0.72rem]">Answered</span>
+          <span className="truncate text-[0.7rem]">Answered</span>
         </div>
 
         <div className="flex items-center gap-2">
           <span
-            className={`inline-flex h-6 w-6 shrink-0 items-center justify-center text-[0.7rem] font-bold ${getPaletteBadgeClasses(
+            className={`inline-flex h-5 w-5 shrink-0 items-center justify-center text-[0.68rem] font-bold ${getPaletteBadgeClasses(
               "not_answered",
               false,
               isTcs
@@ -728,12 +733,12 @@ export default function PracticeExamView({
           >
             {statusCounts.not_answered}
           </span>
-          <span className="truncate text-[0.72rem]">Not Answered</span>
+          <span className="truncate text-[0.7rem]">Not Answered</span>
         </div>
 
         <div className="flex items-center gap-2">
           <span
-            className={`inline-flex h-6 w-6 shrink-0 items-center justify-center text-[0.7rem] font-bold ${getPaletteBadgeClasses(
+            className={`inline-flex h-5 w-5 shrink-0 items-center justify-center text-[0.68rem] font-bold ${getPaletteBadgeClasses(
               "not_visited",
               false,
               isTcs
@@ -741,12 +746,12 @@ export default function PracticeExamView({
           >
             {statusCounts.not_visited}
           </span>
-          <span className="truncate text-[0.72rem]">Not Visited</span>
+          <span className="truncate text-[0.7rem]">Not Visited</span>
         </div>
 
         <div className="flex items-center gap-2">
           <span
-            className={`inline-flex h-6 w-6 shrink-0 items-center justify-center text-[0.7rem] font-bold ${getPaletteBadgeClasses(
+            className={`inline-flex h-5 w-5 shrink-0 items-center justify-center text-[0.68rem] font-bold ${getPaletteBadgeClasses(
               "marked_review",
               false,
               isTcs
@@ -754,36 +759,36 @@ export default function PracticeExamView({
           >
             {statusCounts.marked_review}
           </span>
-          <span className="truncate text-[0.72rem]">Marked Review</span>
+          <span className="truncate text-[0.7rem]">Marked Review</span>
         </div>
 
         <div className="col-span-2 flex items-center gap-2">
           <span
-            className={`inline-flex h-6 w-6 shrink-0 items-center justify-center text-[0.7rem] font-bold ${getPaletteBadgeClasses(
+            className={`inline-flex h-5 w-5 shrink-0 items-center justify-center text-[0.68rem] font-bold ${getPaletteBadgeClasses(
               "answered_marked",
               false,
               isTcs
             )}`}
           >
             {statusCounts.answered_marked}
-            <span className="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border border-white bg-emerald-500" />
+            <span className="absolute -right-0.5 -bottom-0.5 h-2 w-2 rounded-full border border-white bg-emerald-500" />
           </span>
-          <span className="text-[0.72rem]">
+          <span className="text-[0.7rem]">
             Answered &amp; Marked (Considered for evaluation)
           </span>
         </div>
       </div>
 
       {/* Numbered Palette Grid */}
-      <div className="p-3">
+      <div className="p-2.5 lg:p-2">
         <p
-          className={`mt-0 mb-2 text-[0.7rem] font-semibold uppercase ${
+          className={`mt-0 mb-1.5 text-[0.68rem] font-semibold uppercase ${
             isTcs ? "text-[#1e3a8a]" : "text-[var(--color-text-muted)]"
           }`}
         >
           Choose a Question
         </p>
-        <div className="grid grid-cols-5 gap-2">
+        <div className="grid grid-cols-5 gap-1.5 lg:gap-1">
           {questions.map((q, idx) => {
             const st = statusMap[q.id] ?? "not_visited";
             const isCurrent = idx === currentIdx;
@@ -794,7 +799,7 @@ export default function PracticeExamView({
                 onClick={() => navigateToQuestion(idx)}
                 aria-label={`Question ${idx + 1}, status ${st.replace("_", " ")}`}
                 aria-current={isCurrent ? "step" : undefined}
-                className={`relative flex h-9 cursor-pointer items-center justify-center text-xs font-bold transition-transform hover:scale-105 ${getPaletteBadgeClasses(
+                className={`relative flex h-8 cursor-pointer items-center justify-center text-xs font-bold transition-transform hover:scale-105 lg:h-7 ${getPaletteBadgeClasses(
                   st,
                   isCurrent,
                   isTcs
@@ -822,7 +827,7 @@ export default function PracticeExamView({
 
   return (
     <div
-      className={`flex min-h-dvh flex-col overflow-x-hidden ${
+      className={`flex min-h-dvh flex-col overflow-x-hidden lg:h-dvh lg:overflow-hidden ${
         isTcs
           ? "bg-[#f1f5f9] text-[#111827]"
           : "bg-[var(--color-bg-base)] text-[var(--color-text-primary)]"
@@ -830,13 +835,13 @@ export default function PracticeExamView({
     >
       {/* Top Bar */}
       <header
-        className={`sticky top-0 z-40 ${
+        className={`sticky top-0 z-40 shrink-0 lg:static ${
           isTcs
             ? "border-b-2 border-[#1e4064] bg-[#2c5b8c] text-white"
             : "border-b border-[var(--color-border)] bg-[var(--color-bg-surface)]/95 backdrop-blur-md"
         }`}
       >
-        <div className="mx-auto flex w-full max-w-[1800px] flex-wrap items-center justify-between gap-2 px-4 py-2.5 sm:px-6 lg:px-10 xl:px-12">
+        <div className="mx-auto flex w-full max-w-[1800px] flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6 lg:px-8 lg:py-1.5 xl:px-10">
           {/* Left: Brand & Exam Name */}
           <div className="flex min-w-0 items-center gap-2.5">
             <span
@@ -1096,7 +1101,7 @@ export default function PracticeExamView({
               : "border-t border-[var(--color-border)] bg-[var(--color-bg-base)]"
           }
         >
-          <div className="mx-auto flex w-full max-w-[1800px] flex-wrap items-center justify-between gap-2 px-4 py-1.5 sm:px-6 lg:px-10 xl:px-12">
+          <div className="mx-auto flex w-full max-w-[1800px] flex-wrap items-center justify-between gap-2 px-4 py-1.5 sm:px-6 lg:px-8 lg:py-1 xl:px-10">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="mr-1 text-[0.7rem] font-semibold tracking-wider text-slate-500 uppercase">
                 Sections:
@@ -1108,7 +1113,7 @@ export default function PracticeExamView({
                     key={subj}
                     type="button"
                     onClick={() => jumpToSubject(subj)}
-                    className={`cursor-pointer rounded px-2.5 py-1 text-xs font-semibold ${
+                    className={`cursor-pointer rounded px-2.5 py-1 text-xs font-semibold lg:py-0.5 ${
                       isActiveSubj
                         ? isTcs
                           ? "border border-[#2c5b8c] bg-[#2c5b8c] text-white"
@@ -1179,14 +1184,14 @@ export default function PracticeExamView({
       </header>
 
       {/* Main CBT Workspace */}
-      <main className="mx-auto grid w-full max-w-[1800px] flex-1 grid-cols-1 gap-4 px-4 py-4 sm:px-6 sm:py-5 lg:grid-cols-12 lg:px-10 xl:px-12">
+      <main className="mx-auto grid w-full max-w-[1800px] flex-1 grid-cols-1 gap-4 px-4 py-3 sm:px-6 sm:py-4 lg:min-h-0 lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)] lg:gap-4 lg:overflow-hidden lg:px-8 lg:py-3 xl:px-10">
         {/* Left: Question Display + Controls */}
         <section
           aria-label="Active question"
-          className="flex flex-col lg:col-span-8"
+          className="flex flex-col lg:col-span-8 lg:h-full lg:min-h-0"
         >
           <div
-            className={`flex-1 ${
+            className={`flex flex-1 flex-col lg:min-h-0 ${
               isTcs
                 ? "border border-[#cbd5e1] bg-white"
                 : "rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] shadow-[var(--shadow-card)]"
@@ -1194,7 +1199,7 @@ export default function PracticeExamView({
           >
             {/* Question Header Strip */}
             <div
-              className={`flex flex-wrap items-center justify-between gap-2 px-4 py-3 ${
+              className={`flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 py-2.5 lg:py-2 ${
                 isTcs
                   ? "border-b border-[#cbd5e1] bg-[#f8fafc]"
                   : "border-b border-[var(--color-border)]"
@@ -1276,10 +1281,10 @@ export default function PracticeExamView({
             </div>
 
             {/* Question Body */}
-            <div className="p-4 sm:p-6">
+            <div className="flex-1 p-4 sm:p-5 lg:min-h-0 lg:overflow-y-auto lg:p-4">
               <MathText
                 text={activeQuestion.prompt}
-                className="mb-5 text-[1rem] font-medium text-inherit sm:text-[1.06rem]"
+                className="mb-3.5 text-[0.98rem] font-medium text-inherit sm:text-[1.02rem] lg:mb-3"
               />
 
               <QuestionDiagram
@@ -1288,7 +1293,7 @@ export default function PracticeExamView({
                 imageAlt={activeQuestion.imageAlt}
                 fallbackLabel={`Diagram for Question ${currentIdx + 1}`}
                 theme={uiTheme}
-                className="mb-5"
+                className="mb-3.5 lg:mb-3"
               />
 
               {/* MCQ Input */}
@@ -1297,14 +1302,14 @@ export default function PracticeExamView({
                   <legend className="sr-only">
                     Select one option for Question {currentIdx + 1}
                   </legend>
-                  <div className="space-y-2.5">
+                  <div className="space-y-2">
                     {activeQuestion.options.map((optText, idx) => {
                       const optId = OPTION_IDS[idx];
                       const selected = currentAnswer === optId;
                       return (
                         <label
                           key={optId}
-                          className={`flex cursor-pointer items-start gap-3 border p-3.5 text-sm transition-colors ${
+                          className={`flex cursor-pointer items-start gap-2.5 border p-3 text-sm leading-snug transition-colors lg:px-3.5 lg:py-2.5 ${
                             isTcs ? "rounded" : "rounded-lg"
                           } ${
                             selected
@@ -1327,7 +1332,7 @@ export default function PracticeExamView({
                           <MathText
                             text={optText}
                             inline
-                            className="min-w-0 flex-1 leading-relaxed"
+                            className="min-w-0 flex-1 leading-snug"
                           />
                         </label>
                       );
@@ -1339,10 +1344,10 @@ export default function PracticeExamView({
               {/* MSQ Input */}
               {activeQuestion.type === "MSQ" && (
                 <fieldset className="m-0 border-0 p-0">
-                  <legend className="mb-2.5 text-xs font-semibold text-slate-500">
+                  <legend className="mb-2 text-xs font-semibold text-slate-500">
                     Select ALL applicable options:
                   </legend>
-                  <div className="space-y-2.5">
+                  <div className="space-y-2">
                     {activeQuestion.options.map((optText, idx) => {
                       const optId = OPTION_IDS[idx];
                       const selected =
@@ -1351,7 +1356,7 @@ export default function PracticeExamView({
                       return (
                         <label
                           key={optId}
-                          className={`flex cursor-pointer items-start gap-3 border p-3.5 text-sm transition-colors ${
+                          className={`flex cursor-pointer items-start gap-2.5 border p-3 text-sm leading-snug transition-colors lg:px-3.5 lg:py-2.5 ${
                             isTcs ? "rounded" : "rounded-lg"
                           } ${
                             selected
@@ -1373,7 +1378,7 @@ export default function PracticeExamView({
                           <MathText
                             text={optText}
                             inline
-                            className="min-w-0 flex-1 leading-relaxed"
+                            className="min-w-0 flex-1 leading-snug"
                           />
                         </label>
                       );
@@ -1387,7 +1392,7 @@ export default function PracticeExamView({
                 <div className="max-w-sm">
                   <label
                     htmlFor={`nat-input-${activeQuestion.id}`}
-                    className="mb-1.5 block text-xs font-semibold tracking-wider text-slate-500 uppercase"
+                    className="mb-1 block text-xs font-semibold tracking-wider text-slate-500 uppercase"
                   >
                     Enter Numerical Answer
                   </label>
@@ -1398,7 +1403,7 @@ export default function PracticeExamView({
                     value={currentNatDraft}
                     onChange={(e) => handleNatInputChange(e.target.value)}
                     placeholder="Type number (e.g. 6 or 53.625)"
-                    className={`w-full border px-3.5 py-2.5 font-mono text-base font-semibold focus:outline-none ${
+                    className={`w-full border px-3 py-2 font-mono text-base font-semibold focus:outline-none ${
                       isTcs
                         ? "rounded border-[#64748b] bg-white focus:border-[#2c5b8c]"
                         : "rounded-lg border-[var(--color-border)] bg-[var(--color-bg-base)] focus:border-[var(--color-border-focus)] focus:bg-[var(--color-bg-surface)]"
@@ -1412,13 +1417,13 @@ export default function PracticeExamView({
                   )}
 
                   {/* CBT On-screen Numeric Keypad */}
-                  <div className="mt-3 grid grid-cols-3 gap-1.5 rounded-lg border border-slate-200 bg-slate-50 p-2.5">
+                  <div className="mt-2.5 grid grid-cols-3 gap-1.5 rounded-lg border border-slate-200 bg-slate-50 p-2">
                     {NAT_KEYPAD_KEYS.map((key) => (
                       <button
                         key={key}
                         type="button"
                         onClick={() => handleNatKeypadPress(key)}
-                        className="cursor-pointer rounded border border-slate-300 bg-white py-2 font-mono text-sm font-semibold text-slate-800 hover:bg-slate-100"
+                        className="cursor-pointer rounded border border-slate-300 bg-white py-1.5 font-mono text-sm font-semibold text-slate-800 hover:bg-slate-100"
                       >
                         {key}
                       </button>
@@ -1444,7 +1449,7 @@ export default function PracticeExamView({
               {/* Practice Mode Inline Answer & Explanation */}
               {isAnswerRevealed && livePreviewScore && (
                 <div
-                  className={`mt-5 rounded-lg border p-4 ${
+                  className={`mt-3.5 rounded-lg border p-3.5 ${
                     !livePreviewScore.isAttempted
                       ? "border-slate-300 bg-slate-50"
                       : livePreviewScore.isCorrect
@@ -1491,18 +1496,31 @@ export default function PracticeExamView({
 
           {/* Bottom Action Bar */}
           <div
-            className={`mt-3 flex flex-col gap-2.5 p-3 sm:flex-row sm:items-center sm:justify-between ${
+            className={`mt-2.5 flex shrink-0 flex-col gap-2 p-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between lg:px-2.5 lg:py-2 xl:px-3 ${
               isTcs
                 ? "border border-[#cbd5e1] bg-[#f8fafc]"
                 : "rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] shadow-[var(--shadow-card)]"
             }`}
           >
             {/* Left action group */}
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                disabled={currentIdx === 0}
+                onClick={handlePrevQuestion}
+                className={`cursor-pointer px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-45 lg:px-2 lg:text-[0.72rem] xl:px-2.5 xl:text-xs ${
+                  isTcs
+                    ? "rounded border border-[#94a3b8] bg-white text-[#334155] hover:bg-slate-100"
+                    : "rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+                }`}
+              >
+                Previous
+              </button>
+
               <button
                 type="button"
                 onClick={handleMarkForReviewAndNext}
-                className={`cursor-pointer px-3 py-2 text-xs font-semibold ${
+                className={`cursor-pointer px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap lg:px-2 lg:text-[0.72rem] xl:px-2.5 xl:text-xs ${
                   isTcs
                     ? "rounded border border-[#6a1b9a] bg-white text-[#6a1b9a] hover:bg-purple-50"
                     : "rounded-lg border border-violet-300 bg-violet-50 text-violet-800 hover:bg-violet-100"
@@ -1514,7 +1532,7 @@ export default function PracticeExamView({
               <button
                 type="button"
                 onClick={handleClearResponse}
-                className={`cursor-pointer px-3 py-2 text-xs font-semibold ${
+                className={`cursor-pointer px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap lg:px-2 lg:text-[0.72rem] xl:px-2.5 xl:text-xs ${
                   isTcs
                     ? "rounded border border-[#94a3b8] bg-white text-[#334155] hover:bg-slate-100"
                     : "rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
@@ -1527,7 +1545,7 @@ export default function PracticeExamView({
                 <button
                   type="button"
                   onClick={handleToggleShowAnswer}
-                  className={`cursor-pointer px-3 py-2 text-xs font-semibold ${
+                  className={`cursor-pointer px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap lg:px-2 lg:text-[0.72rem] xl:px-2.5 xl:text-xs ${
                     isTcs
                       ? "rounded border border-[#0284c7] bg-[#e0f2fe] text-[#0369a1] hover:bg-[#bae6fd]"
                       : "rounded-lg border border-[var(--color-accent)] bg-[var(--color-accent-light)] text-[var(--color-accent)] hover:bg-[var(--color-accent)] hover:text-white"
@@ -1538,7 +1556,7 @@ export default function PracticeExamView({
               ) : (
                 config.mode === "practice" && (
                   <span
-                    className={`rounded px-2.5 py-1.5 text-[0.72rem] font-medium ${
+                    className={`rounded px-2 py-1 text-[0.7rem] font-medium whitespace-nowrap ${
                       isTcs
                         ? "border border-[#cbd5e1] bg-white text-[#475569]"
                         : "border border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-muted)]"
@@ -1551,11 +1569,11 @@ export default function PracticeExamView({
             </div>
 
             {/* Right action group */}
-            <div className="flex flex-wrap items-center justify-end gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-1.5">
               <button
                 type="button"
                 onClick={handleSaveAndNext}
-                className={`cursor-pointer border-0 px-4 py-2 text-xs font-bold text-white ${
+                className={`cursor-pointer border-0 px-3.5 py-1.5 text-xs font-bold whitespace-nowrap text-white lg:px-3 lg:text-[0.72rem] xl:px-3.5 xl:text-xs ${
                   isTcs
                     ? "rounded bg-[#2c5b8c] hover:bg-[#1e4064]"
                     : "rounded-lg bg-[var(--color-accent)] hover:bg-[var(--color-accent-hover)]"
@@ -1569,7 +1587,7 @@ export default function PracticeExamView({
               <button
                 type="button"
                 onClick={() => setExitModalOpen(true)}
-                className={`cursor-pointer px-3 py-2 text-xs font-semibold ${
+                className={`cursor-pointer px-2.5 py-1.5 text-xs font-semibold sm:hidden ${
                   isTcs
                     ? "rounded border border-rose-300 bg-white text-rose-700 hover:bg-rose-50"
                     : "rounded-lg border border-[var(--color-border)] bg-white text-rose-700 hover:border-rose-300 hover:bg-rose-50"
@@ -1582,7 +1600,7 @@ export default function PracticeExamView({
                 type="button"
                 disabled={isSubmitting}
                 onClick={() => setSubmitModalOpen(true)}
-                className={`cursor-pointer border-0 px-4 py-2 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-50 ${
+                className={`cursor-pointer border-0 px-3.5 py-1.5 text-xs font-bold whitespace-nowrap text-white disabled:cursor-not-allowed disabled:opacity-50 lg:px-3 lg:text-[0.72rem] xl:px-3.5 xl:text-xs ${
                   isTcs
                     ? "rounded bg-[#198754] hover:bg-[#157347]"
                     : "rounded-lg bg-emerald-600 hover:bg-emerald-700"
@@ -1595,14 +1613,14 @@ export default function PracticeExamView({
         </section>
 
         {/* Right: Question Palette + Sidebar AdSlot cleanly below */}
-        <aside className="flex flex-col lg:col-span-4">
+        <aside className="flex flex-col lg:col-span-4 lg:h-full lg:min-h-0 lg:overflow-y-auto">
           <div className="hidden lg:block">{paletteContent}</div>
           {/* Ad slot positioned cleanly beneath Question Palette (never overlapping buttons) */}
           <AdSlot
             variant="sidebar"
             slotId="practice-exam-palette-sidebar"
             theme={uiTheme}
-            className="mt-4"
+            className="mt-3"
           />
         </aside>
       </main>

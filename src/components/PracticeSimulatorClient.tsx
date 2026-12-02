@@ -1,17 +1,16 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import PracticeAnalyticsView from "@/components/practice/PracticeAnalyticsView";
 import PracticeExamView from "@/components/practice/PracticeExamView";
 import PracticeInstructionsView from "@/components/practice/PracticeInstructionsView";
 import PracticeSetupView from "@/components/practice/PracticeSetupView";
 import {
-  readBookmarkedIds,
-  readMistakeIds,
   reconcileMistakesFromAttempt,
   toggleBookmarkedId,
 } from "@/lib/practiceStorage";
+import { getSupabaseClient } from "@/lib/supabase";
 import {
   clearAttemptHistory,
   fetchQuestionsByIds,
@@ -23,6 +22,9 @@ import {
   saveUiTheme,
   startQuizAttempt,
   submitQuizAttempt,
+  syncBookmarkedIdsToCloud,
+  syncMistakeIdsToCloud,
+  syncStudyState,
 } from "@/services/quizService";
 import type {
   QuestionStatus,
@@ -108,6 +110,44 @@ export default function PracticeSimulatorClient({
   const [examSessionKey, setExamSessionKey] = useState<number>(1);
   const [bookmarkedIds, setBookmarkedIds] = useState<string[]>([]);
   const [mistakeIds, setMistakeIds] = useState<string[]>([]);
+  const configRef = useRef<QuizSessionConfig>(DEFAULT_CONFIG);
+  const lastAuthUserIdRef = useRef<string | null | undefined>(undefined);
+
+  useEffect(() => {
+    configRef.current = config;
+  }, [config]);
+
+  const hydrateSimulatorState = useCallback(
+    async (overrideConfig?: QuizSessionConfig, isCancelled?: () => boolean) => {
+      const targetConfig = overrideConfig ?? configRef.current;
+      const [mode, loadedFilters, initialQuestions, history, studyState] =
+        await Promise.all([
+          getQuizServiceMode(),
+          getAvailableFilters(),
+          fetchQuizQuestions(targetConfig),
+          getAttemptHistory(),
+          syncStudyState(),
+        ]);
+
+      if (isCancelled?.()) return;
+
+      setDataMode(mode);
+      setFilters(loadedFilters);
+      if (!overrideConfig) {
+        setConfig((prev) => ({
+          ...prev,
+          subjects:
+            prev.subjects.length > 0 ? prev.subjects : loadedFilters.subjects,
+        }));
+      }
+      setMatchedQuestions(initialQuestions);
+      setAttemptHistory(history);
+      setBookmarkedIds(studyState.bookmarkedIds);
+      setMistakeIds(studyState.mistakeIds);
+      setIsLoading(false);
+    },
+    []
+  );
 
   const uiTheme = useSyncExternalStore<QuizUiTheme>(
     subscribeUiTheme,
@@ -122,34 +162,51 @@ export default function PracticeSimulatorClient({
     }
   }
 
-  // Initial load of mode, filters, matching questions, and attempt history
+  // Initial load of mode, filters, matching questions, attempt history, and synced study state
   useEffect(() => {
     let active = true;
+    const supabase = getSupabaseClient();
+
     void (async () => {
-      const [mode, loadedFilters, initialQuestions, history] =
-        await Promise.all([
-          getQuizServiceMode(),
-          getAvailableFilters(),
-          fetchQuizQuestions(DEFAULT_CONFIG),
-          getAttemptHistory(),
-        ]);
-      if (!active) return;
-      setDataMode(mode);
-      setFilters(loadedFilters);
-      setConfig((prev) => ({
-        ...prev,
-        subjects: loadedFilters.subjects,
-      }));
-      setMatchedQuestions(initialQuestions);
-      setAttemptHistory(history);
-      setBookmarkedIds(readBookmarkedIds());
-      setMistakeIds(readMistakeIds());
-      setIsLoading(false);
+      if (supabase) {
+        try {
+          const { data } = await supabase.auth.getSession();
+          if (active) {
+            lastAuthUserIdRef.current = data.session?.user?.id ?? null;
+          }
+        } catch {
+          if (active) {
+            lastAuthUserIdRef.current = null;
+          }
+        }
+      } else {
+        lastAuthUserIdRef.current = null;
+      }
+
+      await hydrateSimulatorState(DEFAULT_CONFIG, () => !active);
     })();
+
+    if (!supabase) {
+      return () => {
+        active = false;
+      };
+    }
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!active || event === "INITIAL_SESSION") return;
+      const nextUserId = session?.user?.id ?? null;
+      if (lastAuthUserIdRef.current === nextUserId) return;
+      lastAuthUserIdRef.current = nextUserId;
+      void hydrateSimulatorState(undefined, () => !active);
+    });
+
     return () => {
       active = false;
+      subscription.unsubscribe();
     };
-  }, []);
+  }, [hydrateSimulatorState]);
 
   // Re-fetch matching questions whenever Stage 1 setup filters change
   async function handleConfigChange(nextConfig: QuizSessionConfig) {
@@ -222,6 +279,7 @@ export default function PracticeSimulatorClient({
       setDataMode(mode);
       setAttemptHistory(history);
       setMistakeIds(updatedMistakes);
+      void syncMistakeIdsToCloud(updatedMistakes);
       setActiveAttempt(record);
       setActiveReviewQuestions(reviewQuestions);
       setActiveAttemptId(null);
@@ -267,7 +325,9 @@ export default function PracticeSimulatorClient({
   }
 
   function handleToggleBookmark(questionId: string) {
-    setBookmarkedIds(toggleBookmarkedId(questionId));
+    const next = toggleBookmarkedId(questionId);
+    setBookmarkedIds(next);
+    void syncBookmarkedIdsToCloud(next);
   }
 
   async function handleStartFocusedIds(ids: string[], title: string) {
@@ -319,16 +379,17 @@ export default function PracticeSimulatorClient({
     };
     setConfig(resetConfig);
     setActiveAttemptId(null);
-    const [mode, freshMatched, freshHistory] = await Promise.all([
+    const [mode, freshMatched, freshHistory, studyState] = await Promise.all([
       getQuizServiceMode(),
       fetchQuizQuestions(resetConfig),
       getAttemptHistory(),
+      syncStudyState(),
     ]);
     setDataMode(mode);
     setMatchedQuestions(freshMatched);
     setAttemptHistory(freshHistory);
-    setBookmarkedIds(readBookmarkedIds());
-    setMistakeIds(readMistakeIds());
+    setBookmarkedIds(studyState.bookmarkedIds);
+    setMistakeIds(studyState.mistakeIds);
     setStage("setup");
     scrollPageTop();
   }

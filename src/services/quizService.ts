@@ -1,6 +1,16 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import importedQuestionsRaw from "@/data/importedQuestions.json";
 import { mockQuestions } from "@/data/mockQuestions";
+import {
+  haveSameStudyIds,
+  markStudySyncedUser,
+  mergeUniqueStudyIds,
+  normalizeStudyIdList,
+  readBookmarkedIds,
+  readMistakeIds,
+  shouldMergeGuestStudyState,
+  writeSyncedStudyCache,
+} from "@/lib/practiceStorage";
 import { getSupabaseClient, type Database } from "@/lib/supabase";
 import type {
   Json,
@@ -556,14 +566,26 @@ export async function fetchQuizQuestions(
           .map(mapCatalogRowToQuestion)
           .filter((q): q is QuizQuestion => Boolean(q));
 
-        if (config.questionIds && config.questionIds.length > 0) {
-          const byId = new Map(mapped.map((q) => [q.id, q]));
-          return config.questionIds
-            .map((id) => byId.get(id))
-            .filter((q): q is QuizQuestion => Boolean(q));
+        if (mapped.length > 0) {
+          if (config.questionIds && config.questionIds.length > 0) {
+            const byId = new Map(mapped.map((q) => [q.id, q]));
+            return config.questionIds
+              .map((id) => byId.get(id))
+              .filter((q): q is QuizQuestion => Boolean(q));
+          }
+
+          return mapped;
         }
 
-        return mapped;
+        // Fall back to the local bank if the remote catalog has not been seeded yet.
+        const { count, error: countError } = await auth.client
+          .from("quiz_question_catalog")
+          .select("id", { count: "exact", head: true });
+        if (!countError && !count) {
+          return filterLocalQuestions(config);
+        }
+
+        return [];
       }
     } catch {
       // Fall back cleanly to local question bank.
@@ -889,6 +911,7 @@ function mapSupabaseAttemptToRecord(
  * Offline / Missing Env Vars / Guest: reads from `localStorage`.
  */
 export async function getAttemptHistory(): Promise<QuizAttemptRecord[]> {
+  const localAttempts = readLocalAttemptHistory();
   const auth = await getAuthenticatedContext();
   if (auth) {
     try {
@@ -901,7 +924,7 @@ export async function getAttemptHistory(): Promise<QuizAttemptRecord[]> {
 
       if (!error && Array.isArray(attempts)) {
         if (attempts.length === 0) {
-          return [];
+          return localAttempts;
         }
 
         const attemptIds = attempts.map((a) => a.id);
@@ -919,13 +942,23 @@ export async function getAttemptHistory(): Promise<QuizAttemptRecord[]> {
           }
 
           const metaMap = readAttemptMetaMap();
-          return attempts.map((attempt) =>
+          const remoteRecords = attempts.map((attempt) =>
             mapSupabaseAttemptToRecord(
               attempt,
               answersByAttempt.get(attempt.id) ?? [],
               metaMap[attempt.id]
             )
           );
+          const remoteIdSet = new Set(remoteRecords.map((rec) => rec.id));
+          const merged = [
+            ...remoteRecords,
+            ...localAttempts.filter((rec) => !remoteIdSet.has(rec.id)),
+          ].sort(
+            (a, b) =>
+              new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+          );
+
+          return merged.slice(0, MAX_STORED_ATTEMPTS);
         }
       }
     } catch {
@@ -933,7 +966,7 @@ export async function getAttemptHistory(): Promise<QuizAttemptRecord[]> {
     }
   }
 
-  return readLocalAttemptHistory();
+  return localAttempts;
 }
 
 /**
@@ -970,9 +1003,185 @@ export async function clearAttemptHistory(): Promise<void> {
   if (!isBrowser()) return;
   try {
     window.localStorage.removeItem(ATTEMPT_HISTORY_STORAGE_KEY);
+    window.localStorage.removeItem(ATTEMPT_META_STORAGE_KEY);
   } catch {
     // Ignore errors safely.
   }
+}
+
+/**
+ * Synchronizes `bookmarkedIds` and `mistakeIds` between `localStorage` and
+ * `public.user_study_state`. On first sign-in (or after guest edits), local
+ * items are unioned with cloud items so no guest progress is lost.
+ */
+export async function syncStudyState(): Promise<{
+  bookmarkedIds: string[];
+  mistakeIds: string[];
+  mode: "supabase" | "local";
+}> {
+  const localBookmarks = readBookmarkedIds();
+  const localMistakes = readMistakeIds();
+  const auth = await getAuthenticatedContext();
+
+  if (!auth) {
+    return {
+      bookmarkedIds: localBookmarks,
+      mistakeIds: localMistakes,
+      mode: "local",
+    };
+  }
+
+  try {
+    const { data, error } = await auth.client
+      .from("user_study_state")
+      .select("bookmarked_ids, mistake_ids")
+      .eq("user_id", auth.userId)
+      .maybeSingle();
+
+    if (error) {
+      return {
+        bookmarkedIds: localBookmarks,
+        mistakeIds: localMistakes,
+        mode: "local",
+      };
+    }
+
+    if (!data) {
+      const { error: upsertError } = await auth.client
+        .from("user_study_state")
+        .upsert(
+          {
+            user_id: auth.userId,
+            bookmarked_ids: localBookmarks,
+            mistake_ids: localMistakes,
+          },
+          { onConflict: "user_id" }
+        );
+
+      if (!upsertError) {
+        writeSyncedStudyCache(localBookmarks, localMistakes, auth.userId);
+      }
+
+      return {
+        bookmarkedIds: localBookmarks,
+        mistakeIds: localMistakes,
+        mode: upsertError ? "local" : "supabase",
+      };
+    }
+
+    const remoteBookmarks = normalizeStudyIdList(data.bookmarked_ids);
+    const remoteMistakes = normalizeStudyIdList(data.mistake_ids);
+
+    if (shouldMergeGuestStudyState(auth.userId)) {
+      const mergedBookmarks = mergeUniqueStudyIds(localBookmarks, remoteBookmarks);
+      const mergedMistakes = mergeUniqueStudyIds(localMistakes, remoteMistakes);
+
+      const needsCloudWrite =
+        !haveSameStudyIds(mergedBookmarks, remoteBookmarks) ||
+        !haveSameStudyIds(mergedMistakes, remoteMistakes);
+
+      if (needsCloudWrite) {
+        const { error: upsertError } = await auth.client
+          .from("user_study_state")
+          .upsert(
+            {
+              user_id: auth.userId,
+              bookmarked_ids: mergedBookmarks,
+              mistake_ids: mergedMistakes,
+            },
+            { onConflict: "user_id" }
+          );
+
+        if (upsertError) {
+          return {
+            bookmarkedIds: mergedBookmarks,
+            mistakeIds: mergedMistakes,
+            mode: "local",
+          };
+        }
+      }
+
+      writeSyncedStudyCache(mergedBookmarks, mergedMistakes, auth.userId);
+      return {
+        bookmarkedIds: mergedBookmarks,
+        mistakeIds: mergedMistakes,
+        mode: "supabase",
+      };
+    }
+
+    writeSyncedStudyCache(remoteBookmarks, remoteMistakes, auth.userId);
+    return {
+      bookmarkedIds: remoteBookmarks,
+      mistakeIds: remoteMistakes,
+      mode: "supabase",
+    };
+  } catch {
+    return {
+      bookmarkedIds: localBookmarks,
+      mistakeIds: localMistakes,
+      mode: "local",
+    };
+  }
+}
+
+async function persistStudyFieldToCloud(
+  field: "bookmarked_ids" | "mistake_ids",
+  ids: ReadonlyArray<string>
+): Promise<void> {
+  const auth = await getAuthenticatedContext();
+  if (!auth) return;
+
+  const normalized = normalizeStudyIdList(ids);
+
+  try {
+    const payload =
+      field === "bookmarked_ids"
+        ? { bookmarked_ids: normalized }
+        : { mistake_ids: normalized };
+
+    const { data: updatedRows, error: updateError } = await auth.client
+      .from("user_study_state")
+      .update(payload)
+      .eq("user_id", auth.userId)
+      .select("user_id");
+
+    if (!updateError && Array.isArray(updatedRows) && updatedRows.length > 0) {
+      markStudySyncedUser(auth.userId);
+      return;
+    }
+
+    if (!updateError && (!updatedRows || updatedRows.length === 0)) {
+      const { error: upsertError } = await auth.client
+        .from("user_study_state")
+        .upsert(
+          {
+            user_id: auth.userId,
+            bookmarked_ids:
+              field === "bookmarked_ids" ? normalized : readBookmarkedIds(),
+            mistake_ids:
+              field === "mistake_ids" ? normalized : readMistakeIds(),
+          },
+          { onConflict: "user_id" }
+        );
+      if (!upsertError) {
+        markStudySyncedUser(auth.userId);
+      }
+    }
+  } catch {
+    // Keep guest dirty marker so the next online sync reconciles cleanly.
+  }
+}
+
+export async function syncBookmarkedIdsToCloud(
+  ids: ReadonlyArray<string>
+): Promise<void> {
+  await persistStudyFieldToCloud("bookmarked_ids", ids);
+}
+
+export async function syncMistakeIdsToCloud(
+  ids: ReadonlyArray<string>
+): Promise<void> {
+  await persistStudyFieldToCloud("mistake_ids", ids);
 }
 
 /**
