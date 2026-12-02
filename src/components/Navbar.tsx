@@ -79,13 +79,13 @@ function NavbarContent({ pathname }: NavbarContentProps) {
     <header className="sticky top-0 z-50">
       {/* Main translucent sticky bar */}
       <div className="relative z-20 border-b border-[var(--color-border)]/85 bg-white/82 backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-[1100px] items-center justify-between px-4 sm:px-5">
+        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           {/* Logo */}
           <Link
             href="/"
             onClick={handleNavigate}
             aria-label="EXCELL home"
-            className="text-xl font-bold tracking-tight text-[var(--color-accent)] no-underline hover:text-[var(--color-accent-hover)]"
+            className="shrink-0 text-xl font-bold tracking-tight text-[var(--color-accent)] no-underline hover:text-[var(--color-accent-hover)]"
           >
             EXCELL
           </Link>
@@ -93,12 +93,12 @@ function NavbarContent({ pathname }: NavbarContentProps) {
           {/* Desktop nav with smooth hover/focus dropdown trays */}
           <nav
             aria-label="Main navigation"
-            className="hidden items-center gap-1 sm:flex"
+            className="hidden items-center gap-0.5 sm:flex md:gap-1"
           >
             <Link
               href="/"
               onClick={handleNavigate}
-              className={`rounded-[var(--radius-md)] px-3 py-1.5 text-[0.9rem] font-medium no-underline transition-colors duration-150 ${
+              className={`rounded-[var(--radius-md)] px-2.5 py-1.5 text-[0.9rem] font-medium no-underline transition-colors duration-150 md:px-3 ${
                 isHomeActive
                   ? "bg-[var(--color-bg-muted)] text-[var(--color-text-primary)]"
                   : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]"
@@ -124,7 +124,7 @@ function NavbarContent({ pathname }: NavbarContentProps) {
             <Link
               href="/pyqs"
               onClick={handleNavigate}
-              className={`rounded-[var(--radius-md)] px-3 py-1.5 text-[0.9rem] font-medium no-underline transition-colors duration-150 ${
+              className={`rounded-[var(--radius-md)] px-2.5 py-1.5 text-[0.9rem] font-medium no-underline transition-colors duration-150 md:px-3 ${
                 isPyqsActive
                   ? "bg-[var(--color-bg-muted)] text-[var(--color-text-primary)]"
                   : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]"
@@ -176,7 +176,7 @@ function NavbarContent({ pathname }: NavbarContentProps) {
               href="/signin"
               id="nav-signin-btn"
               onClick={handleNavigate}
-              className="ml-1.5 rounded-[var(--radius-md)] border border-[var(--color-accent)] px-3 py-1.5 text-sm font-medium whitespace-nowrap text-[var(--color-accent)] no-underline transition-colors duration-150 hover:bg-[var(--color-accent-light)] md:ml-2 md:px-4"
+              className="ml-1.5 shrink-0 rounded-[var(--radius-md)] border border-[var(--color-accent)] px-3 py-1.5 text-sm font-medium whitespace-nowrap text-[var(--color-accent)] no-underline transition-colors duration-150 hover:bg-[var(--color-accent-light)] md:ml-2 md:px-4"
             >
               Sign in
             </Link>

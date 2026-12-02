@@ -19,7 +19,7 @@ export default function StreamsIndexPage() {
     <>
       <Navbar />
       <main id="main-content" className="flex-1">
-        <div className="mx-auto w-full max-w-[1100px] px-4 py-8 sm:px-5 sm:py-10">
+        <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
           <div className="mb-8 max-w-2xl">
             <p className="mt-0 mb-2 text-xs font-semibold tracking-widest text-[var(--color-accent)] uppercase">
               Academic Taxonomy

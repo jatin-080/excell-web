@@ -177,7 +177,7 @@ export default function CgpaPlanner() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-[1100px] px-4 py-8 sm:px-5 sm:py-10">
+    <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
       {/* Header */}
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
@@ -208,7 +208,7 @@ export default function CgpaPlanner() {
       </div>
 
       {/* Main Grid */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
         {/* Left: Prior Record + Semesters */}
         <div className="space-y-6 lg:col-span-8">
           {/* Optional Prior Academic Record */}
@@ -477,7 +477,7 @@ export default function CgpaPlanner() {
         </div>
 
         {/* Right: Cumulative Summary & Target CGPA Advisor */}
-        <aside className="space-y-6 lg:col-span-4">
+        <aside className="space-y-5 lg:sticky lg:top-24 lg:col-span-4 lg:self-start">
           <section
             aria-label="Cumulative CGPA summary"
             className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)] sm:p-5"

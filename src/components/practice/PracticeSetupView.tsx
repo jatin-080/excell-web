@@ -116,7 +116,7 @@ export default function PracticeSetupView({
   const durationMinutes = Math.round(config.durationSec / 60);
 
   return (
-    <div className="mx-auto w-full max-w-[1100px] px-4 py-8 sm:px-5 sm:py-10">
+    <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
       {/* Header */}
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
@@ -169,7 +169,7 @@ export default function PracticeSetupView({
       </div>
 
       {/* Main 2-column grid */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
         {/* Left: Session Configurator */}
         <section
           aria-label="Configure test session"
@@ -426,7 +426,7 @@ export default function PracticeSetupView({
         </section>
 
         {/* Right: Past Attempts / Progress Quick Card */}
-        <aside className="space-y-4 lg:col-span-5">
+        <aside className="space-y-4 lg:sticky lg:top-24 lg:col-span-5">
           <section
             aria-label="Past attempts and progress"
             className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)] sm:p-5"

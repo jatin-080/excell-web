@@ -62,7 +62,7 @@ export default function NavDropdownTray({
         aria-expanded={isOpen}
         aria-controls={id}
         onClick={onNavigate}
-        className={`inline-flex items-center gap-1 rounded-[var(--radius-md)] px-3 py-1.5 text-[0.9rem] font-medium no-underline transition-colors duration-150 ${
+        className={`inline-flex items-center gap-1 rounded-[var(--radius-md)] px-2.5 py-1.5 text-[0.9rem] font-medium no-underline transition-colors duration-150 md:px-3 ${
           isActiveRoute || isOpen
             ? "bg-[var(--color-bg-muted)] text-[var(--color-text-primary)]"
             : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]"

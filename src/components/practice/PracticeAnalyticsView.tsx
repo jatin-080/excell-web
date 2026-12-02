@@ -321,7 +321,7 @@ export default function PracticeAnalyticsView({
     ];
 
   return (
-    <div className="mx-auto w-full max-w-[1160px] px-4 py-8 sm:px-5 sm:py-10">
+    <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
       {/* Header & Top Action Bar */}
       <div className="mb-6 flex flex-col gap-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 shadow-[var(--shadow-card)] sm:flex-row sm:items-center sm:justify-between">
         <div>

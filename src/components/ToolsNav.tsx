@@ -8,10 +8,10 @@ import { TOOLS_TRAY_ITEMS } from "@/data/navigation";
 function ToolsNavList({ pathname }: { pathname: string | null }) {
   return (
     <div className="border-b border-[var(--color-border)] bg-[var(--color-bg-surface)]">
-      <div className="mx-auto max-w-[1100px] px-4 py-3 sm:px-5">
+      <div className="mx-auto w-full max-w-7xl px-4 py-3 sm:px-6 lg:px-8">
         <nav
           aria-label="Academic tools navigation"
-          className="flex flex-wrap items-center gap-2"
+          className="flex flex-wrap items-center gap-2 sm:gap-2.5"
         >
           {TOOLS_TRAY_ITEMS.map((item) => {
             const isActive =

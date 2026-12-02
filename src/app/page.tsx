@@ -45,7 +45,7 @@ export default function HomePage() {
         {/* Streams section */}
         <section
           aria-labelledby="streams-heading"
-          className="mx-auto max-w-[1100px] px-5 pt-10 pb-12"
+          className="mx-auto max-w-7xl px-4 pt-10 pb-12 sm:px-6 lg:px-8"
         >
           <div className="mb-7 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
             <div>
@@ -69,7 +69,7 @@ export default function HomePage() {
           </div>
 
           {/* Category cards grid */}
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:gap-5">
             {CATEGORIES.map((category) => (
               <CategoryCard key={category.slug} category={category} />
             ))}
@@ -79,7 +79,7 @@ export default function HomePage() {
         {/* Academic Tools strip */}
         <section
           aria-labelledby="tools-heading"
-          className="mx-auto max-w-[1100px] px-5 pb-12"
+          className="mx-auto max-w-7xl px-4 pb-12 sm:px-6 lg:px-8"
         >
           <div className="mb-5 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
             <div>
@@ -133,16 +133,16 @@ export default function HomePage() {
         {/* What you'll find section */}
         <section
           aria-labelledby="features-heading"
-          className="border-y border-[var(--color-border)] bg-[var(--color-bg-surface)] px-5 py-10"
+          className="border-y border-[var(--color-border)] bg-[var(--color-bg-surface)] py-10"
         >
-          <div className="mx-auto max-w-[1100px]">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <h2
               id="features-heading"
               className="mt-0 mb-6 text-[1.1rem] font-semibold text-[var(--color-text-primary)]"
             >
               What you&apos;ll find on EXCELL
             </h2>
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {PLATFORM_HIGHLIGHTS.map((feature) => (
                 <Link
                   key={feature.id}

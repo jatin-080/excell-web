@@ -22,9 +22,9 @@ export default function Footer() {
   return (
     <footer
       role="contentinfo"
-      className="mt-auto border-t border-[var(--color-border)] bg-[var(--color-bg-surface)] px-5 py-8"
+      className="mt-auto border-t border-[var(--color-border)] bg-[var(--color-bg-surface)] py-8"
     >
-      <div className="mx-auto flex max-w-[1100px] flex-col items-center gap-4 text-center">
+      <div className="mx-auto flex w-full max-w-7xl flex-col items-center justify-between gap-4 px-4 text-center sm:px-6 md:flex-row md:text-left lg:px-8">
         {/* Brand */}
         <span className="text-base font-bold tracking-tight text-[var(--color-accent)]">
           EXCELL

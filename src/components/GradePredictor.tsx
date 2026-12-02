@@ -103,7 +103,7 @@ export default function GradePredictor() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-[1100px] px-4 py-8 sm:px-5 sm:py-10">
+    <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
       {/* Header */}
       <div className="mb-6">
         <h1 className="m-0 text-2xl font-bold tracking-tight text-[var(--color-text-primary)] sm:text-3xl">
@@ -233,12 +233,13 @@ export default function GradePredictor() {
       </section>
 
       {/* Main Two-Column Grid */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left: Completed vs Remaining Assessments */}
-        <section
-          aria-label="Assessment status and known scores"
-          className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)] sm:p-5 lg:col-span-7"
-        >
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+        {/* Left: Completed vs Remaining Assessments & Cutoffs */}
+        <div className="space-y-6 lg:col-span-7">
+          <section
+            aria-label="Assessment status and known scores"
+            className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)] sm:p-5"
+          >
           <div className="mb-4 border-b border-[var(--color-border)] pb-3">
             <h2 className="m-0 text-lg font-semibold text-[var(--color-text-primary)]">
               Completed vs. Remaining Assessments
@@ -371,10 +372,64 @@ export default function GradePredictor() {
               </div>
             )}
           </div>
-        </section>
+          </section>
+
+          {/* Full Grade Cutoff Table */}
+          <section
+            aria-label="All grade targets"
+            className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)] sm:p-5"
+          >
+            <h2 className="mt-0 mb-3 text-base font-semibold text-[var(--color-text-primary)]">
+              All Target Grade Cutoffs
+            </h2>
+            <div className="overflow-x-auto rounded-lg border border-[var(--color-border)]">
+              <table className="w-full border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-b border-[var(--color-border)] bg-[var(--color-bg-muted)] text-xs font-semibold text-[var(--color-text-secondary)]">
+                    <th className="px-3 py-2">Grade</th>
+                    <th className="px-3 py-2">Min T</th>
+                    <th className="px-3 py-2 text-right">Required Avg</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {prediction.rows.map((row) => (
+                    <tr
+                      key={row.letter}
+                      className={`border-b border-[var(--color-border)] last:border-b-0 ${
+                        row.letter === targetLetter
+                          ? "bg-[var(--color-accent-light)]/45"
+                          : ""
+                      }`}
+                    >
+                      <td className="px-3 py-2 font-semibold text-[var(--color-text-primary)]">
+                        {row.letter}
+                      </td>
+                      <td className="px-3 py-2 text-[var(--color-text-secondary)]">
+                        ≥ {row.minTotal}
+                      </td>
+                      <td className="px-3 py-2 text-right font-medium">
+                        {row.status === "unreachable" ? (
+                          <span className="text-xs text-[var(--color-text-muted)]">
+                            Unreachable
+                          </span>
+                        ) : row.status === "secured" ? (
+                          <span className="text-emerald-700">Secured</span>
+                        ) : (
+                          <span className="text-[var(--color-text-primary)]">
+                            {row.requiredScore}%
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
 
         {/* Right: Projection Summary & Scenarios */}
-        <aside className="space-y-6 lg:col-span-5">
+        <aside className="space-y-5 lg:sticky lg:top-24 lg:col-span-5 lg:self-start">
           {/* Primary Target Projection Card */}
           <section
             aria-label="Target grade projection"
@@ -547,59 +602,6 @@ export default function GradePredictor() {
               </div>
             </section>
           )}
-
-          {/* Full Grade Cutoff Table */}
-          <section
-            aria-label="All grade targets"
-            className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)] sm:p-5"
-          >
-            <h2 className="mt-0 mb-3 text-base font-semibold text-[var(--color-text-primary)]">
-              All Target Grade Cutoffs
-            </h2>
-            <div className="overflow-hidden rounded-lg border border-[var(--color-border)]">
-              <table className="w-full border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-[var(--color-border)] bg-[var(--color-bg-muted)] text-xs font-semibold text-[var(--color-text-secondary)]">
-                    <th className="px-3 py-2">Grade</th>
-                    <th className="px-3 py-2">Min T</th>
-                    <th className="px-3 py-2 text-right">Required Avg</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {prediction.rows.map((row) => (
-                    <tr
-                      key={row.letter}
-                      className={`border-b border-[var(--color-border)] last:border-b-0 ${
-                        row.letter === targetLetter
-                          ? "bg-[var(--color-accent-light)]/45"
-                          : ""
-                      }`}
-                    >
-                      <td className="px-3 py-2 font-semibold text-[var(--color-text-primary)]">
-                        {row.letter}
-                      </td>
-                      <td className="px-3 py-2 text-[var(--color-text-secondary)]">
-                        ≥ {row.minTotal}
-                      </td>
-                      <td className="px-3 py-2 text-right font-medium">
-                        {row.status === "unreachable" ? (
-                          <span className="text-xs text-[var(--color-text-muted)]">
-                            Unreachable
-                          </span>
-                        ) : row.status === "secured" ? (
-                          <span className="text-emerald-700">Secured</span>
-                        ) : (
-                          <span className="text-[var(--color-text-primary)]">
-                            {row.requiredScore}%
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
         </aside>
       </div>
     </div>

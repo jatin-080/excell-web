@@ -58,7 +58,7 @@ export default function StreamPage({
       <main id="main-content" className="flex-1">
         <Suspense
           fallback={
-            <div className="mx-auto w-full max-w-[1100px] px-4 py-10 text-sm text-[var(--color-text-secondary)]">
+            <div className="mx-auto w-full max-w-7xl px-4 py-10 text-sm text-[var(--color-text-secondary)] sm:px-6 lg:px-8">
               Loading stream subjects…
             </div>
           }
