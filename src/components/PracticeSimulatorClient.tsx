@@ -7,6 +7,12 @@ import PracticeExamView from "@/components/practice/PracticeExamView";
 import PracticeInstructionsView from "@/components/practice/PracticeInstructionsView";
 import PracticeSetupView from "@/components/practice/PracticeSetupView";
 import {
+  readBookmarkedIds,
+  readMistakeIds,
+  reconcileMistakesFromAttempt,
+  toggleBookmarkedId,
+} from "@/lib/practiceStorage";
+import {
   clearAttemptHistory,
   fetchQuestionsByIds,
   fetchQuizQuestions,
@@ -100,6 +106,8 @@ export default function PracticeSimulatorClient({
   const [isStartingExam, setIsStartingExam] = useState<boolean>(false);
   const [isSubmittingExam, setIsSubmittingExam] = useState<boolean>(false);
   const [examSessionKey, setExamSessionKey] = useState<number>(1);
+  const [bookmarkedIds, setBookmarkedIds] = useState<string[]>([]);
+  const [mistakeIds, setMistakeIds] = useState<string[]>([]);
 
   const uiTheme = useSyncExternalStore<QuizUiTheme>(
     subscribeUiTheme,
@@ -134,6 +142,8 @@ export default function PracticeSimulatorClient({
       }));
       setMatchedQuestions(initialQuestions);
       setAttemptHistory(history);
+      setBookmarkedIds(readBookmarkedIds());
+      setMistakeIds(readMistakeIds());
       setIsLoading(false);
     })();
     return () => {
@@ -208,8 +218,10 @@ export default function PracticeSimulatorClient({
           totalTimeSec: payload.totalTimeSec,
         });
 
+      const updatedMistakes = reconcileMistakesFromAttempt(record.details);
       setDataMode(mode);
       setAttemptHistory(history);
+      setMistakeIds(updatedMistakes);
       setActiveAttempt(record);
       setActiveReviewQuestions(reviewQuestions);
       setActiveAttemptId(null);
@@ -254,6 +266,51 @@ export default function PracticeSimulatorClient({
     scrollPageTop();
   }
 
+  function handleToggleBookmark(questionId: string) {
+    setBookmarkedIds(toggleBookmarkedId(questionId));
+  }
+
+  async function handleStartFocusedIds(ids: string[], title: string) {
+    if (ids.length === 0 || isLoading) return;
+    setIsLoading(true);
+    try {
+      const focusedConfig: QuizSessionConfig = {
+        ...config,
+        level: "All Levels",
+        examType: "Custom Practice",
+        mode: "practice",
+        questionIds: ids,
+        durationSec: Math.max(5, ids.length * 2) * 60,
+        title,
+      };
+      const focusedQuestions = await fetchQuizQuestions(focusedConfig);
+      if (focusedQuestions.length === 0) return;
+
+      setConfig(focusedConfig);
+      setMatchedQuestions(focusedQuestions);
+      setActiveExamQuestions(focusedQuestions);
+      setActiveAttemptId(null);
+      setStage("instructions");
+      scrollPageTop();
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  async function handleStartBookmarkedPractice() {
+    await handleStartFocusedIds(
+      bookmarkedIds,
+      `Bookmarked Questions (${bookmarkedIds.length})`
+    );
+  }
+
+  async function handleStartMistakeNotebook() {
+    await handleStartFocusedIds(
+      mistakeIds,
+      `Mistake Notebook (${mistakeIds.length})`
+    );
+  }
+
   async function handleReturnToSetup() {
     const resetConfig: QuizSessionConfig = {
       ...config,
@@ -270,6 +327,8 @@ export default function PracticeSimulatorClient({
     setDataMode(mode);
     setMatchedQuestions(freshMatched);
     setAttemptHistory(freshHistory);
+    setBookmarkedIds(readBookmarkedIds());
+    setMistakeIds(readMistakeIds());
     setStage("setup");
     scrollPageTop();
   }
@@ -286,8 +345,10 @@ export default function PracticeSimulatorClient({
         config={config}
         questions={activeExamQuestions}
         uiTheme={uiTheme}
+        bookmarkedIds={bookmarkedIds}
         isSubmitting={isSubmittingExam}
         onChangeUiTheme={handleChangeUiTheme}
+        onToggleBookmark={handleToggleBookmark}
         onExit={handleReturnToSetup}
         onSubmit={handleSubmitExam}
       />
@@ -308,11 +369,15 @@ export default function PracticeSimulatorClient({
             matchedMarks={matchedMarks}
             uiTheme={uiTheme}
             attemptHistory={attemptHistory}
+            bookmarkedCount={bookmarkedIds.length}
+            mistakeCount={mistakeIds.length}
             dataMode={dataMode}
             isLoading={isLoading}
             onChangeConfig={handleConfigChange}
             onChangeUiTheme={handleChangeUiTheme}
             onContinueToInstructions={handleContinueToInstructions}
+            onStartBookmarkedPractice={handleStartBookmarkedPractice}
+            onStartMistakeNotebook={handleStartMistakeNotebook}
             onInspectAttempt={handleInspectAttempt}
             onClearHistory={handleClearHistory}
           />
@@ -339,7 +404,9 @@ export default function PracticeSimulatorClient({
             record={activeAttempt}
             questions={activeReviewQuestions}
             attemptHistory={attemptHistory}
+            bookmarkedIds={bookmarkedIds}
             isPastAttemptReview={isPastAttemptReview}
+            onToggleBookmark={handleToggleBookmark}
             onStartNewTest={handleReturnToSetup}
             onRetakeIncorrectOnly={handleRetakeIncorrectOnly}
             onSelectPastAttempt={handleInspectAttempt}

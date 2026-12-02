@@ -503,6 +503,7 @@ export default function ScientificCalculator({
       role="dialog"
       aria-label="Scientific Calculator"
       aria-modal="false"
+      data-calculator-dialog="true"
       className={`fixed inset-x-2 top-14 z-[80] mx-auto w-auto max-w-[344px] sm:inset-x-auto sm:top-16 sm:right-5 sm:w-[344px] ${shellClasses}`}
     >
       {/* Header */}

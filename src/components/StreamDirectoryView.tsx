@@ -44,7 +44,7 @@ export default function StreamDirectoryView({
   );
 
   return (
-    <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
+    <div className="mx-auto w-full max-w-[1800px] px-4 py-8 sm:px-6 sm:py-10 lg:px-10 xl:px-12">
       {/* Breadcrumb */}
       <nav
         aria-label="Breadcrumb"
@@ -178,7 +178,7 @@ export default function StreamDirectoryView({
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
           {filteredSubjects.map((subject) => (
             <article
               key={subject.slug}

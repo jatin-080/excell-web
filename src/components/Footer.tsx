@@ -24,7 +24,7 @@ export default function Footer() {
       role="contentinfo"
       className="mt-auto border-t border-[var(--color-border)] bg-[var(--color-bg-surface)] py-8"
     >
-      <div className="mx-auto flex w-full max-w-7xl flex-col items-center justify-between gap-4 px-4 text-center sm:px-6 md:flex-row md:text-left lg:px-8">
+      <div className="mx-auto flex w-full max-w-[1800px] flex-col items-center justify-between gap-4 px-4 text-center sm:px-6 md:flex-row md:text-left lg:px-10 xl:px-12">
         {/* Brand */}
         <span className="text-base font-bold tracking-tight text-[var(--color-accent)]">
           EXCELL

@@ -25,7 +25,7 @@ export default function HeroSearch() {
   return (
     <section
       aria-labelledby="hero-heading"
-      className="border-b border-[var(--color-border)] bg-[var(--color-bg-surface)] px-4 pt-14 pb-12 text-center sm:px-6 lg:px-8"
+      className="border-b border-[var(--color-border)] bg-[var(--color-bg-surface)] px-4 pt-14 pb-12 text-center sm:px-6 lg:px-10 xl:px-12"
     >
       <div className="mx-auto max-w-[680px]">
         {/* Eyebrow label */}

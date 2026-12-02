@@ -79,7 +79,7 @@ function NavbarContent({ pathname }: NavbarContentProps) {
     <header className="sticky top-0 z-50">
       {/* Main translucent sticky bar */}
       <div className="relative z-20 border-b border-[var(--color-border)]/85 bg-white/82 backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto flex h-14 w-full max-w-[1800px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-10 xl:px-12">
           {/* Logo */}
           <Link
             href="/"

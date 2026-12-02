@@ -68,7 +68,7 @@ function BrowserInner({
   }
 
   return (
-    <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
+    <div className="mx-auto w-full max-w-[1800px] px-4 py-8 sm:px-6 sm:py-10 lg:px-10 xl:px-12">
       {/* Page Header + Subtle Summary Stat */}
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
@@ -212,7 +212,7 @@ function BrowserInner({
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
           {matchingSubjects.map((subject) => {
             const streamBadge =
               subject.streamSlug === "electronics-engineering" ? "ECE" : "EEE";

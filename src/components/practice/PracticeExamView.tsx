@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import AdSlot from "@/components/AdSlot";
 import ScientificCalculator from "@/components/ScientificCalculator";
 import {
@@ -24,8 +24,10 @@ export interface PracticeExamViewProps {
   config: QuizSessionConfig;
   questions: QuizQuestion[];
   uiTheme: QuizUiTheme;
+  bookmarkedIds: string[];
   isSubmitting?: boolean;
   onChangeUiTheme: (theme: QuizUiTheme) => void;
+  onToggleBookmark: (questionId: string) => void;
   onExit: () => void;
   onSubmit: (payload: {
     answers: Record<string, UserAnswer>;
@@ -33,6 +35,14 @@ export interface PracticeExamViewProps {
     statusMap: Record<string, QuestionStatus>;
     totalTimeSec: number;
   }) => void;
+}
+
+const emptySubscribe = () => () => {};
+
+function subscribeFullscreenChange(callback: () => void): () => void {
+  if (typeof document === "undefined") return () => {};
+  document.addEventListener("fullscreenchange", callback);
+  return () => document.removeEventListener("fullscreenchange", callback);
 }
 
 const NAT_KEYPAD_KEYS = [
@@ -114,8 +124,10 @@ export default function PracticeExamView({
   config,
   questions,
   uiTheme,
+  bookmarkedIds,
   isSubmitting = false,
   onChangeUiTheme,
+  onToggleBookmark,
   onExit,
   onSubmit,
 }: PracticeExamViewProps) {
@@ -134,8 +146,26 @@ export default function PracticeExamView({
   >({});
   const [calculatorOpen, setCalculatorOpen] = useState<boolean>(false);
   const [mobilePaletteOpen, setMobilePaletteOpen] = useState<boolean>(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
   const [exitModalOpen, setExitModalOpen] = useState<boolean>(false);
   const [submitModalOpen, setSubmitModalOpen] = useState<boolean>(false);
+
+  const fullscreenSupported = useSyncExternalStore(
+    emptySubscribe,
+    () =>
+      typeof document !== "undefined" &&
+      Boolean(document.fullscreenEnabled) &&
+      typeof document.documentElement?.requestFullscreen === "function",
+    () => false
+  );
+
+  const isFullscreen = useSyncExternalStore(
+    subscribeFullscreenChange,
+    () => typeof document !== "undefined" && Boolean(document.fullscreenElement),
+    () => false
+  );
+
+  const shortcutsContainerRef = useRef<HTMLDivElement | null>(null);
 
   // Refs mirror latest mutable values so timer auto-submit never drops seconds or answers.
   const activeQuestionIdRef = useRef<string>(questions[0]?.id ?? "");
@@ -161,6 +191,37 @@ export default function PracticeExamView({
   useEffect(() => {
     onSubmitRef.current = onSubmit;
   }, [onSubmit]);
+
+  // Accidental exit guard while an exam session is actively running.
+  useEffect(() => {
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (submittedRef.current) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => {
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+    };
+  }, []);
+
+  // Close desktop shortcuts popover on outside click.
+  useEffect(() => {
+    if (!shortcutsOpen) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (
+        shortcutsContainerRef.current &&
+        event.target instanceof Node &&
+        !shortcutsContainerRef.current.contains(event.target)
+      ) {
+        setShortcutsOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+    };
+  }, [shortcutsOpen]);
 
   // Unified 1-second live clock + per-question time tracker.
   useEffect(() => {
@@ -220,6 +281,213 @@ export default function PracticeExamView({
     () => Array.from(new Set(questions.map((q) => q.subject))),
     [questions]
   );
+
+  const shortcutActionsRef = useRef<{
+    selectOptionIndex: (index: number) => void;
+    saveAndNext: () => void;
+    toggleMarkForReview: () => void;
+    goPrev: () => void;
+    goNext: () => void;
+    closeOverlays: () => void;
+  }>({
+    selectOptionIndex: () => {},
+    saveAndNext: () => {},
+    toggleMarkForReview: () => {},
+    goPrev: () => {},
+    goNext: () => {},
+    closeOverlays: () => {},
+  });
+
+  useEffect(() => {
+    shortcutActionsRef.current = {
+      selectOptionIndex: (index: number) => {
+        const q = questions[currentIdx];
+        if (!q) return;
+        const optId = OPTION_IDS[index];
+        if (!optId) return;
+        if (q.type === "MCQ") {
+          setAnswers((prev) => ({ ...prev, [q.id]: optId }));
+          setStatusMap((prev) => ({
+            ...prev,
+            [q.id]:
+              prev[q.id] === "marked_review" || prev[q.id] === "answered_marked"
+                ? "answered_marked"
+                : "answered",
+          }));
+        } else if (q.type === "MSQ") {
+          const currentAns = answers[q.id];
+          const existing: OptionId[] = Array.isArray(currentAns)
+            ? currentAns
+            : [];
+          const nextList = existing.includes(optId)
+            ? existing.filter((id) => id !== optId)
+            : Array.from(new Set([...existing, optId])).sort();
+          setAnswers((prev) => ({
+            ...prev,
+            [q.id]: nextList.length > 0 ? nextList : null,
+          }));
+          const hasSelection = nextList.length > 0;
+          setStatusMap((prev) => {
+            const wasMarked =
+              prev[q.id] === "marked_review" || prev[q.id] === "answered_marked";
+            if (hasSelection) {
+              return {
+                ...prev,
+                [q.id]: wasMarked ? "answered_marked" : "answered",
+              };
+            }
+            return {
+              ...prev,
+              [q.id]: wasMarked ? "marked_review" : "not_answered",
+            };
+          });
+        }
+      },
+      saveAndNext: () => {
+        const q = questions[currentIdx];
+        if (!q) return;
+        const hasAns = hasAnswerValue(q, answers[q.id] ?? null);
+        setStatusMap((prev) => ({
+          ...prev,
+          [q.id]: hasAns ? "answered" : "not_answered",
+        }));
+        if (currentIdx < questions.length - 1) {
+          const targetQ = questions[currentIdx + 1];
+          setStatusMap((prev) =>
+            prev[targetQ.id] === "not_visited"
+              ? { ...prev, [targetQ.id]: "not_answered" }
+              : prev
+          );
+          setCurrentIdx(currentIdx + 1);
+          setMobilePaletteOpen(false);
+        }
+      },
+      toggleMarkForReview: () => {
+        const q = questions[currentIdx];
+        if (!q) return;
+        const hasAns = hasAnswerValue(q, answers[q.id] ?? null);
+        setStatusMap((prev) => {
+          const currentSt = prev[q.id] ?? "not_answered";
+          const isMarked =
+            currentSt === "marked_review" || currentSt === "answered_marked";
+          if (isMarked) {
+            return { ...prev, [q.id]: hasAns ? "answered" : "not_answered" };
+          }
+          return {
+            ...prev,
+            [q.id]: hasAns ? "answered_marked" : "marked_review",
+          };
+        });
+      },
+      goPrev: () => {
+        if (currentIdx <= 0) return;
+        const targetQ = questions[currentIdx - 1];
+        if (targetQ) {
+          setStatusMap((prev) =>
+            prev[targetQ.id] === "not_visited"
+              ? { ...prev, [targetQ.id]: "not_answered" }
+              : prev
+          );
+        }
+        setCurrentIdx(currentIdx - 1);
+        setMobilePaletteOpen(false);
+      },
+      goNext: () => {
+        if (currentIdx >= questions.length - 1) return;
+        const targetQ = questions[currentIdx + 1];
+        if (targetQ) {
+          setStatusMap((prev) =>
+            prev[targetQ.id] === "not_visited"
+              ? { ...prev, [targetQ.id]: "not_answered" }
+              : prev
+          );
+        }
+        setCurrentIdx(currentIdx + 1);
+        setMobilePaletteOpen(false);
+      },
+      closeOverlays: () => {
+        setShortcutsOpen(false);
+        setMobilePaletteOpen(false);
+      },
+    };
+  });
+
+  // Desktop keyboard shortcuts (strictly disabled inside inputs, textareas, and Sci Calc).
+  useEffect(() => {
+    const isProtectedElement = (el: HTMLElement | null): boolean => {
+      if (!el) return false;
+      const tag = el.tagName;
+      if (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        el.isContentEditable
+      ) {
+        return true;
+      }
+      return Boolean(el.closest('[data-calculator-dialog="true"]'));
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        shortcutActionsRef.current.closeOverlays();
+        return;
+      }
+
+      if (calculatorOpen || exitModalOpen || submitModalOpen) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      const targetEl = e.target instanceof HTMLElement ? e.target : null;
+      const activeEl =
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
+
+      if (isProtectedElement(targetEl) || isProtectedElement(activeEl)) {
+        return;
+      }
+
+      if (e.key >= "1" && e.key <= "4") {
+        e.preventDefault();
+        shortcutActionsRef.current.selectOptionIndex(Number(e.key) - 1);
+        return;
+      }
+
+      if (e.key === "Enter") {
+        if (
+          targetEl?.closest("button, a") ||
+          activeEl?.closest("button, a")
+        ) {
+          return;
+        }
+        e.preventDefault();
+        shortcutActionsRef.current.saveAndNext();
+        return;
+      }
+
+      if (e.key === "m" || e.key === "M") {
+        e.preventDefault();
+        shortcutActionsRef.current.toggleMarkForReview();
+        return;
+      }
+
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        shortcutActionsRef.current.goPrev();
+        return;
+      }
+
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        shortcutActionsRef.current.goNext();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [calculatorOpen, exitModalOpen, submitModalOpen]);
 
   if (!activeQuestion) {
     return null;
@@ -362,6 +630,19 @@ export default function PracticeExamView({
 
     if (currentIdx < questions.length - 1) {
       navigateToQuestion(currentIdx + 1);
+    }
+  }
+
+  async function handleToggleFullscreen() {
+    if (typeof document === "undefined") return;
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch {
+      // Ignore browser permission or gesture rejections gracefully.
     }
   }
 
@@ -527,6 +808,14 @@ export default function PracticeExamView({
     </div>
   );
 
+  const isBookmarked = bookmarkedIds.includes(activeQuestion.id);
+  const totalAnswered = statusCounts.answered + statusCounts.answered_marked;
+  const totalMarked = statusCounts.marked_review + statusCounts.answered_marked;
+  const progressPct =
+    questions.length > 0
+      ? Math.round((totalAnswered / questions.length) * 100)
+      : 0;
+
   return (
     <div
       className={`flex min-h-dvh flex-col overflow-x-hidden ${
@@ -543,7 +832,7 @@ export default function PracticeExamView({
             : "border-b border-[var(--color-border)] bg-[var(--color-bg-surface)]/95 backdrop-blur-md"
         }`}
       >
-        <div className="mx-auto flex max-w-[1320px] flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:px-5">
+        <div className="mx-auto flex w-full max-w-[1800px] flex-wrap items-center justify-between gap-2 px-4 py-2.5 sm:px-6 lg:px-10 xl:px-12">
           {/* Left: Brand & Exam Name */}
           <div className="flex min-w-0 items-center gap-2.5">
             <span
@@ -573,7 +862,7 @@ export default function PracticeExamView({
             </span>
           </div>
 
-          {/* Right: Dual UI Toggle + Sci Calc + Timer + Mobile Palette + Exit */}
+          {/* Right: Dual UI Toggle + Sci Calc + Fullscreen + Shortcuts + Timer + Exit */}
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             {/* Dual UI Mode Toggle */}
             <div
@@ -631,6 +920,137 @@ export default function PracticeExamView({
               Sci Calc
             </button>
 
+            {/* Fullscreen Toggle (gracefully hidden if unsupported) */}
+            {fullscreenSupported && (
+              <button
+                type="button"
+                onClick={handleToggleFullscreen}
+                aria-pressed={isFullscreen}
+                aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+                title={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+                className={`inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1.5 text-xs font-semibold ${
+                  isTcs
+                    ? "border border-white/30 bg-white/10 text-white hover:bg-white/20"
+                    : isFullscreen
+                    ? "border border-[var(--color-accent)] bg-[var(--color-accent-light)] text-[var(--color-accent)]"
+                    : "border border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)] hover:text-[var(--color-text-primary)]"
+                }`}
+              >
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  {isFullscreen ? (
+                    <>
+                      <polyline points="6 2.5 6 6 2.5 6" />
+                      <polyline points="10 13.5 10 10 13.5 10" />
+                      <polyline points="10 2.5 10 6 13.5 6" />
+                      <polyline points="6 13.5 6 10 2.5 10" />
+                    </>
+                  ) : (
+                    <>
+                      <polyline points="2.5 6 2.5 2.5 6 2.5" />
+                      <polyline points="13.5 10 13.5 13.5 10 13.5" />
+                      <polyline points="10 2.5 13.5 2.5 13.5 6" />
+                      <polyline points="6 13.5 2.5 13.5 2.5 10" />
+                    </>
+                  )}
+                </svg>
+                <span className="hidden xl:inline">
+                  {isFullscreen ? "Exit Full" : "Fullscreen"}
+                </span>
+              </button>
+            )}
+
+            {/* Desktop Keyboard Shortcuts Popover (?) */}
+            <div ref={shortcutsContainerRef} className="relative hidden lg:block">
+              <button
+                type="button"
+                aria-label="Keyboard shortcuts"
+                aria-expanded={shortcutsOpen}
+                aria-controls="exam-shortcuts-popover"
+                title="Keyboard shortcuts"
+                onClick={() => setShortcutsOpen((v) => !v)}
+                className={`inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-xs font-bold ${
+                  isTcs
+                    ? "border border-white/35 bg-white/10 text-white hover:bg-white/25"
+                    : shortcutsOpen
+                    ? "border border-[var(--color-accent)] bg-[var(--color-accent)] text-white"
+                    : "border border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)] hover:text-[var(--color-text-primary)]"
+                }`}
+              >
+                ?
+              </button>
+
+              {shortcutsOpen && (
+                <div
+                  id="exam-shortcuts-popover"
+                  role="dialog"
+                  aria-label="Desktop keyboard shortcuts"
+                  className="absolute top-full right-0 z-50 mt-2 w-72 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3.5 text-left text-xs text-[var(--color-text-primary)] shadow-[var(--shadow-tray)]"
+                >
+                  <div className="mb-2 flex items-center justify-between border-b border-[var(--color-border)] pb-2">
+                    <span className="font-semibold text-[var(--color-text-primary)]">
+                      Keyboard Shortcuts
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Close keyboard shortcuts"
+                      onClick={() => setShortcutsOpen(false)}
+                      className="cursor-pointer rounded border-0 bg-transparent px-1.5 py-0.5 text-xs text-[var(--color-text-muted)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                  <dl className="m-0 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <dt className="text-[var(--color-text-secondary)]">
+                        Options A–D
+                      </dt>
+                      <dd className="m-0 rounded border border-[var(--color-border)] bg-[var(--color-bg-muted)] px-1.5 py-0.5 font-mono text-[0.7rem] font-semibold">
+                        1 – 4
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <dt className="text-[var(--color-text-secondary)]">
+                        Save &amp; Next
+                      </dt>
+                      <dd className="m-0 rounded border border-[var(--color-border)] bg-[var(--color-bg-muted)] px-1.5 py-0.5 font-mono text-[0.7rem] font-semibold">
+                        Enter
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <dt className="text-[var(--color-text-secondary)]">
+                        Toggle Mark for Review
+                      </dt>
+                      <dd className="m-0 rounded border border-[var(--color-border)] bg-[var(--color-bg-muted)] px-1.5 py-0.5 font-mono text-[0.7rem] font-semibold">
+                        M
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <dt className="text-[var(--color-text-secondary)]">
+                        Prev / Next Question
+                      </dt>
+                      <dd className="m-0 rounded border border-[var(--color-border)] bg-[var(--color-bg-muted)] px-1.5 py-0.5 font-mono text-[0.7rem] font-semibold">
+                        ← / →
+                      </dd>
+                    </div>
+                  </dl>
+                  <p className="mt-2.5 mb-0 border-t border-[var(--color-border)] pt-2 text-[0.68rem] leading-snug text-[var(--color-text-muted)]">
+                    Paused automatically while typing in NAT fields or using Sci
+                    Calc.
+                  </p>
+                </div>
+              )}
+            </div>
+
             {/* Timer Badge */}
             <div
               aria-live="off"
@@ -648,19 +1068,6 @@ export default function PracticeExamView({
                 ? `Time Left: ${formatDuration(remainingSec)}`
                 : `Elapsed: ${formatDuration(elapsedSec)}`}
             </div>
-
-            {/* Mobile Palette Button */}
-            <button
-              type="button"
-              onClick={() => setMobilePaletteOpen((v) => !v)}
-              className={`cursor-pointer rounded px-2.5 py-1.5 text-xs font-semibold lg:hidden ${
-                isTcs
-                  ? "border border-white/30 bg-white text-[#1e4064]"
-                  : "border border-[var(--color-border)] bg-[var(--color-bg-surface)] text-[var(--color-text-primary)]"
-              }`}
-            >
-              Palette ({statusCounts.answered}/{questions.length})
-            </button>
 
             {/* Top Exit Button */}
             <button
@@ -685,7 +1092,7 @@ export default function PracticeExamView({
               : "border-t border-[var(--color-border)] bg-[var(--color-bg-base)]"
           }
         >
-          <div className="mx-auto flex max-w-[1320px] flex-wrap items-center justify-between gap-2 px-3 py-1.5 sm:px-5">
+          <div className="mx-auto flex w-full max-w-[1800px] flex-wrap items-center justify-between gap-2 px-4 py-1.5 sm:px-6 lg:px-10 xl:px-12">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="mr-1 text-[0.7rem] font-semibold tracking-wider text-slate-500 uppercase">
                 Sections:
@@ -718,17 +1125,57 @@ export default function PracticeExamView({
             </div>
           </div>
         </div>
+
+        {/* Compact Mobile Sticky Progress Bar + Palette Trigger (< lg) */}
+        <div
+          className={`border-t lg:hidden ${
+            isTcs
+              ? "border-[#cbd5e1] bg-white text-[#0f172a]"
+              : "border-[var(--color-border)] bg-[var(--color-bg-surface)] text-[var(--color-text-primary)]"
+          }`}
+        >
+          <div className="mx-auto flex w-full max-w-[1800px] items-center justify-between gap-3 px-4 py-2 sm:px-6">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+              <div
+                aria-hidden="true"
+                className="h-1.5 w-16 shrink-0 overflow-hidden rounded-full bg-slate-200 sm:w-24"
+              >
+                <div
+                  className={`h-full rounded-full transition-[width] duration-150 ${
+                    isTcs ? "bg-[#2c5b8c]" : "bg-[var(--color-accent)]"
+                  }`}
+                  style={{ width: `${progressPct}%` }}
+                />
+              </div>
+              <span className="truncate text-xs font-medium text-[var(--color-text-secondary)]">
+                <strong className="font-semibold text-[var(--color-text-primary)]">
+                  {totalAnswered}/{questions.length}
+                </strong>{" "}
+                answered
+                {totalMarked > 0 ? ` · ${totalMarked} marked` : ""}
+              </span>
+            </div>
+
+            <button
+              id="mobile-palette-toggle"
+              type="button"
+              aria-expanded={mobilePaletteOpen}
+              aria-controls="mobile-palette-drawer"
+              onClick={() => setMobilePaletteOpen(true)}
+              className={`shrink-0 cursor-pointer px-3 py-1 text-xs font-semibold ${
+                isTcs
+                  ? "rounded border border-[#2c5b8c] bg-[#e8f2fc] text-[#1e3a8a]"
+                  : "rounded-md border border-[var(--color-accent)]/40 bg-[var(--color-accent-light)] text-[var(--color-accent)]"
+              }`}
+            >
+              Palette ({totalAnswered}/{questions.length})
+            </button>
+          </div>
+        </div>
       </header>
 
-      {/* Mobile Collapsible Question Palette */}
-      {mobilePaletteOpen && (
-        <div className="border-b border-slate-300 bg-white p-3 lg:hidden">
-          {paletteContent}
-        </div>
-      )}
-
       {/* Main CBT Workspace */}
-      <main className="mx-auto grid w-full max-w-[1320px] flex-1 grid-cols-1 gap-4 p-3 sm:p-5 lg:grid-cols-12">
+      <main className="mx-auto grid w-full max-w-[1800px] flex-1 grid-cols-1 gap-4 px-4 py-4 sm:px-6 sm:py-5 lg:grid-cols-12 lg:px-10 xl:px-12">
         {/* Left: Question Display + Controls */}
         <section
           aria-label="Active question"
@@ -768,6 +1215,42 @@ export default function PracticeExamView({
               </div>
 
               <div className="flex flex-wrap items-center gap-2 text-xs">
+                <button
+                  type="button"
+                  aria-pressed={isBookmarked}
+                  aria-label={
+                    isBookmarked
+                      ? `Remove bookmark for question ${currentIdx + 1}`
+                      : `Bookmark question ${currentIdx + 1}`
+                  }
+                  onClick={() => onToggleBookmark(activeQuestion.id)}
+                  className={`inline-flex cursor-pointer items-center gap-1 px-2 py-0.5 text-[0.7rem] font-semibold transition-colors ${
+                    isTcs ? "rounded border" : "rounded-md border"
+                  } ${
+                    isBookmarked
+                      ? isTcs
+                        ? "border-[#2c5b8c] bg-[#dbeafe] text-[#1e3a8a]"
+                        : "border-[var(--color-accent)] bg-[var(--color-accent-light)] text-[var(--color-accent)]"
+                      : isTcs
+                      ? "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                      : "border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]/60 hover:text-[var(--color-text-primary)]"
+                  }`}
+                >
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 16 16"
+                    fill={isBookmarked ? "currentColor" : "none"}
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M4 2.5h8a.5.5 0 0 1 .5.5v10.5l-4.5-3-4.5 3V3a.5.5 0 0 1 .5-.5z" />
+                  </svg>
+                  <span>{isBookmarked ? "Bookmarked" : "Bookmark"}</span>
+                </button>
                 <span className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-800">
                   +{activeQuestion.marks}
                 </span>
@@ -1097,6 +1580,66 @@ export default function PracticeExamView({
           />
         </aside>
       </main>
+
+      {/* GPU-Accelerated Mobile Slide-Over Question Palette Drawer (< lg) */}
+      <div
+        id="mobile-palette-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Question palette drawer"
+        aria-hidden={!mobilePaletteOpen}
+        className={`fixed inset-0 z-[70] lg:hidden ${
+          mobilePaletteOpen ? "pointer-events-auto visible" : "pointer-events-none invisible"
+        }`}
+      >
+        <div
+          onClick={() => setMobilePaletteOpen(false)}
+          className={`absolute inset-0 bg-slate-950/35 backdrop-blur-[2px] transition-opacity duration-200 ease-out motion-reduce:transition-none ${
+            mobilePaletteOpen ? "opacity-100" : "opacity-0"
+          }`}
+        />
+
+        <div
+          className={`absolute top-0 right-0 flex h-dvh w-[min(88vw,360px)] max-w-full flex-col overflow-y-auto shadow-2xl transition-transform duration-200 ease-out will-change-transform motion-reduce:transition-none ${
+            isTcs
+              ? "border-l border-[#94a3b8] bg-[#f1f5f9]"
+              : "border-l border-[var(--color-border)] bg-[var(--color-bg-base)]"
+          } ${mobilePaletteOpen ? "translate-x-0" : "translate-x-full"}`}
+        >
+          <div
+            className={`flex items-center justify-between px-4 py-3 ${
+              isTcs
+                ? "border-b border-[#1e4064] bg-[#2c5b8c] text-white"
+                : "border-b border-[var(--color-border)] bg-[var(--color-bg-surface)] text-[var(--color-text-primary)]"
+            }`}
+          >
+            <div>
+              <p className="m-0 text-sm font-bold">Exam Question Palette</p>
+              <p
+                className={`m-0 text-[0.7rem] ${
+                  isTcs ? "text-blue-100" : "text-[var(--color-text-muted)]"
+                }`}
+              >
+                Tap any question to jump directly
+              </p>
+            </div>
+            <button
+              type="button"
+              aria-label="Close question palette"
+              onClick={() => setMobilePaletteOpen(false)}
+              className={`cursor-pointer rounded px-2.5 py-1 text-xs font-semibold ${
+                isTcs
+                  ? "border border-white/30 bg-white/15 text-white hover:bg-white/25"
+                  : "border border-[var(--color-border)] bg-[var(--color-bg-muted)] text-[var(--color-text-primary)]"
+              }`}
+            >
+              ✕ Close
+            </button>
+          </div>
+
+          <div className="p-3">{paletteContent}</div>
+        </div>
+      </div>
 
       {/* Scientific Calculator Popup */}
       <ScientificCalculator

@@ -1,0 +1,53 @@
+id,subject,topic,level,exam_type,question_type,prompt,option_a,option_b,option_c,option_d,correct_answer,explanation,marks,negative_marks,image_file,image_alt
+bc-101,Basic Circuits,Bridge midpoint voltages,Foundation,Engineering Mock,MCQ,"Two voltage dividers share a $+15\,\mathrm{V}$ rail and a ground rail. From the positive rail to ground, the left divider has $2\,\mathrm{k}\Omega$ above node $L$ and $3\,\mathrm{k}\Omega$ below it. The right divider has $4\,\mathrm{k}\Omega$ above node $R$ and $1\,\mathrm{k}\Omega$ below it. An ideal voltmeter connects its positive lead to $L$ and its negative lead to $R$. What does it read?","$-6\,\mathrm{V}$","$3\,\mathrm{V}$","$6\,\mathrm{V}$","$9\,\mathrm{V}$",C,"The voltmeter draws zero current, so each divider carries $15\,\mathrm{V}/(5\,\mathrm{k}\Omega)=3\,\mathrm{mA}$. The lower resistors set the node voltages at $V_L=9\,\mathrm{V}$ and $V_R=3\,\mathrm{V}$. The meter reads $V_L-V_R=6\,\mathrm{V}$.",1,0.25,,
+bc-102,Basic Circuits,Charge sharing and energy loss,Intermediate,Engineering Mock,MSQ,"The bottom plates of two ideal capacitors are grounded. Relative to ground, the top plate of the $3\,\mu\mathrm{F}$ capacitor starts at $+8\,\mathrm{V}$ and that of the $1\,\mu\mathrm{F}$ capacitor starts at $-4\,\mathrm{V}$. Their top plates are then connected through a resistor, with all sources disconnected. Which statements describe the transition to steady state? Select all that apply.","The common final voltage is $7\,\mathrm{V}$.","The resistor dissipates $54\,\mu\mathrm{J}$.","The magnitude of the net charge transferred through the resistor is $12\,\mu\mathrm{C}$.","The common final voltage is $5\,\mathrm{V}$.",B|D,"The top plates have total charge $3(8)+1(-4)=20\,\mu\mathrm{C}$, giving a final voltage of $20/4=5\,\mathrm{V}$. The larger capacitor gives up $3(8-5)=9\,\mu\mathrm{C}$. The resistor dissipates the decrease in stored energy:
+
+$$E_R=\tfrac12\big[3(8)^2+1(-4)^2-4(5)^2\big]\,\mu\mathrm{J}=54\,\mu\mathrm{J}.$$",2,0,,
+bc-103,Basic Circuits,Average power in a resistor,Intermediate,Engineering Mock,NAT,"In each $6\,\mathrm{ms}$ period, the current through a $6.25\,\Omega$ resistor rises linearly from zero to $3\,\mathrm{A}$ in $1\,\mathrm{ms}$, falls linearly to zero over the next $3\,\mathrm{ms}$, and stays at zero for the last $2\,\mathrm{ms}$. What is the average power over one full period, in watts?",,,,,12.5,"On either linear ramp the mean of $i^2$ is $I_{\mathrm{peak}}^2/3$, since $\int_0^1 u^2\,du=1/3$. The ramps occupy four of every six milliseconds, so
+
+$$P_{\mathrm{avg}}=(6.25\,\Omega)\frac{4}{6}\frac{(3\,\mathrm{A})^2}{3}=12.5\,\mathrm{W}.$$",2,0,,
+dls-101,Digital Logic & Systems,Two's-complement overflow,Foundation,Engineering Mock,MCQ,A $6$-bit adder adds the two's-complement operands $010111_2$ and $001110_2$. It retains the low $6$ bits. Which pair gives the signed value of the retained word and the signed overflow flag $V$?,"$-27,\ V=1$","$-27,\ V=0$","$-5,\ V=1$","$-5,\ V=0$",A,"The operands are $23$ and $14$. Their sum, $37$, exceeds the largest signed six-bit value, $31$, so $V=1$. The retained word is $100101_2$, which represents $37-64=-27$.",1,0.25,,
+dls-102,Digital Logic & Systems,Feedback shift register,Advanced,Engineering Mock,MSQ,"A synchronous three-bit register starts in state $Q_2Q_1Q_0=001$ before the first rising edge. At each rising edge, all bits update simultaneously from the old state according to
+
+$$(Q_2^+,Q_1^+,Q_0^+)=(Q_1,Q_0,Q_2\oplus Q_0).$$
+
+Which statements hold? Select all that apply.","Immediately after the third edge, the state is $110$.","Among the states immediately after edges $1$ through $7$, exactly four have $Q_0=1$.",The register reaches $000$ within the first seven edges.,"Immediately after the fifth edge, the state is $101$.",A|B,"Applying the update to the old bits gives the states after edges $1$ through $7$ in order:
+
+$$011,\quad 111,\quad 110,\quad 101,\quad 010,\quad 100,\quad 001.$$
+
+The third state is $110$ and the fifth is $010$. The low bit is high after edges $1,2,4,7$. The register returns to its initial state without passing through $000$.",2,0,,
+dls-103,Digital Logic & Systems,Static timing through logic gates,Intermediate,Engineering Mock,NAT,"A logic circuit implements
+
+$$F=(A\oplus B)\land(C\lor D).$$
+
+The latest input arrival times for $A,B,C,D$ are $1.5,3,5,0\,\mathrm{ns}$, respectively. The XOR, OR, and AND gate delays are $2.5,1,1.25\,\mathrm{ns}$, respectively. Use the later input arrival plus the gate delay at each gate and assume zero wire delay. What is the latest arrival time at $F$, in nanoseconds?",,,,,7.25,"The XOR output arrives at $\max(1.5,3)+2.5=5.5\,\mathrm{ns}$. The OR output arrives at $\max(5,0)+1=6\,\mathrm{ns}$. The AND output therefore arrives at $\max(5.5,6)+1.25=7.25\,\mathrm{ns}$.",2,0,,
+em-101,Engineering Math,Matrix recurrences,Intermediate,Engineering Mock,MCQ,"Two sensor estimates are updated simultaneously at each step:
+
+$$\begin{pmatrix}x_{k+1}\\ y_{k+1}\end{pmatrix}=\frac14\begin{pmatrix}3&1\\1&3\end{pmatrix}\begin{pmatrix}x_k\\y_k\end{pmatrix}.$$
+
+Starting from $(x_0,y_0)=(14,2)$, what is $x_3$?",$\frac{19}{2}$,$\frac32$,$8$,$\frac{35}{4}$,D,"Adding the two update equations shows that $x_k+y_k=16$ at every step. Subtracting them gives $x_{k+1}-y_{k+1}=(x_k-y_k)/2$. After three steps the difference is $12/2^3=3/2$, so $x_3=(16+3/2)/2=35/4$.",2,0.5,,
+em-102,Engineering Math,Joint probability on a triangle,Advanced,Engineering Mock,MSQ,"A point $(X,Y)$ is drawn uniformly by area from the triangle $x\ge 0$, $y\ge 0$, $x+y\le 1$. Which statements hold? Select all that apply.",$\mathbb{E}[X]=1/3$.,$X$ and $Y$ are independent.,$\Pr(X+Y\le 1/2)=1/4$.,"$\operatorname{Cov}(X,Y)=-1/36$.",A|C|D,"The joint density is $2$ on the triangle. Its marginal is $f_X(x)=2(1-x)$ for $0\le x\le1$, giving $\mathbb{E}[X]=\int_0^1 2x(1-x)\,dx=1/3$. Symmetry gives the same mean for $Y$. Also,
+
+$$\mathbb{E}[XY]=\int_0^1\int_0^{1-x}2xy\,dy\,dx=\frac1{12}.$$
+
+Thus the covariance is $1/12-1/9=-1/36$, which rules out independence. The event $X+Y\le 1/2$ scales both legs of the triangle by $1/2$, so its probability is the area ratio $(1/2)^2=1/4$.",2,0,,
+cp-101,C Programming,In-place array updates,Foundation,Engineering Mock,MCQ,"The following C17 block runs inside a function. What is the ordered pair $(v[2],v[3])$ after the loop?
+
+```c
+int v[] = {2, 5, 9, 14};
+for (int i = 1; i < 4; ++i) {
+    v[i] -= v[i - 1];
+}
+```","$(4,5)$","$(6,8)$","$(6,5)$","$(4,10)$",B,"Each iteration reads the value left by the previous one. The successive writes are $v[1]=5-2=3$, $v[2]=9-3=6$, and $v[3]=14-6=8$. The final pair is $(6,8)$.",1,0.25,,
+cp-102,C Programming,Pointers to rows of a C array,Intermediate,Engineering Mock,NAT,"This C17 program stores a $3\times4$ table. What integer does it print?
+
+```c
+#include <stdio.h>
+
+int main(void) {
+    int a[3][4] = {{4, 1, 7, 3}, {8, 6, 5, 2}, {9, 0, 4, 1}};
+    int (*p)[4] = a + 1;
+    printf(""%d"", (*p)[2] + p[1][0] - p[-1][3]);
+    return 0;
+}
+```",,,,,11,"The pointer `p` points to row $1$ (the second row). The expressions `(*p)[2]`, `p[1][0]`, and `p[-1][3]` read row-column pairs $(1,2)$, $(2,0)$, and $(0,3)$ respectively. The program prints $5+9-3=11$.",2,0,,

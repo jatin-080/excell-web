@@ -8,7 +8,7 @@ import { TOOLS_TRAY_ITEMS } from "@/data/navigation";
 function ToolsNavList({ pathname }: { pathname: string | null }) {
   return (
     <div className="border-b border-[var(--color-border)] bg-[var(--color-bg-surface)]">
-      <div className="mx-auto w-full max-w-7xl px-4 py-3 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-[1800px] px-4 py-3 sm:px-6 lg:px-10 xl:px-12">
         <nav
           aria-label="Academic tools navigation"
           className="flex flex-wrap items-center gap-2 sm:gap-2.5"

@@ -20,7 +20,9 @@ export interface PracticeAnalyticsViewProps {
   record: QuizAttemptRecord;
   questions: QuizQuestion[];
   attemptHistory: QuizAttemptRecord[];
+  bookmarkedIds: string[];
   isPastAttemptReview?: boolean;
+  onToggleBookmark: (questionId: string) => void;
   onStartNewTest: () => void;
   onRetakeIncorrectOnly: (incorrectQuestionIds: string[]) => void;
   onSelectPastAttempt: (attempt: QuizAttemptRecord) => void;
@@ -63,7 +65,9 @@ export default function PracticeAnalyticsView({
   record,
   questions,
   attemptHistory,
+  bookmarkedIds,
   isPastAttemptReview = false,
+  onToggleBookmark,
   onStartNewTest,
   onRetakeIncorrectOnly,
   onSelectPastAttempt,
@@ -321,7 +325,7 @@ export default function PracticeAnalyticsView({
     ];
 
   return (
-    <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
+    <div className="mx-auto w-full max-w-[1800px] px-4 py-8 sm:px-6 sm:py-10 lg:px-10 xl:px-12">
       {/* Header & Top Action Bar */}
       <div className="mb-6 flex flex-col gap-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 shadow-[var(--shadow-card)] sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -1106,6 +1110,8 @@ export default function PracticeAnalyticsView({
                   question={question}
                   detail={detail}
                   questionNumber={index + 1}
+                  isBookmarked={bookmarkedIds.includes(detail.questionId)}
+                  onToggleBookmark={onToggleBookmark}
                 />
               );
             })}
@@ -1120,10 +1126,14 @@ function ReviewQuestionCard({
   question,
   detail,
   questionNumber,
+  isBookmarked,
+  onToggleBookmark,
 }: {
   question: QuizQuestion;
   detail: QuestionAttemptDetail;
   questionNumber: number;
+  isBookmarked: boolean;
+  onToggleBookmark: (questionId: string) => void;
 }) {
   const outcomeLabel = !detail.isAttempted
     ? "Unattempted"
@@ -1168,6 +1178,36 @@ function ReviewQuestionCard({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
+          <button
+            type="button"
+            aria-pressed={isBookmarked}
+            aria-label={
+              isBookmarked
+                ? `Remove bookmark for question ${questionNumber}`
+                : `Bookmark question ${questionNumber}`
+            }
+            onClick={() => onToggleBookmark(resolvedQuestion.id)}
+            className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 text-[0.7rem] font-semibold transition-colors ${
+              isBookmarked
+                ? "border-[var(--color-accent)] bg-[var(--color-accent-light)] text-[var(--color-accent)]"
+                : "border-[var(--color-border)] bg-white text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]/60 hover:text-[var(--color-text-primary)]"
+            }`}
+          >
+            <svg
+              width="12"
+              height="12"
+              viewBox="0 0 16 16"
+              fill={isBookmarked ? "currentColor" : "none"}
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M4 2.5h8a.5.5 0 0 1 .5.5v10.5l-4.5-3-4.5 3V3a.5.5 0 0 1 .5-.5z" />
+            </svg>
+            <span>{isBookmarked ? "Bookmarked" : "Bookmark"}</span>
+          </button>
           <span className="font-mono text-[var(--color-text-secondary)]">
             Time: {formatDuration(detail.timeSpentSec)}
           </span>

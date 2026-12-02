@@ -20,11 +20,15 @@ export interface PracticeSetupViewProps {
   matchedMarks: number;
   uiTheme: QuizUiTheme;
   attemptHistory: QuizAttemptRecord[];
+  bookmarkedCount: number;
+  mistakeCount: number;
   dataMode?: "supabase" | "local";
   isLoading: boolean;
   onChangeConfig: (next: QuizSessionConfig) => void;
   onChangeUiTheme: (theme: QuizUiTheme) => void;
   onContinueToInstructions: () => void;
+  onStartBookmarkedPractice: () => void;
+  onStartMistakeNotebook: () => void;
   onInspectAttempt: (attempt: QuizAttemptRecord) => void;
   onClearHistory: () => void;
 }
@@ -38,11 +42,15 @@ export default function PracticeSetupView({
   matchedMarks,
   uiTheme,
   attemptHistory,
+  bookmarkedCount,
+  mistakeCount,
   dataMode = "local",
   isLoading,
   onChangeConfig,
   onChangeUiTheme,
   onContinueToInstructions,
+  onStartBookmarkedPractice,
+  onStartMistakeNotebook,
   onInspectAttempt,
   onClearHistory,
 }: PracticeSetupViewProps) {
@@ -116,7 +124,7 @@ export default function PracticeSetupView({
   const durationMinutes = Math.round(config.durationSec / 60);
 
   return (
-    <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
+    <div className="mx-auto w-full max-w-[1800px] px-4 py-8 sm:px-6 sm:py-10 lg:px-10 xl:px-12">
       {/* Header */}
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
@@ -170,11 +178,12 @@ export default function PracticeSetupView({
 
       {/* Main 2-column grid */}
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-        {/* Left: Session Configurator */}
-        <section
-          aria-label="Configure test session"
-          className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)] sm:p-6 lg:col-span-7"
-        >
+        {/* Left: Session Configurator & Focused Notebooks */}
+        <div className="space-y-6 lg:col-span-7">
+          <section
+            aria-label="Configure test session"
+            className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)] sm:p-6"
+          >
           <h2 className="mt-0 mb-4 text-lg font-semibold text-[var(--color-text-primary)]">
             1. Configure Your Session
           </h2>
@@ -423,7 +432,100 @@ export default function PracticeSetupView({
               </button>
             </div>
           )}
-        </section>
+          </section>
+
+          {/* Focused Practice Notebooks (Bookmarked & Mistake Notebook) */}
+          <section
+            aria-label="Focused practice notebooks"
+            className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)] sm:p-6"
+          >
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="m-0 text-base font-semibold text-[var(--color-text-primary)]">
+                  2. Focused Revision Sets
+                </h2>
+                <p className="mt-0.5 mb-0 text-xs text-[var(--color-text-secondary)]">
+                  Launch targeted practice sessions saved locally in your
+                  browser.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              {/* Practice Bookmarked */}
+              <div className="flex flex-col justify-between rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-base)] p-4">
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold text-[var(--color-text-primary)]">
+                      Practice Bookmarked
+                    </span>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums ${
+                        bookmarkedCount > 0
+                          ? "bg-[var(--color-accent-light)] text-[var(--color-accent)]"
+                          : "bg-[var(--color-bg-muted)] text-[var(--color-text-muted)]"
+                      }`}
+                    >
+                      {bookmarkedCount}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 mb-3 text-xs leading-relaxed text-[var(--color-text-secondary)]">
+                    {bookmarkedCount > 0
+                      ? `Review ${bookmarkedCount} bookmarked ${
+                          bookmarkedCount === 1 ? "question" : "questions"
+                        } in guided Practice Mode.`
+                      : "Bookmark questions during an exam or review to build your custom set."}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={bookmarkedCount === 0 || isLoading}
+                  onClick={onStartBookmarkedPractice}
+                  className="w-full cursor-pointer rounded-lg border border-[var(--color-accent)] bg-[var(--color-bg-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--color-accent)] transition-colors duration-150 hover:bg-[var(--color-accent-light)] disabled:cursor-not-allowed disabled:border-[var(--color-border)] disabled:bg-[var(--color-bg-muted)] disabled:text-[var(--color-text-muted)]"
+                >
+                  Practice Bookmarked ({bookmarkedCount})
+                </button>
+              </div>
+
+              {/* Mistake Notebook — Retry Wrong */}
+              <div className="flex flex-col justify-between rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-base)] p-4">
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold text-[var(--color-text-primary)]">
+                      Mistake Notebook
+                    </span>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums ${
+                        mistakeCount > 0
+                          ? "bg-rose-100 text-rose-800"
+                          : "bg-[var(--color-bg-muted)] text-[var(--color-text-muted)]"
+                      }`}
+                    >
+                      {mistakeCount}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 mb-3 text-xs leading-relaxed text-[var(--color-text-secondary)]">
+                    {mistakeCount > 0
+                      ? `Retry ${mistakeCount} previously missed ${
+                          mistakeCount === 1 ? "question" : "questions"
+                        }. Solving them right removes them automatically.`
+                      : "No missed questions logged yet. Incorrect answers are added after you submit a test."}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={mistakeCount === 0 || isLoading}
+                  onClick={onStartMistakeNotebook}
+                  className="w-full cursor-pointer rounded-lg border border-rose-300 bg-[var(--color-bg-surface)] px-3.5 py-2 text-xs font-semibold text-rose-700 transition-colors duration-150 hover:bg-rose-50 disabled:cursor-not-allowed disabled:border-[var(--color-border)] disabled:bg-[var(--color-bg-muted)] disabled:text-[var(--color-text-muted)]"
+                >
+                  Mistake Notebook — Retry Wrong ({mistakeCount})
+                </button>
+              </div>
+            </div>
+          </section>
+        </div>
 
         {/* Right: Past Attempts / Progress Quick Card */}
         <aside className="space-y-4 lg:sticky lg:top-24 lg:col-span-5">

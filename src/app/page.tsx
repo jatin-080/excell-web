@@ -45,7 +45,7 @@ export default function HomePage() {
         {/* Streams section */}
         <section
           aria-labelledby="streams-heading"
-          className="mx-auto max-w-7xl px-4 pt-10 pb-12 sm:px-6 lg:px-8"
+          className="mx-auto w-full max-w-[1800px] px-4 pt-10 pb-12 sm:px-6 lg:px-10 xl:px-12"
         >
           <div className="mb-7 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
             <div>
@@ -79,7 +79,7 @@ export default function HomePage() {
         {/* Academic Tools strip */}
         <section
           aria-labelledby="tools-heading"
-          className="mx-auto max-w-7xl px-4 pb-12 sm:px-6 lg:px-8"
+          className="mx-auto w-full max-w-[1800px] px-4 pb-12 sm:px-6 lg:px-10 xl:px-12"
         >
           <div className="mb-5 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
             <div>
@@ -135,7 +135,7 @@ export default function HomePage() {
           aria-labelledby="features-heading"
           className="border-y border-[var(--color-border)] bg-[var(--color-bg-surface)] py-10"
         >
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="mx-auto w-full max-w-[1800px] px-4 sm:px-6 lg:px-10 xl:px-12">
             <h2
               id="features-heading"
               className="mt-0 mb-6 text-[1.1rem] font-semibold text-[var(--color-text-primary)]"
