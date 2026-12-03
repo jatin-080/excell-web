@@ -91,12 +91,18 @@ export default function AuthSignInCard({
           <p className="mt-0 mb-1 text-xs font-semibold tracking-widest text-[var(--color-accent)] uppercase">
             Account &amp; Sync
           </p>
-          <h2
-            id={variant === "modal" ? "signin-modal-title" : undefined}
-            className="m-0 text-xl font-bold tracking-tight text-[var(--color-text-primary)]"
-          >
-            Sign in to EXCELL
-          </h2>
+          {variant === "page" ? (
+            <h1 className="m-0 text-xl font-bold tracking-tight text-[var(--color-text-primary)]">
+              Sign in to EXCELL
+            </h1>
+          ) : (
+            <h2
+              id="signin-modal-title"
+              className="m-0 text-xl font-bold tracking-tight text-[var(--color-text-primary)]"
+            >
+              Sign in to EXCELL
+            </h2>
+          )}
         </div>
 
         {onClose && (

@@ -9,6 +9,7 @@ export interface ScientificCalculatorProps {
   theme?: QuizUiTheme;
   canInsertNat?: boolean;
   onInsertValue?: (value: string) => void;
+  closeOnEscape?: boolean;
 }
 
 type AngleUnit = "DEG" | "RAD";
@@ -341,6 +342,7 @@ export default function ScientificCalculator({
   theme = "excell",
   canInsertNat = false,
   onInsertValue,
+  closeOnEscape = true,
 }: ScientificCalculatorProps) {
   const [expression, setExpression] = useState<string>("");
   const [display, setDisplay] = useState<string>("0");
@@ -351,7 +353,7 @@ export default function ScientificCalculator({
   const [copiedNotice, setCopiedNotice] = useState<boolean>(false);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !closeOnEscape) return;
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
         onClose();
@@ -359,7 +361,7 @@ export default function ScientificCalculator({
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, closeOnEscape, onClose]);
 
   if (!isOpen) return null;
 
@@ -559,7 +561,7 @@ export default function ScientificCalculator({
             className="w-full border-0 bg-transparent text-right font-mono text-xs text-slate-500 focus:outline-none"
           />
           <div className="mt-0.5 flex items-baseline justify-between gap-2">
-            <span className="text-[0.65rem] font-semibold tracking-wider text-slate-400 uppercase">
+            <span className="text-[0.65rem] font-semibold tracking-wider text-slate-600 uppercase">
               {angleUnit}
             </span>
             <output

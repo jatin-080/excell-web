@@ -13,7 +13,7 @@ const inter = Inter({
 });
 
 export const viewport: Viewport = {
-  themeColor: "#4a6fa5",
+  themeColor: "#3b5f94",
 };
 
 export const metadata: Metadata = {
@@ -85,6 +85,12 @@ export default function RootLayout({
   return (
     <html lang="en" className={inter.variable} data-scroll-behavior="smooth">
       <body>
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:rounded-lg focus:border focus:border-[var(--color-accent)] focus:bg-[var(--color-bg-surface)] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-[var(--color-text-primary)] focus:shadow-lg"
+        >
+          Skip to main content
+        </a>
         <AppShellProviders>
           {children}
           <PwaRegister />

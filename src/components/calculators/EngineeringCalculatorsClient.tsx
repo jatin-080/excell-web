@@ -13,8 +13,18 @@ import KMapSimplifierCalculator from "@/components/calculators/KMapSimplifierCal
 import NumberSystemCalculator from "@/components/calculators/NumberSystemCalculator";
 import OpAmpGainCalculator from "@/components/calculators/OpAmpGainCalculator";
 import ResistorRcRlCalculator from "@/components/calculators/ResistorRcRlCalculator";
+import AcPhasorCalculator from "@/components/calculators/AcPhasorCalculator";
+import SecondOrderResponseCalculator from "@/components/calculators/SecondOrderResponseCalculator";
+import Timer555ResistorCalculator from "@/components/calculators/Timer555ResistorCalculator";
 
-type UtilityTab = "number-system" | "kmap" | "resistor-rc-rl" | "opamp";
+type UtilityTab =
+  | "number-system"
+  | "kmap"
+  | "resistor-rc-rl"
+  | "opamp"
+  | "ac-phasor"
+  | "second-order"
+  | "timer-e12";
 
 const UTILITY_TABS: Array<{
   id: UtilityTab;
@@ -41,6 +51,21 @@ const UTILITY_TABS: Array<{
     label: "Op-Amp Gain",
     subtitle: "Inverting, Non-Inverting & Differential",
   },
+  {
+    id: "ac-phasor",
+    label: "AC Phasor & Impedance",
+    subtitle: "R + jX ↔ Polar, RLC Resonance & PF Cap",
+  },
+  {
+    id: "second-order",
+    label: "2nd-Order Response",
+    subtitle: "Damping Regime, Overshoot Mp, tp & ts",
+  },
+  {
+    id: "timer-e12",
+    label: "555 Timer & E12/E24",
+    subtitle: "Astable Duty/Freq & Standard Resistor Pairs",
+  },
 ];
 
 function EngineeringCalculatorsInner({
@@ -63,9 +88,9 @@ function EngineeringCalculatorsInner({
             Electronics &amp; Digital Logic Toolkit
           </h1>
           <p className="mt-1.5 mb-0 max-w-2xl text-base text-[var(--color-text-secondary)]">
-            Four client-side engineering utilities for radix conversion,
-            Karnaugh map Boolean minimization, resistor color codes, RC/RL
-            transients, and operational amplifier stages.
+            Seven client-side engineering utilities for radix conversion,
+            Karnaugh maps, resistor codes, op-amp stages, AC phasors, 2nd-order
+            control responses, and 555/E12 bench math.
           </p>
         </div>
 
@@ -74,12 +99,12 @@ function EngineeringCalculatorsInner({
         </div>
       </div>
 
-      {/* Sub-Switcher with shared layoutId indicator */}
+      {/* Sub-Switcher with shared layoutId indicator — horizontal swipe strip on mobile */}
       <LayoutGroup id="calc-utility-tabs">
         <div
           role="tablist"
           aria-label="Select engineering utility"
-          className="mb-6 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4"
+          className="mb-6 flex flex-nowrap items-stretch gap-2.5 overflow-x-auto pb-1.5 sm:grid sm:grid-cols-2 sm:overflow-visible sm:pb-0 lg:grid-cols-4"
         >
           {UTILITY_TABS.map((tab) => {
             const isActive = activeTab === tab.id;
@@ -90,7 +115,7 @@ function EngineeringCalculatorsInner({
                 role="tab"
                 aria-selected={isActive}
                 onClick={() => setActiveTab(tab.id)}
-                className={`relative cursor-pointer rounded-xl border p-3.5 text-left transition-colors duration-150 ${
+                className={`relative min-w-[210px] shrink-0 cursor-pointer rounded-xl border p-3.5 text-left transition-colors duration-150 sm:min-w-0 ${
                   isActive
                     ? "border-[var(--color-accent)] shadow-[var(--shadow-card)]"
                     : "border-[var(--color-border)] bg-[var(--color-bg-surface)] hover:border-[var(--color-accent)]/40"
@@ -139,6 +164,9 @@ function EngineeringCalculatorsInner({
           {activeTab === "kmap" && <KMapSimplifierCalculator />}
           {activeTab === "resistor-rc-rl" && <ResistorRcRlCalculator />}
           {activeTab === "opamp" && <OpAmpGainCalculator />}
+          {activeTab === "ac-phasor" && <AcPhasorCalculator />}
+          {activeTab === "second-order" && <SecondOrderResponseCalculator />}
+          {activeTab === "timer-e12" && <Timer555ResistorCalculator />}
         </motion.div>
       </AnimatePresence>
     </div>

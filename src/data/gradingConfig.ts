@@ -761,7 +761,7 @@ export const COURSE_GRADING_CONFIGS: CourseGradingConfig[] = [
   },
   {
     code: "EE4102",
-    title: "Electronic Product Design",
+    title: "VLSI & CMOS Circuit Design",
     level: "Advanced",
     credits: "4",
     kind: "theory",
@@ -1206,4 +1206,393 @@ export function computeTargetEndTermScores(
       requiredF,
     };
   });
+}
+
+// ================= COLLEGE-AGNOSTIC PRESETS & CUSTOM WEIGHTAGE BUILDER =================
+
+export type AssessmentPresetId =
+  | "course-templates"
+  | "standard-university"
+  | "gate-aligned"
+  | "custom-builder";
+
+export interface CustomWeightComponent {
+  id: string;
+  label: string;
+  weightPct: number;
+  score: number;
+}
+
+export interface PresetMetadata {
+  id: Exclude<AssessmentPresetId, "course-templates">;
+  title: string;
+  shortLabel: string;
+  subtitle: string;
+  formulaSummary: string;
+  maxBonus: number;
+  defaultComponents: CustomWeightComponent[];
+}
+
+export const STANDARD_UNIVERSITY_COMPONENTS: CustomWeightComponent[] = [
+  { id: "std-mid", label: "Mid-Sem Exam", weightPct: 30, score: 74 },
+  { id: "std-end", label: "End-Sem Exam", weightPct: 50, score: 78 },
+  {
+    id: "std-internal",
+    label: "Internals (Quizzes / Lab / Assignments)",
+    weightPct: 20,
+    score: 85,
+  },
+];
+
+export const GATE_ALIGNED_COMPONENTS: CustomWeightComponent[] = [
+  {
+    id: "gate-ga",
+    label: "General Aptitude (GA)",
+    weightPct: 15,
+    score: 80,
+  },
+  {
+    id: "gate-em",
+    label: "Engineering Mathematics",
+    weightPct: 13,
+    score: 72,
+  },
+  {
+    id: "gate-core",
+    label: "Core Technical Subjects (ECE / EEE)",
+    weightPct: 72,
+    score: 68,
+  },
+];
+
+export const ASSESSMENT_PRESETS: Record<
+  Exclude<AssessmentPresetId, "course-templates">,
+  PresetMetadata
+> = {
+  "standard-university": {
+    id: "standard-university",
+    title: "Standard University Scheme",
+    shortLabel: "Standard (30/50/20)",
+    subtitle:
+      "Classic engineering semester split: Mid-Sem 30% + End-Sem 50% + Internal Assessments 20%.",
+    formulaSummary: "T = 0.30 × Mid-Sem + 0.50 × End-Sem + 0.20 × Internals",
+    maxBonus: 5,
+    defaultComponents: STANDARD_UNIVERSITY_COMPONENTS,
+  },
+  "gate-aligned": {
+    id: "gate-aligned",
+    title: "GATE-Aligned Practice Benchmark",
+    shortLabel: "GATE-Aligned",
+    subtitle:
+      "Scaled 100-mark diagnostic split: General Aptitude 15% + Engineering Math 13% + Core Technical 72%.",
+    formulaSummary: "Score = 0.15 × GA + 0.13 × Engg Math + 0.72 × Core Technical",
+    maxBonus: 0,
+    defaultComponents: GATE_ALIGNED_COMPONENTS,
+  },
+  "custom-builder": {
+    id: "custom-builder",
+    title: "Custom Weightage Builder",
+    shortLabel: "Custom Builder",
+    subtitle:
+      "Add, rename, and weight any course components to match your college syllabus (saved locally in this browser).",
+    formulaSummary: "T = Σ (weight_i / 100) × score_i",
+    maxBonus: 5,
+    defaultComponents: STANDARD_UNIVERSITY_COMPONENTS.map((c, idx) => ({
+      ...c,
+      id: `custom-comp-${idx + 1}`,
+    })),
+  },
+};
+
+export const CUSTOM_WEIGHTAGE_STORAGE_KEY =
+  "excell_custom_weightage_builder_v1";
+export const CUSTOM_WEIGHTAGE_EVENT = "excell-custom-weightage-change";
+
+const DEFAULT_CUSTOM_COMPONENTS: CustomWeightComponent[] =
+  ASSESSMENT_PRESETS["custom-builder"].defaultComponents;
+
+let cachedCustomWeightsRaw: string | null | undefined = undefined;
+let cachedCustomWeightsVal: CustomWeightComponent[] = DEFAULT_CUSTOM_COMPONENTS;
+
+function sanitizeComponents(raw: unknown): CustomWeightComponent[] | null {
+  if (!Array.isArray(raw) || raw.length === 0) return null;
+  const cleaned: CustomWeightComponent[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const item = raw[i];
+    if (!item || typeof item !== "object") continue;
+    const obj = item as Partial<CustomWeightComponent>;
+    const id =
+      typeof obj.id === "string" && obj.id.trim()
+        ? obj.id.trim()
+        : `custom-comp-${i + 1}`;
+    const label =
+      typeof obj.label === "string" && obj.label.trim()
+        ? obj.label.slice(0, 80)
+        : `Component ${i + 1}`;
+    const weightPct =
+      typeof obj.weightPct === "number" && Number.isFinite(obj.weightPct)
+        ? Math.max(0, Math.min(100, obj.weightPct))
+        : 0;
+    const score =
+      typeof obj.score === "number" && Number.isFinite(obj.score)
+        ? Math.max(0, Math.min(100, obj.score))
+        : 0;
+    cleaned.push({ id, label, weightPct, score });
+  }
+  return cleaned.length > 0 ? cleaned : null;
+}
+
+export function subscribeCustomWeightComponents(
+  callback: () => void
+): () => void {
+  if (typeof window === "undefined") return () => {};
+  const handleStorage = (e: StorageEvent) => {
+    if (e.key === null || e.key === CUSTOM_WEIGHTAGE_STORAGE_KEY) {
+      cachedCustomWeightsRaw = undefined;
+      callback();
+    }
+  };
+  const handleCustom = () => {
+    cachedCustomWeightsRaw = undefined;
+    callback();
+  };
+  window.addEventListener("storage", handleStorage);
+  window.addEventListener(CUSTOM_WEIGHTAGE_EVENT, handleCustom);
+  return () => {
+    window.removeEventListener("storage", handleStorage);
+    window.removeEventListener(CUSTOM_WEIGHTAGE_EVENT, handleCustom);
+  };
+}
+
+export function readCustomWeightComponents(): CustomWeightComponent[] {
+  if (typeof window === "undefined") return DEFAULT_CUSTOM_COMPONENTS;
+  try {
+    const raw = window.localStorage.getItem(CUSTOM_WEIGHTAGE_STORAGE_KEY);
+    if (raw === cachedCustomWeightsRaw) return cachedCustomWeightsVal;
+    cachedCustomWeightsRaw = raw;
+    if (!raw) {
+      cachedCustomWeightsVal = DEFAULT_CUSTOM_COMPONENTS;
+      return cachedCustomWeightsVal;
+    }
+    const parsed: unknown = JSON.parse(raw);
+    const cleaned = sanitizeComponents(parsed);
+    if (!cleaned) {
+      cachedCustomWeightsVal = DEFAULT_CUSTOM_COMPONENTS;
+      return cachedCustomWeightsVal;
+    }
+    cachedCustomWeightsVal = cleaned;
+    return cachedCustomWeightsVal;
+  } catch {
+    cachedCustomWeightsRaw = undefined;
+    cachedCustomWeightsVal = DEFAULT_CUSTOM_COMPONENTS;
+    return cachedCustomWeightsVal;
+  }
+}
+
+export function writeCustomWeightComponents(
+  components: CustomWeightComponent[]
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    const cleaned = sanitizeComponents(components) ?? DEFAULT_CUSTOM_COMPONENTS;
+    const serialized = JSON.stringify(cleaned);
+    window.localStorage.setItem(CUSTOM_WEIGHTAGE_STORAGE_KEY, serialized);
+    cachedCustomWeightsRaw = serialized;
+    cachedCustomWeightsVal = cleaned;
+    window.dispatchEvent(new Event(CUSTOM_WEIGHTAGE_EVENT));
+  } catch {
+    // Ignore storage quota errors cleanly.
+  }
+}
+
+export interface WeightedBreakdownResult {
+  totalWeightPct: number;
+  weightWarning: string | null;
+  rawScore: number;
+  bonusApplied: number;
+  finalScore: number;
+  letterGrade: string;
+  gradePoints: number;
+  status: "Pass" | "Fail";
+  statusNote: string;
+  contributions: Array<{
+    id: string;
+    label: string;
+    weightPct: number;
+    score: number;
+    weightedContribution: number;
+  }>;
+}
+
+export function calculateWeightedBreakdown(
+  components: CustomWeightComponent[],
+  bonusMarks = 0,
+  maxBonus = 5
+): WeightedBreakdownResult {
+  const totalWeightPct = Number(
+    components.reduce((acc, c) => acc + Math.max(0, c.weightPct), 0).toFixed(2)
+  );
+  const weightWarning =
+    Math.abs(totalWeightPct - 100) > 0.05
+      ? `Component weights sum to ${totalWeightPct}% (target: 100%). Score uses direct Σ(weight% × score).`
+      : null;
+
+  const contributions = components.map((c) => {
+    const clampedScore = clampScore(c.score, 0, 100);
+    const clampedWeight = Math.max(0, Math.min(100, c.weightPct));
+    const weightedContribution = Number(
+      ((clampedWeight / 100) * clampedScore).toFixed(2)
+    );
+    return {
+      id: c.id,
+      label: c.label,
+      weightPct: clampedWeight,
+      score: clampedScore,
+      weightedContribution,
+    };
+  });
+
+  const rawScore = Number(
+    Math.min(
+      100,
+      contributions.reduce((acc, item) => acc + item.weightedContribution, 0)
+    ).toFixed(2)
+  );
+  const effectiveBonus = clampScore(bonusMarks, 0, maxBonus);
+  if (rawScore < 40) {
+    return {
+      totalWeightPct,
+      weightWarning,
+      rawScore,
+      bonusApplied: 0,
+      finalScore: rawScore,
+      letterGrade: "U",
+      gradePoints: 0,
+      status: "Fail",
+      statusNote: "Total Score T < 40 (pass threshold is 40/100).",
+      contributions,
+    };
+  }
+
+  const finalScore = Number(Math.min(100, rawScore + effectiveBonus).toFixed(2));
+  const bonusApplied = Number(Math.max(0, finalScore - rawScore).toFixed(2));
+  const band = getGradeForScore(finalScore);
+  return {
+    totalWeightPct,
+    weightWarning,
+    rawScore,
+    bonusApplied,
+    finalScore,
+    letterGrade: band.letter,
+    gradePoints: band.points,
+    status: "Pass",
+    statusNote: `Passed with ${band.letter} grade (${band.points} grade points).`,
+    contributions,
+  };
+}
+
+export interface WeightedTargetProjection {
+  completedContribution: number;
+  upcomingWeightPct: number;
+  simulatedFinalScore: number;
+  simulatedLetter: string;
+  requiredUpcomingAvg: number | null;
+  status: "secured" | "achievable" | "unreachable" | "no_upcoming";
+  message: string;
+  rows: Array<{
+    letter: string;
+    minTotal: number;
+    requiredAvg: number | null;
+    status: "secured" | "achievable" | "unreachable" | "no_upcoming";
+  }>;
+}
+
+export function computeWeightedTargetProjection(params: {
+  components: CustomWeightComponent[];
+  upcomingIds: string[];
+  targetLetter: string;
+  hypotheticalScore: number;
+  bonusMarks: number;
+  maxBonus: number;
+}): WeightedTargetProjection {
+  const {
+    components,
+    upcomingIds,
+    targetLetter,
+    hypotheticalScore,
+    bonusMarks,
+    maxBonus,
+  } = params;
+  const effectiveBonus = clampScore(bonusMarks, 0, maxBonus);
+  const completedContribution = components
+    .filter((c) => !upcomingIds.includes(c.id))
+    .reduce((sum, c) => sum + (c.weightPct / 100) * clampScore(c.score, 0, 100), 0);
+  const upcomingWeightPct = components
+    .filter((c) => upcomingIds.includes(c.id))
+    .reduce((sum, c) => sum + Math.max(0, c.weightPct), 0);
+
+  const clampedHypo = clampScore(hypotheticalScore, 0, 100);
+  const simRaw = Math.min(
+    100,
+    completedContribution + (upcomingWeightPct / 100) * clampedHypo
+  );
+  const simulatedFinalScore = Number(
+    (simRaw >= 40 ? Math.min(100, simRaw + effectiveBonus) : simRaw).toFixed(2)
+  );
+  const simulatedLetter =
+    simRaw < 40 ? "U" : getGradeForScore(simulatedFinalScore).letter;
+
+  const passingBands = GRADE_SCALE.filter((b) => b.status === "Pass");
+
+  const computeForTarget = (minScore: number) => {
+    const neededRaw = Math.max(40, minScore - effectiveBonus);
+    if (completedContribution >= neededRaw) {
+      return { requiredAvg: 0, status: "secured" as const };
+    }
+    if (upcomingWeightPct <= 0) {
+      return { requiredAvg: null, status: "no_upcoming" as const };
+    }
+    const avgNeeded = ((neededRaw - completedContribution) * 100) / upcomingWeightPct;
+    if (avgNeeded > 100) {
+      return { requiredAvg: null, status: "unreachable" as const };
+    }
+    return {
+      requiredAvg: Number(Math.max(0, avgNeeded).toFixed(1)),
+      status: "achievable" as const,
+    };
+  };
+
+  const rows = passingBands.map((band) => {
+    const calc = computeForTarget(band.minScore);
+    return {
+      letter: band.letter,
+      minTotal: band.minScore,
+      requiredAvg: calc.requiredAvg,
+      status: calc.status,
+    };
+  });
+
+  const targetBand =
+    passingBands.find((b) => b.letter === targetLetter) ?? passingBands[1];
+  const primary = computeForTarget(targetBand.minScore);
+
+  const message =
+    primary.status === "secured"
+      ? `Target ${targetBand.letter} (${targetBand.minScore}+) is already secured from completed assessments alone.`
+      : primary.status === "no_upcoming"
+      ? `All components are marked Completed; mark at least one exam as Upcoming to project target ${targetBand.letter}.`
+      : primary.status === "unreachable"
+      ? `Even 100/100 across upcoming weights (${upcomingWeightPct}%) cannot reach ${targetBand.minScore} with current completed scores.`
+      : `Average at least ${primary.requiredAvg}/100 across your remaining ${upcomingWeightPct}% assessment weight to reach ${targetBand.letter}.`;
+
+  return {
+    completedContribution: Number(completedContribution.toFixed(2)),
+    upcomingWeightPct: Number(upcomingWeightPct.toFixed(2)),
+    simulatedFinalScore,
+    simulatedLetter,
+    requiredUpcomingAvg: primary.requiredAvg,
+    status: primary.status,
+    message,
+    rows,
+  };
 }

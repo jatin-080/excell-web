@@ -328,13 +328,31 @@ export default function OpAmpGainCalculator() {
             >
               <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] p-3.5">
                 <div className="text-[0.7rem] font-semibold tracking-wider text-[var(--color-text-muted)] uppercase">
-                  Voltage Gain (A<sub>v</sub>)
+                  {topology === "differential" && !balancedDiff
+                    ? result.dominantPath === "inverting"
+                      ? "Inverting Leg Gain (A−)"
+                      : "Non-Inv. Leg Gain (A+)"
+                    : "Voltage Gain (Aᵥ)"}
                 </div>
                 <div className="mt-1 font-mono text-lg font-bold text-[var(--color-accent)]">
                   {Number(result.gainAv.toPrecision(4))} V/V
                 </div>
                 <div className="mt-0.5 text-[0.7rem] text-[var(--color-text-muted)]">
-                  {result.gainAv < 0 ? "180° phase inversion" : "In-phase output"}
+                  {topology === "differential"
+                    ? !balancedDiff
+                      ? result.dominantPath === "inverting"
+                        ? `180° phase inversion (V₁ dominates; A+ = ${Number(
+                            (result.nonInvGainAv ?? 0).toPrecision(3)
+                          )})`
+                        : `In-phase w/ V₂ (A− = ${Number(
+                            (result.invGainAv ?? 0).toPrecision(3)
+                          )})`
+                      : result.vOutIdeal < 0
+                      ? "Differential Ad (V₁ > V₂, inverted Vout)"
+                      : "Differential Ad (in-phase w/ V₂ − V₁)"
+                    : result.gainAv < 0
+                    ? "180° phase inversion"
+                    : "In-phase output"}
                 </div>
               </div>
 

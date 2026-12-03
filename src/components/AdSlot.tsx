@@ -41,12 +41,18 @@ const VARIANT_CONFIG: Record<
   },
 };
 
+const ADSENSE_CLIENT_ID = process.env.NEXT_PUBLIC_ADSENSE_CLIENT_ID?.trim();
+
 export default function AdSlot({
   variant,
   slotId = "excell-ad-slot",
   theme = "excell",
   className = "",
 }: AdSlotProps) {
+  if (!ADSENSE_CLIENT_ID) {
+    return null;
+  }
+
   const cfg = VARIANT_CONFIG[variant];
 
   const surfaceClasses =

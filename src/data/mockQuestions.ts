@@ -88,6 +88,9 @@ export const mockQuestions: MockQuestion[] = [
     type: "NAT",
     prompt:
       "A capacitor initially at +2 V is connected at t = 0 to an ideal +10 V DC source through a 20 kΩ resistor. Its capacitance is 0.1 µF and its other plate is grounded. Find the capacitor voltage in volts at t = (2 ln 2) ms.",
+    imageUrl: "/diagrams/rc-lowpass-filter.svg",
+    imageAlt:
+      "Schematic of a +10 V DC source feeding a 20 kΩ resistor and grounded 0.1 µF capacitor through an ideal switch closing at t = 0",
     options: [],
     correctAnswer: 6,
     explanation:
@@ -178,6 +181,9 @@ export const mockQuestions: MockQuestion[] = [
     type: "MCQ",
     prompt:
       "An ideal op-amp operates with negative feedback and ±12 V supply rails. Its non-inverting input is held at +1 V. A 2 kΩ resistor connects a +0.5 V source to the inverting input; a 6 kΩ feedback resistor connects the output to the inverting input. Find the output voltage.",
+    imageUrl: "/diagrams/inverting-opamp.svg",
+    imageAlt:
+      "Inverting-summing op-amp circuit powered from ±12 V rails with +1 V on the non-inverting terminal, +0.5 V through 2 kΩ to the inverting node, and 6 kΩ feedback resistor",
     options: ["+2.5 V", "+1.5 V", "−1.5 V", "+3.5 V"],
     correctAnswer: "A",
     explanation:
@@ -487,7 +493,7 @@ export const mockQuestions: MockQuestion[] = [
     examType: "Engineering Mock",
     type: "MCQ",
     prompt:
-      "Under ISO C17, what is the value of r after executing the following statement?\n\nint r = (-17 / 5) * 10 + (-17 % 5);",
+      "Under ISO C17, what is the value of `r` after executing the following statement?\n\n```c\nint r = (-17 / 5) * 10 + (-17 % 5);\n```",
     hint: "ISO C17 truncates signed division toward zero and ensures (a/b)*b + a%b == a.",
     options: ["−42", "−32", "−28", "−38"],
     correctAnswer: "B",
@@ -504,7 +510,7 @@ export const mockQuestions: MockQuestion[] = [
     examType: "Engineering Mock",
     type: "NAT",
     prompt:
-      "Under ISO C17, what is the final value of r?\n\nint a[] = {3, 7, 11, 15, 19};\nint *p = a + 1;\nint r = *(p + 2) - p[-1];",
+      "Under ISO C17, what is the final value of `r`?\n\n```c\nint a[] = {3, 7, 11, 15, 19};\nint *p = a + 1;\nint r = *(p + 2) - p[-1];\n```",
     options: [],
     correctAnswer: 12,
     explanation:
@@ -520,7 +526,7 @@ export const mockQuestions: MockQuestion[] = [
     examType: "Engineering Mock",
     type: "MCQ",
     prompt:
-      "Under ISO C17, what is the decimal value of y?\n\nunsigned int x = 0x35u;\nunsigned int y = ((x << 1) & 0x7Fu) ^ 0x0Fu;",
+      "Under ISO C17, what is the decimal value of `y`?\n\n```c\nunsigned int x = 0x35u;\nunsigned int y = ((x << 1) & 0x7Fu) ^ 0x0Fu;\n```",
     options: ["101", "117", "106", "120"],
     correctAnswer: "A",
     explanation:
@@ -536,7 +542,7 @@ export const mockQuestions: MockQuestion[] = [
     examType: "Engineering Mock",
     type: "NAT",
     prompt:
-      "Under ISO C17, evaluate f(5) for the function below.\n\nint f(int n) {\n    if (n <= 1) return n;\n    return f(n - 1) + 2 * f(n - 2);\n}",
+      "Under ISO C17, evaluate `f(5)` for the function below.\n\n```c\nint f(int n) {\n    if (n <= 1) return n;\n    return f(n - 1) + 2 * f(n - 2);\n}\n```",
     options: [],
     correctAnswer: 11,
     explanation:

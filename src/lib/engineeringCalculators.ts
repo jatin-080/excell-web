@@ -779,6 +779,22 @@ export function formatFrequencyHz(hz: number): string {
   return `${Number(hz.toPrecision(4))} Hz`;
 }
 
+export function formatEngineeringUnit(
+  value: number,
+  unit: "Ω" | "Hz" | "s" | "F"
+): string {
+  if (unit === "Ω") return formatResistance(value);
+  if (unit === "s") return formatTimeSec(value);
+  if (unit === "Hz") return formatFrequencyHz(value);
+  if (!Number.isFinite(value) || value < 0) return "—";
+  if (value === 0) return "0 F";
+  if (value < 1e-9) return `${Number((value * 1e12).toPrecision(4))} pF`;
+  if (value < 1e-6) return `${Number((value * 1e9).toPrecision(4))} nF`;
+  if (value < 1e-3) return `${Number((value * 1e6).toPrecision(4))} µF`;
+  if (value < 1) return `${Number((value * 1e3).toPrecision(4))} mF`;
+  return `${Number(value.toPrecision(4))} F`;
+}
+
 export interface ResistorResult {
   ohms: number;
   formatted: string;
@@ -895,6 +911,9 @@ export interface OpAmpResult {
   vOutClamped: number;
   isSaturated: boolean;
   saturationSide: "positive" | "negative" | null;
+  invGainAv?: number;
+  nonInvGainAv?: number;
+  dominantPath?: "inverting" | "non-inverting" | "balanced";
 }
 
 export function calculateOpAmp(input: OpAmpInput): OpAmpResult {
@@ -943,6 +962,9 @@ export function calculateOpAmp(input: OpAmpInput): OpAmpResult {
 
   let gainAv = 0;
   let vOutIdeal = 0;
+  let invGainAv: number | undefined;
+  let nonInvGainAv: number | undefined;
+  let dominantPath: OpAmpResult["dominantPath"];
 
   if (topology === "inverting") {
     gainAv = -(rfOhms / r1Ohms);
@@ -954,6 +976,7 @@ export function calculateOpAmp(input: OpAmpInput): OpAmpResult {
     if (balancedDiff) {
       gainAv = rfOhms / r1Ohms;
       vOutIdeal = gainAv * (vIn2 - vIn1);
+      dominantPath = "balanced";
     } else {
       if (
         !Number.isFinite(r2Ohms) ||
@@ -974,8 +997,18 @@ export function calculateOpAmp(input: OpAmpInput): OpAmpResult {
       }
       const invTerm = -(rfOhms / r1Ohms);
       const nonInvTerm = (rgOhms / (r2Ohms + rgOhms)) * (1 + rfOhms / r1Ohms);
-      gainAv = nonInvTerm;
-      vOutIdeal = nonInvTerm * vIn2 + invTerm * vIn1;
+      invGainAv = invTerm;
+      nonInvGainAv = nonInvTerm;
+      const invContrib = invTerm * vIn1;
+      const nonInvContrib = nonInvTerm * vIn2;
+      vOutIdeal = nonInvContrib + invContrib;
+      if (Math.abs(invContrib) > Math.abs(nonInvContrib)) {
+        gainAv = invTerm;
+        dominantPath = "inverting";
+      } else {
+        gainAv = nonInvTerm;
+        dominantPath = "non-inverting";
+      }
     }
   }
 
@@ -994,5 +1027,544 @@ export function calculateOpAmp(input: OpAmpInput): OpAmpResult {
     vOutClamped,
     isSaturated,
     saturationSide,
+    invGainAv,
+    nonInvGainAv,
+    dominantPath,
+  };
+}
+
+// ============================================================================
+// 5. AC PHASOR, IMPEDANCE, RLC RESONANCE & PF CORRECTION
+// ============================================================================
+
+export interface ComplexPhasorResult {
+  real: number;
+  imag: number;
+  magnitude: number;
+  angleDeg: number;
+}
+
+export interface AcPhasorAnalysisInput {
+  z1Real: number;
+  z1Imag: number;
+  z2Real: number;
+  z2Imag: number;
+  // RLC resonance inputs
+  rlcR: number;
+  rlcLHenry: number;
+  rlcCFarad: number;
+  // Power factor correction inputs
+  pfRealPowerWatts: number;
+  pfVrms: number;
+  pfFreqHz: number;
+  pfInitial: number;
+  pfTarget: number;
+}
+
+export interface AcPhasorAnalysisResult {
+  valid: boolean;
+  error?: string;
+  z1Polar: ComplexPhasorResult;
+  z2Polar: ComplexPhasorResult;
+  series: ComplexPhasorResult;
+  parallel: ComplexPhasorResult | null;
+  resonanceValid: boolean;
+  resonanceFreqHz: number | null;
+  qFactor: number | null;
+  bandwidthHz: number | null;
+  pfCorrectionValid: boolean;
+  pfCorrectionError?: string;
+  pfCapFarads: number | null;
+  reactiveKvarCompensated: number | null;
+}
+
+function toPolar(real: number, imag: number): ComplexPhasorResult {
+  const magnitude = Math.hypot(real, imag);
+  const angleDeg =
+    magnitude === 0 ? 0 : (Math.atan2(imag, real) * 180) / Math.PI;
+  return { real, imag, magnitude, angleDeg };
+}
+
+export function polarToRectangular(
+  magnitude: number,
+  angleDeg: number
+): ComplexPhasorResult {
+  const rad = (angleDeg * Math.PI) / 180;
+  return {
+    real: magnitude * Math.cos(rad),
+    imag: magnitude * Math.sin(rad),
+    magnitude: Math.abs(magnitude),
+    angleDeg,
+  };
+}
+
+export function calculateAcPhasorAnalysis(
+  input: AcPhasorAnalysisInput
+): AcPhasorAnalysisResult {
+  const {
+    z1Real,
+    z1Imag,
+    z2Real,
+    z2Imag,
+    rlcR,
+    rlcLHenry,
+    rlcCFarad,
+    pfRealPowerWatts,
+    pfVrms,
+    pfFreqHz,
+    pfInitial,
+    pfTarget,
+  } = input;
+
+  if (
+    !Number.isFinite(z1Real) ||
+    !Number.isFinite(z1Imag) ||
+    !Number.isFinite(z2Real) ||
+    !Number.isFinite(z2Imag)
+  ) {
+    return {
+      valid: false,
+      error: "All rectangular impedance components must be finite numbers.",
+      z1Polar: toPolar(0, 0),
+      z2Polar: toPolar(0, 0),
+      series: toPolar(0, 0),
+      parallel: null,
+      resonanceValid: false,
+      resonanceFreqHz: null,
+      qFactor: null,
+      bandwidthHz: null,
+      pfCorrectionValid: false,
+      pfCapFarads: null,
+      reactiveKvarCompensated: null,
+    };
+  }
+
+  const z1Polar = toPolar(z1Real, z1Imag);
+  const z2Polar = toPolar(z2Real, z2Imag);
+  const sumR = z1Real + z2Real;
+  const sumX = z1Imag + z2Imag;
+  const series = toPolar(sumR, sumX);
+
+  const sumMagSq = sumR * sumR + sumX * sumX;
+  let parallel: ComplexPhasorResult | null = null;
+  if (sumMagSq > 1e-18) {
+    const prodR = z1Real * z2Real - z1Imag * z2Imag;
+    const prodX = z1Real * z2Imag + z1Imag * z2Real;
+    const parR = (prodR * sumR + prodX * sumX) / sumMagSq;
+    const parX = (prodX * sumR - prodR * sumX) / sumMagSq;
+    parallel = toPolar(parR, parX);
+  }
+
+  let resonanceValid = false;
+  let resonanceFreqHz: number | null = null;
+  let qFactor: number | null = null;
+  let bandwidthHz: number | null = null;
+  if (
+    Number.isFinite(rlcR) &&
+    Number.isFinite(rlcLHenry) &&
+    Number.isFinite(rlcCFarad) &&
+    rlcR > 0 &&
+    rlcLHenry > 0 &&
+    rlcCFarad > 0
+  ) {
+    resonanceValid = true;
+    resonanceFreqHz = 1 / (2 * Math.PI * Math.sqrt(rlcLHenry * rlcCFarad));
+    qFactor = (1 / rlcR) * Math.sqrt(rlcLHenry / rlcCFarad);
+    bandwidthHz = resonanceFreqHz / qFactor;
+  }
+
+  let pfCorrectionValid = false;
+  let pfCorrectionError: string | undefined;
+  let pfCapFarads: number | null = null;
+  let reactiveKvarCompensated: number | null = null;
+
+  if (
+    pfRealPowerWatts > 0 &&
+    pfVrms > 0 &&
+    pfFreqHz > 0 &&
+    pfInitial > 0 &&
+    pfInitial <= 1 &&
+    pfTarget > 0 &&
+    pfTarget <= 1
+  ) {
+    if (pfTarget < pfInitial) {
+      pfCorrectionError =
+        "Target power factor should be ≥ initial lagging power factor for capacitive correction.";
+    } else {
+      const phi1 = Math.acos(pfInitial);
+      const phi2 = Math.acos(pfTarget);
+      const qc = pfRealPowerWatts * (Math.tan(phi1) - Math.tan(phi2));
+      const c = qc / (2 * Math.PI * pfFreqHz * pfVrms * pfVrms);
+      pfCorrectionValid = true;
+      reactiveKvarCompensated = qc / 1000;
+      pfCapFarads = c;
+    }
+  } else {
+    pfCorrectionError =
+      "Enter P > 0, Vrms > 0, f > 0, and power factors in (0, 1].";
+  }
+
+  return {
+    valid: true,
+    z1Polar,
+    z2Polar,
+    series,
+    parallel,
+    resonanceValid,
+    resonanceFreqHz,
+    qFactor,
+    bandwidthHz,
+    pfCorrectionValid,
+    pfCorrectionError,
+    pfCapFarads,
+    reactiveKvarCompensated,
+  };
+}
+
+// ============================================================================
+// 6. 2ND-ORDER CONTROL / RLC STEP RESPONSE
+// ============================================================================
+
+export type SecondOrderRegime =
+  | "Undamped"
+  | "Underdamped"
+  | "Critically Damped"
+  | "Overdamped";
+
+export interface SecondOrderResult {
+  valid: boolean;
+  error?: string;
+  omegaN: number;
+  zeta: number;
+  coeffA: number;
+  coeffB: number;
+  regime: SecondOrderRegime;
+  polesText: string;
+  omegaD: number | null;
+  overshootPct: number;
+  peakTimeSec: number | null;
+  riseTimeSec: number | null;
+  settlingTime2PctSec: number | null;
+  settlingTime5PctSec: number | null;
+}
+
+export function calculateSecondOrderResponse(params: {
+  inputMode: "wn-zeta" | "poly";
+  omegaN: number;
+  zeta: number;
+  coeffA: number;
+  coeffB: number;
+}): SecondOrderResult {
+  let omegaN = params.omegaN;
+  let zeta = params.zeta;
+  let coeffA = params.coeffA;
+  let coeffB = params.coeffB;
+
+  if (params.inputMode === "poly") {
+    if (!Number.isFinite(coeffA) || !Number.isFinite(coeffB) || coeffB <= 0 || coeffA < 0) {
+      return {
+        valid: false,
+        error: "Characteristic polynomial s² + as + b requires a ≥ 0 and b > 0.",
+        omegaN: 0,
+        zeta: 0,
+        coeffA,
+        coeffB,
+        regime: "Underdamped",
+        polesText: "—",
+        omegaD: null,
+        overshootPct: 0,
+        peakTimeSec: null,
+        riseTimeSec: null,
+        settlingTime2PctSec: null,
+        settlingTime5PctSec: null,
+      };
+    }
+    omegaN = Math.sqrt(coeffB);
+    zeta = coeffA / (2 * omegaN);
+  } else {
+    if (!Number.isFinite(omegaN) || !Number.isFinite(zeta) || omegaN <= 0 || zeta < 0) {
+      return {
+        valid: false,
+        error: "Natural frequency ωₙ must be > 0 and damping ratio ζ ≥ 0.",
+        omegaN: 0,
+        zeta: 0,
+        coeffA: 0,
+        coeffB: 0,
+        regime: "Underdamped",
+        polesText: "—",
+        omegaD: null,
+        overshootPct: 0,
+        peakTimeSec: null,
+        riseTimeSec: null,
+        settlingTime2PctSec: null,
+        settlingTime5PctSec: null,
+      };
+    }
+    coeffA = 2 * zeta * omegaN;
+    coeffB = omegaN * omegaN;
+  }
+
+  if (zeta === 0) {
+    return {
+      valid: true,
+      omegaN,
+      zeta,
+      coeffA,
+      coeffB,
+      regime: "Undamped",
+      polesText: `± j${omegaN.toFixed(3)}`,
+      omegaD: omegaN,
+      overshootPct: 100,
+      peakTimeSec: Math.PI / omegaN,
+      riseTimeSec: Math.PI / (2 * omegaN),
+      settlingTime2PctSec: null,
+      settlingTime5PctSec: null,
+    };
+  }
+
+  if (zeta < 1 - 1e-6) {
+    const sq = Math.sqrt(1 - zeta * zeta);
+    const sigma = zeta * omegaN;
+    const omegaD = omegaN * sq;
+    const overshootPct = 100 * Math.exp((-Math.PI * zeta) / sq);
+    const peakTimeSec = Math.PI / omegaD;
+    const riseTimeSec = (Math.PI - Math.acos(zeta)) / omegaD;
+    const settlingTime2PctSec = 4 / sigma;
+    const settlingTime5PctSec = 3 / sigma;
+
+    return {
+      valid: true,
+      omegaN,
+      zeta,
+      coeffA,
+      coeffB,
+      regime: "Underdamped",
+      polesText: `-${sigma.toFixed(3)} ± j${omegaD.toFixed(3)}`,
+      omegaD,
+      overshootPct,
+      peakTimeSec,
+      riseTimeSec,
+      settlingTime2PctSec,
+      settlingTime5PctSec,
+    };
+  }
+
+  if (Math.abs(zeta - 1) <= 1e-6) {
+    return {
+      valid: true,
+      omegaN,
+      zeta: 1,
+      coeffA,
+      coeffB,
+      regime: "Critically Damped",
+      polesText: `-${omegaN.toFixed(3)} (repeated real)`,
+      omegaD: 0,
+      overshootPct: 0,
+      peakTimeSec: null,
+      riseTimeSec: null,
+      settlingTime2PctSec: 5.833 / omegaN,
+      settlingTime5PctSec: 4.744 / omegaN,
+    };
+  }
+
+  const rootTerm = omegaN * Math.sqrt(zeta * zeta - 1);
+  const p1 = -zeta * omegaN + rootTerm;
+  const p2 = -zeta * omegaN - rootTerm;
+  const domMag = Math.abs(p1);
+
+  return {
+    valid: true,
+    omegaN,
+    zeta,
+    coeffA,
+    coeffB,
+    regime: "Overdamped",
+    polesText: `${p1.toFixed(3)}, ${p2.toFixed(3)}`,
+    omegaD: null,
+    overshootPct: 0,
+    peakTimeSec: null,
+    riseTimeSec: null,
+    settlingTime2PctSec: 4 / domMag,
+    settlingTime5PctSec: 3 / domMag,
+  };
+}
+
+// ============================================================================
+// 7. 555 TIMER (ASTABLE) & E12/E24 STANDARD RESISTOR FINDER
+// ============================================================================
+
+export interface Timer555Result {
+  valid: boolean;
+  error?: string;
+  frequencyHz: number;
+  periodSec: number;
+  tHighSec: number;
+  tLowSec: number;
+  dutyCyclePct: number;
+}
+
+export function calculateAstable555(params: {
+  raOhms: number;
+  rbOhms: number;
+  cFarads: number;
+}): Timer555Result {
+  const { raOhms, rbOhms, cFarads } = params;
+  if (
+    !Number.isFinite(raOhms) ||
+    !Number.isFinite(rbOhms) ||
+    !Number.isFinite(cFarads) ||
+    raOhms <= 0 ||
+    rbOhms <= 0 ||
+    cFarads <= 0
+  ) {
+    return {
+      valid: false,
+      error: "RA, RB, and C must all be greater than 0 in standard astable mode.",
+      frequencyHz: 0,
+      periodSec: 0,
+      tHighSec: 0,
+      tLowSec: 0,
+      dutyCyclePct: 0,
+    };
+  }
+
+  const tHighSec = Math.LN2 * (raOhms + rbOhms) * cFarads;
+  const tLowSec = Math.LN2 * rbOhms * cFarads;
+  const periodSec = tHighSec + tLowSec;
+  const frequencyHz = 1 / periodSec;
+  const dutyCyclePct = ((raOhms + rbOhms) / (raOhms + 2 * rbOhms)) * 100;
+
+  return {
+    valid: true,
+    frequencyHz,
+    periodSec,
+    tHighSec,
+    tLowSec,
+    dutyCyclePct,
+  };
+}
+
+export type ESeries = "E12" | "E24";
+
+const E12_MANTISSAS = [1.0, 1.2, 1.5, 1.8, 2.2, 2.7, 3.3, 3.9, 4.7, 5.6, 6.8, 8.2];
+const E24_MANTISSAS = [
+  1.0, 1.1, 1.2, 1.3, 1.5, 1.6, 1.8, 2.0, 2.2, 2.4, 2.7, 3.0, 3.3, 3.6, 3.9,
+  4.3, 4.7, 5.1, 5.6, 6.2, 6.8, 7.5, 8.2, 9.1,
+];
+
+export interface ResistorPairMatch {
+  topology: "Series" | "Parallel";
+  r1Ohms: number;
+  r2Ohms: number;
+  equivalentOhms: number;
+  errorPct: number;
+}
+
+export interface StandardResistorFinderResult {
+  valid: boolean;
+  error?: string;
+  targetOhms: number;
+  series: ESeries;
+  closestSingleOhms: number;
+  singleErrorPct: number;
+  bestSeriesPair: ResistorPairMatch | null;
+  bestParallelPair: ResistorPairMatch | null;
+}
+
+function generateSeriesValues(series: ESeries, minDecade = 0, maxDecade = 7): number[] {
+  const mantissas = series === "E12" ? E12_MANTISSAS : E24_MANTISSAS;
+  const values: number[] = [];
+  for (let exp = minDecade; exp <= maxDecade; exp++) {
+    const mult = Math.pow(10, exp);
+    for (const m of mantissas) {
+      values.push(Number((m * mult).toPrecision(4)));
+    }
+  }
+  return values;
+}
+
+export function findStandardResistors(
+  targetOhms: number,
+  series: ESeries
+): StandardResistorFinderResult {
+  if (!Number.isFinite(targetOhms) || targetOhms <= 0 || targetOhms > 1e8) {
+    return {
+      valid: false,
+      error: "Enter a target resistance between 0.1 Ω and 100 MΩ.",
+      targetOhms: 0,
+      series,
+      closestSingleOhms: 0,
+      singleErrorPct: 0,
+      bestSeriesPair: null,
+      bestParallelPair: null,
+    };
+  }
+
+  const allValues = generateSeriesValues(series, -1, 7);
+  let closestSingleOhms = allValues[0];
+  let bestSingleErr = Math.abs(closestSingleOhms - targetOhms) / targetOhms;
+
+  for (const val of allValues) {
+    const err = Math.abs(val - targetOhms) / targetOhms;
+    if (err < bestSingleErr) {
+      bestSingleErr = err;
+      closestSingleOhms = val;
+    }
+  }
+
+  // Filter candidate values in a wide band around target for fast O(N^2) pair search
+  const seriesCandidates = allValues.filter(
+    (v) => v >= targetOhms * 0.01 && v <= targetOhms * 1.05
+  );
+  const parallelCandidates = allValues.filter(
+    (v) => v >= targetOhms * 0.95 && v <= targetOhms * 100
+  );
+
+  let bestSeriesPair: ResistorPairMatch | null = null;
+  for (let i = 0; i < seriesCandidates.length; i++) {
+    for (let j = i; j < seriesCandidates.length; j++) {
+      const r1 = seriesCandidates[i];
+      const r2 = seriesCandidates[j];
+      const eq = r1 + r2;
+      const err = (Math.abs(eq - targetOhms) / targetOhms) * 100;
+      if (!bestSeriesPair || err < bestSeriesPair.errorPct) {
+        bestSeriesPair = {
+          topology: "Series",
+          r1Ohms: r1,
+          r2Ohms: r2,
+          equivalentOhms: eq,
+          errorPct: err,
+        };
+      }
+    }
+  }
+
+  let bestParallelPair: ResistorPairMatch | null = null;
+  for (let i = 0; i < parallelCandidates.length; i++) {
+    for (let j = i; j < parallelCandidates.length; j++) {
+      const r1 = parallelCandidates[i];
+      const r2 = parallelCandidates[j];
+      const eq = (r1 * r2) / (r1 + r2);
+      const err = (Math.abs(eq - targetOhms) / targetOhms) * 100;
+      if (!bestParallelPair || err < bestParallelPair.errorPct) {
+        bestParallelPair = {
+          topology: "Parallel",
+          r1Ohms: r1,
+          r2Ohms: r2,
+          equivalentOhms: eq,
+          errorPct: err,
+        };
+      }
+    }
+  }
+
+  return {
+    valid: true,
+    targetOhms,
+    series,
+    closestSingleOhms,
+    singleErrorPct: bestSingleErr * 100,
+    bestSeriesPair,
+    bestParallelPair,
   };
 }

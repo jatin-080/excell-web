@@ -170,6 +170,30 @@ function buildCommandIndex(): CommandItem[] {
       keywords: "op amp operational amplifier inverting differential gain db rail",
     },
     {
+      id: "calc-ac-phasor",
+      title: "AC Phasor & Impedance Solver",
+      subtitle: "Rectangular/Polar, Series/Parallel Z, RLC Q-Factor & PF Cap",
+      badge: "AC Lab",
+      href: "/tools/calculators?tab=ac-phasor",
+      keywords: "ac phasor impedance polar rectangular rlc resonance q factor power factor",
+    },
+    {
+      id: "calc-second-order",
+      title: "2nd-Order Control / RLC Response",
+      subtitle: "Damping ratio, % overshoot, peak time & settling time",
+      badge: "Control",
+      href: "/tools/calculators?tab=second-order",
+      keywords: "second order control rlc overshoot damping ratio peak time settling time",
+    },
+    {
+      id: "calc-timer-e12",
+      title: "555 Timer & E12/E24 Resistor Finder",
+      subtitle: "Astable duty cycle/frequency & closest E12/E24 stock pairs",
+      badge: "Bench",
+      href: "/tools/calculators?tab=timer-e12",
+      keywords: "555 timer astable duty cycle e12 e24 resistor series parallel standard",
+    },
+    {
       id: "tool-practice-sim",
       title: "CBT Practice & Mock Test Simulator",
       subtitle: "Timed exam mode, scientific calculator & analytics",
@@ -229,9 +253,13 @@ function isEditableElement(el: EventTarget | Element | null): boolean {
   return Boolean(el.closest('[contenteditable="true"]'));
 }
 
-function isTimedExamActive(): boolean {
+function isExamSessionActive(): boolean {
   if (typeof document === "undefined") return false;
-  return Boolean(document.querySelector('[data-active-timed-exam="true"]'));
+  return Boolean(
+    document.querySelector(
+      '[data-active-exam-session="true"], [data-active-timed-exam="true"]'
+    )
+  );
 }
 
 export function CommandSearchProvider({ children }: { children: ReactNode }) {
@@ -246,7 +274,7 @@ export function CommandSearchProvider({ children }: { children: ReactNode }) {
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
   const openSearch = useCallback(() => {
-    if (isTimedExamActive()) return;
+    if (isExamSessionActive()) return;
     previousFocusRef.current =
       document.activeElement instanceof HTMLElement
         ? document.activeElement
@@ -272,7 +300,8 @@ export function CommandSearchProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      if (isTimedExamActive()) {
+      if (isExamSessionActive()) {
+        event.preventDefault();
         return;
       }
 

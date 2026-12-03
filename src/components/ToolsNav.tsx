@@ -19,7 +19,7 @@ function ToolsNavList({ pathname }: { pathname: string | null }) {
         <LayoutGroup id="tools-subnav-tabs">
           <nav
             aria-label="Academic tools navigation"
-            className="flex flex-wrap items-center gap-2 sm:gap-2.5"
+            className="flex flex-nowrap items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:gap-2.5 sm:overflow-visible sm:pb-0"
           >
             {TOOLS_TRAY_ITEMS.map((item) => {
               const isActive =
@@ -33,7 +33,7 @@ function ToolsNavList({ pathname }: { pathname: string | null }) {
                   key={item.href}
                   href={item.href}
                   aria-current={isActive ? "page" : undefined}
-                  className={`relative inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-medium no-underline transition-colors duration-150 ${
+                  className={`relative inline-flex shrink-0 items-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-medium whitespace-nowrap no-underline transition-colors duration-150 ${
                     isActive
                       ? "border-[var(--color-accent)] text-[var(--color-accent)]"
                       : "border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]/40 hover:text-[var(--color-text-primary)]"

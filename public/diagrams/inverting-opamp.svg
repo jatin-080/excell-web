@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 230" width="460" height="230" role="img" aria-labelledby="opamp-title opamp-desc">
+  <title id="opamp-title">Negative-Feedback Op-Amp Circuit</title>
+  <desc id="opamp-desc">Op-amp powered from ±12 V rails with +1 V connected to the non-inverting terminal, +0.5 V connected via 2 kΩ to the inverting node, and a 6 kΩ feedback resistor to V_o.</desc>
+  <rect width="460" height="230" rx="8" fill="#ffffff" />
+
+  <!-- Feedback Loop (top) -->
+  <polyline points="165,112 165,46 210,46" fill="none" stroke="#1e293b" stroke-width="2" />
+  <polyline points="210,46 217,37 226,55 235,37 244,55 253,37 262,55 269,46" fill="none" stroke="#1e293b" stroke-width="2" stroke-linejoin="round" />
+  <polyline points="269,46 376,46 376,128" fill="none" stroke="#1e293b" stroke-width="2" />
+  <text x="240" y="29" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" font-weight="700" fill="#1e293b">Rf = 6 kΩ</text>
+
+  <!-- Inverting Input (+0.5 V -> 2 kΩ -> node V-) -->
+  <circle cx="48" cy="112" r="4" fill="#3b5f94" />
+  <text x="48" y="98" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" font-weight="700" fill="#3b5f94">+0.5 V</text>
+  <line x1="52" y1="112" x2="78" y2="112" stroke="#1e293b" stroke-width="2" />
+  <polyline points="78,112 84,103 92,121 100,103 108,121 116,103 124,121 130,112" fill="none" stroke="#1e293b" stroke-width="2" stroke-linejoin="round" />
+  <line x1="130" y1="112" x2="215" y2="112" stroke="#1e293b" stroke-width="2" />
+  <text x="104" y="94" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" font-weight="700" fill="#1e293b">2 kΩ</text>
+  <circle cx="165" cy="112" r="3.8" fill="#1e293b" />
+  <text x="172" y="102" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11" font-weight="600" fill="#475569">V−</text>
+
+  <!-- Non-Inverting Input (+1 V) -->
+  <circle cx="130" cy="150" r="4" fill="#3b5f94" />
+  <line x1="134" y1="150" x2="215" y2="150" stroke="#1e293b" stroke-width="2" />
+  <text x="118" y="154" text-anchor="end" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" font-weight="700" fill="#3b5f94">+1 V</text>
+  <text x="172" y="166" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11" font-weight="600" fill="#475569">V+</text>
+
+  <!-- Supply Rails -->
+  <line x1="252" y1="74" x2="252" y2="99" stroke="#475569" stroke-width="1.8" />
+  <text x="252" y="68" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11" font-weight="700" fill="#475569">+12 V</text>
+  <line x1="252" y1="163" x2="252" y2="190" stroke="#475569" stroke-width="1.8" />
+  <text x="252" y="206" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11" font-weight="700" fill="#475569">−12 V</text>
+
+  <!-- Op-Amp Triangle -->
+  <polygon points="215,82 215,174 316,128" fill="#e8edf5" stroke="#3b5f94" stroke-width="2.4" stroke-linejoin="round" />
+  <text x="225" y="117" font-family="ui-monospace, SFMono-Regular, monospace" font-size="16" font-weight="700" fill="#1e293b">−</text>
+  <text x="225" y="156" font-family="ui-monospace, SFMono-Regular, monospace" font-size="16" font-weight="700" fill="#1e293b">+</text>
+
+  <!-- Output Vo -->
+  <line x1="316" y1="128" x2="404" y2="128" stroke="#1e293b" stroke-width="2" />
+  <circle cx="376" cy="128" r="3.8" fill="#1e293b" />
+  <circle cx="404" cy="128" r="4" fill="#3b5f94" />
+  <text x="415" y="132" font-family="ui-monospace, SFMono-Regular, monospace" font-size="13" font-weight="700" fill="#3b5f94">Vo</text>
+</svg>

@@ -2,7 +2,7 @@
 
 import { LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import {
   AnimatedNumber,
   EXEC_SPRING,
@@ -19,6 +19,10 @@ import {
   type AttemptTopicSummary,
   type HeatmapBand,
 } from "@/lib/practiceStorage";
+import {
+  downloadStudyBackupJson,
+  importStudyBackupJson,
+} from "@/lib/studyBackup";
 import { getSupabaseClient } from "@/lib/supabase";
 import {
   getAttemptHistory,
@@ -64,37 +68,39 @@ function getBandBadgeClasses(band: HeatmapBand): string {
   }
 }
 
-function getBandLabel(band: HeatmapBand): string {
-  switch (band) {
-    case "strong":
-      return "Strong (≥75%)";
-    case "moderate":
-      return "Moderate (50–74%)";
-    case "weak":
-      return "Needs Work (<50%)";
-    case "unattempted":
-    default:
-      return "Unattempted";
-  }
-}
-
 function buildDrillHref(
-  cell: Pick<AggregatedTopicCell, "subject" | "topic">
+  cell: Pick<AggregatedTopicCell, "subject" | "topic"> & {
+    band?: HeatmapBand;
+  },
+  forceDrill = false
 ): string {
+  const isTargetedDrill =
+    forceDrill || cell.band === "weak" || cell.band === "moderate";
   const params = new URLSearchParams({
     subject: cell.subject,
     topic: cell.topic,
   });
+  if (isTargetedDrill) {
+    params.set("count", "10");
+    params.set("timer", "15");
+    params.set("mode", "exam");
+    params.set("drill", "1");
+  }
   return `/practice?${params.toString()}`;
 }
 
 export default function ProgressHeatmapClient() {
   const shouldReduce = useReducedMotion();
+  const backupFileRef = useRef<HTMLInputElement | null>(null);
   const [summaries, setSummaries] = useState<AttemptTopicSummary[]>([]);
   const [dataMode, setDataMode] = useState<"local" | "supabase">("local");
   const [isLoaded, setIsLoaded] = useState<boolean>(false);
   const [subjectFilter, setSubjectFilter] = useState<string>("All Subjects");
   const [bandFilter, setBandFilter] = useState<BandFilter>("all");
+  const [backupNotice, setBackupNotice] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
 
   const canonicalCatalog = useMemo(() => getCanonicalTopicsBySubject(), []);
 
@@ -175,10 +181,46 @@ export default function ProgressHeatmapClient() {
 
   const weakestTopic = overview.weakestTopic;
 
+  function handleExportBackup() {
+    const { keyCount, filename } = downloadStudyBackupJson();
+    setBackupNotice({
+      type: "success",
+      text: `Exported ${filename} (${keyCount} local study ${
+        keyCount === 1 ? "dataset" : "datasets"
+      }).`,
+    });
+  }
+
+  async function handleImportBackupChange(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const content = await file.text();
+      const res = importStudyBackupJson(content);
+      if (res.ok) {
+        const localSummaries = readAttemptTopicSummaries();
+        const history = await getAttemptHistory();
+        const merged = mergeAttemptTopicSummaries(localSummaries, history);
+        setSummaries(merged);
+        setIsLoaded(true);
+        setBackupNotice({ type: "success", text: res.message });
+      } else {
+        setBackupNotice({ type: "error", text: res.message });
+      }
+    } catch {
+      setBackupNotice({
+        type: "error",
+        text: "Could not read the selected backup file.",
+      });
+    } finally {
+      e.target.value = "";
+    }
+  }
+
   return (
     <div className="mx-auto w-full max-w-[1800px] px-4 py-8 sm:px-6 sm:py-10 lg:px-10 xl:px-12">
       {/* Header */}
-      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="mt-0 mb-1.5 text-xs font-semibold tracking-widest text-[var(--color-accent)] uppercase">
             Progress &amp; Diagnostics
@@ -188,7 +230,7 @@ export default function ProgressHeatmapClient() {
           </h1>
           <p className="mt-1.5 mb-0 max-w-2xl text-base text-[var(--color-text-secondary)]">
             Track accuracy across every core topic from your completed practice
-            and mock sessions, and jump straight into targeted topic drills.
+            and mock sessions, and launch 1-click 10-minute drills on weak areas.
           </p>
         </div>
 
@@ -205,14 +247,71 @@ export default function ProgressHeatmapClient() {
 
           {isLoaded && weakestTopic && (
             <Link
-              href={buildDrillHref(weakestTopic)}
+              href={buildDrillHref(weakestTopic, true)}
               className="inline-flex items-center rounded-lg bg-[var(--color-accent)] px-4 py-2 text-xs font-semibold text-white no-underline shadow-[var(--shadow-card)] hover:bg-[var(--color-accent-hover)] sm:text-sm"
             >
-              Drill Weakest Topic →
+              Weak-Topic 10-Min Drill →
             </Link>
           )}
         </div>
       </div>
+
+      {/* Study Data Portability Bar (Always accessible on /progress) */}
+      <div className="mb-6 flex flex-col gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-4 py-3 shadow-[var(--shadow-card)] sm:flex-row sm:items-center sm:justify-between">
+        <div className="text-xs text-[var(--color-text-secondary)]">
+          <strong className="font-semibold text-[var(--color-text-primary)]">
+            Study Backup &amp; Portability:
+          </strong>{" "}
+          Snapshot or restore attempts, bookmarks, mistake notebook, flashcard
+          Leitner boxes, and CGPA plans as a single `.json` file.
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <input
+            ref={backupFileRef}
+            type="file"
+            accept=".json,application/json"
+            aria-label="Import study backup JSON file"
+            onChange={(e) => {
+              void handleImportBackupChange(e);
+            }}
+            className="hidden"
+          />
+          <button
+            type="button"
+            onClick={handleExportBackup}
+            className="cursor-pointer rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text-primary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
+          >
+            Export Backup (.json)
+          </button>
+          <button
+            type="button"
+            onClick={() => backupFileRef.current?.click()}
+            className="cursor-pointer rounded-lg border border-[var(--color-accent)] bg-[var(--color-accent-light)] px-3 py-1.5 text-xs font-semibold text-[var(--color-accent)] hover:bg-[var(--color-accent)] hover:text-white"
+          >
+            Import Backup (.json)
+          </button>
+        </div>
+      </div>
+
+      {backupNotice && (
+        <div
+          role="status"
+          className={`mb-5 flex items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-xs font-medium ${
+            backupNotice.type === "success"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+              : "border-rose-200 bg-rose-50 text-rose-900"
+          }`}
+        >
+          <span>{backupNotice.text}</span>
+          <button
+            type="button"
+            onClick={() => setBackupNotice(null)}
+            className="cursor-pointer border-0 bg-transparent px-1.5 py-0.5 text-xs font-semibold text-current underline"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* Loading skeleton / Empty State / Heatmap */}
       {!isLoaded ? (
@@ -342,10 +441,10 @@ export default function ProgressHeatmapClient() {
                 </p>
               </div>
               <Link
-                href={buildDrillHref(weakestTopic)}
+                href={buildDrillHref(weakestTopic, true)}
                 className="inline-flex shrink-0 items-center justify-center rounded-lg bg-[var(--color-accent)] px-4 py-2.5 text-xs font-semibold text-white no-underline hover:bg-[var(--color-accent-hover)] sm:text-sm"
               >
-                Drill Weakest Topic →
+                Launch Weak-Topic 10-Min Drill →
               </Link>
             </section>
           )}
@@ -495,9 +594,11 @@ export default function ProgressHeatmapClient() {
                                 } in bank`}
                           </span>
                           <span className="font-semibold group-hover:underline">
-                            {getBandLabel(cell.band) === "Unattempted"
+                            {cell.band === "weak" || cell.band === "moderate"
+                              ? "10-Min Drill →"
+                              : cell.band === "unattempted"
                               ? "Practice →"
-                              : "Drill →"}
+                              : "Review →"}
                           </span>
                         </div>
                       </Link>

@@ -1,3 +1,5 @@
+import { SUBJECTS } from "@/data/subjects";
+
 /**
  * Category configuration.
  * Currently static — will be migrated to a Supabase database query in Phase 2.
@@ -13,20 +15,27 @@ export interface Category {
   description: string;
   /** Short icon label (emoji or abbreviation) */
   icon: string;
-  /** Number of subjects available — update manually until Phase 2 DB integration */
+  /** Number of subjects dynamically derived from subjects.ts */
   subjectCount: number;
   /** Whether this stream is live (false = "coming soon") */
   active: boolean;
 }
+
+const eceSubjectCount = SUBJECTS.filter(
+  (s) => s.streamSlug === "electronics-engineering"
+).length;
+const eeeSubjectCount = SUBJECTS.filter(
+  (s) => s.streamSlug === "electrical-engineering"
+).length;
 
 export const CATEGORIES: Category[] = [
   {
     slug: "electronics-engineering",
     name: "Electronics Engineering",
     description:
-      "Circuit theory, analog & digital electronics, signals & systems, VLSI, communication systems, and more.",
+      "Circuit theory, analog & digital electronics, signals & systems, VLSI, communication systems, and C programming.",
     icon: "ECE",
-    subjectCount: 24,
+    subjectCount: eceSubjectCount,
     active: true,
   },
   {
@@ -35,7 +44,7 @@ export const CATEGORIES: Category[] = [
     description:
       "Electric machines, power systems, control systems, electromagnetics, power electronics, and more.",
     icon: "EEE",
-    subjectCount: 20,
+    subjectCount: eeeSubjectCount,
     active: true,
   },
 ];

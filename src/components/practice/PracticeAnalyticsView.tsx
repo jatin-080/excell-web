@@ -6,7 +6,7 @@ import {
   motion,
   useReducedMotion,
 } from "framer-motion";
-import { useMemo, useState } from "react";
+import { type CSSProperties, useMemo, useState } from "react";
 import AdSlot from "@/components/AdSlot";
 import FeedbackModal from "@/components/FeedbackModal";
 import MathText from "@/components/MathText";
@@ -545,8 +545,8 @@ export default function PracticeAnalyticsView({
             className="cursor-pointer rounded-lg border border-[var(--color-accent)] bg-white px-3.5 py-2 text-xs font-semibold text-[var(--color-accent)] hover:bg-[var(--color-accent-light)] disabled:cursor-not-allowed disabled:border-[var(--color-border)] disabled:text-[var(--color-text-muted)] disabled:hover:bg-white sm:text-sm"
           >
             {incorrectQuestionIds.length > 0
-              ? `Retake Incorrect Only (${incorrectQuestionIds.length})`
-              : "0 Incorrect to Retake"}
+              ? `Re-Test Wrong Questions Only (${incorrectQuestionIds.length})`
+              : "0 Wrong to Re-Test"}
           </button>
 
           <button
@@ -649,10 +649,11 @@ export default function PracticeAnalyticsView({
             className="mt-2 h-2 w-full overflow-hidden rounded-full bg-rose-100"
           >
             <motion.div
-              className="h-full w-full rounded-full bg-[#16a34a]"
-              style={{ transformOrigin: "left center" }}
-              initial={shouldReduce ? { scaleX: gainedBarPct / 100 } : { scaleX: 0 }}
-              animate={{ scaleX: gainedBarPct / 100 }}
+              data-print-bar="true"
+              className="h-full rounded-full bg-[#16a34a]"
+              style={{ "--print-width": `${gainedBarPct}%` } as CSSProperties}
+              initial={shouldReduce ? { width: `${gainedBarPct}%` } : { width: "0%" }}
+              animate={{ width: `${gainedBarPct}%` }}
               transition={
                 shouldReduce
                   ? { duration: 0 }
@@ -917,18 +918,23 @@ export default function PracticeAnalyticsView({
                     className="h-2 w-full overflow-hidden rounded-full bg-slate-200"
                   >
                     <motion.div
-                      className="h-full w-full rounded-full"
-                      style={{
-                        backgroundColor: getBarColorHex(item.band),
-                        transformOrigin: "left center",
-                      }}
+                      data-print-bar="true"
+                      className="h-full rounded-full"
+                      style={
+                        {
+                          backgroundColor: getBarColorHex(item.band),
+                          "--print-width": `${item.accuracyPct > 0 ? Math.max(2, item.accuracyPct) : 0}%`,
+                        } as CSSProperties
+                      }
                       initial={
                         shouldReduce
-                          ? { scaleX: Math.max(2, item.accuracyPct) / 100 }
-                          : { scaleX: 0 }
+                          ? {
+                              width: `${item.accuracyPct > 0 ? Math.max(2, item.accuracyPct) : 0}%`,
+                            }
+                          : { width: "0%" }
                       }
                       animate={{
-                        scaleX: Math.max(2, item.accuracyPct) / 100,
+                        width: `${item.accuracyPct > 0 ? Math.max(2, item.accuracyPct) : 0}%`,
                       }}
                       transition={
                         shouldReduce

@@ -9,6 +9,11 @@ import { EXEC_EASE } from "@/components/MotionPrimitives";
 import ExamScratchpad from "@/components/practice/ExamScratchpad";
 import QuestionDiagram from "@/components/practice/QuestionDiagram";
 import ScientificCalculator from "@/components/ScientificCalculator";
+import {
+  clearInProgressExamDraft,
+  type InProgressExamDraft,
+  writeInProgressExamDraft,
+} from "@/lib/practiceStorage";
 import { getQuestionHint } from "@/lib/questionHints";
 import {
   formatCorrectAnswerDisplay,
@@ -32,6 +37,8 @@ export interface PracticeExamViewProps {
   questions: QuizQuestion[];
   uiTheme: QuizUiTheme;
   bookmarkedIds: string[];
+  attemptId?: string | null;
+  initialDraft?: InProgressExamDraft | null;
   isSubmitting?: boolean;
   onChangeUiTheme: (theme: QuizUiTheme) => void;
   onToggleBookmark: (questionId: string) => void;
@@ -41,7 +48,7 @@ export interface PracticeExamViewProps {
     timeSpentMap: Record<string, number>;
     statusMap: Record<string, QuestionStatus>;
     totalTimeSec: number;
-  }) => void;
+  }) => Promise<boolean | void> | boolean | void;
 }
 
 const emptySubscribe = () => () => {};
@@ -132,6 +139,8 @@ export default function PracticeExamView({
   questions,
   uiTheme,
   bookmarkedIds,
+  attemptId = null,
+  initialDraft = null,
   isSubmitting = false,
   onChangeUiTheme,
   onToggleBookmark,
@@ -139,16 +148,48 @@ export default function PracticeExamView({
   onSubmit,
 }: PracticeExamViewProps) {
   const shouldReduce = useReducedMotion();
-  const [currentIdx, setCurrentIdx] = useState<number>(0);
-  const [answers, setAnswers] = useState<Record<string, UserAnswer>>({});
-  const [natDraftMap, setNatDraftMap] = useState<Record<string, string>>({});
+  const [currentIdx, setCurrentIdx] = useState<number>(() => {
+    if (!initialDraft) return 0;
+    return Math.max(
+      0,
+      Math.min(initialDraft.currentIdx, Math.max(0, questions.length - 1))
+    );
+  });
+  const [answers, setAnswers] = useState<Record<string, UserAnswer>>(
+    () => initialDraft?.answers ?? {}
+  );
+  const [natDraftMap, setNatDraftMap] = useState<Record<string, string>>(
+    () => initialDraft?.natDraftMap ?? {}
+  );
   const [statusMap, setStatusMap] = useState<Record<string, QuestionStatus>>(
-    () => createInitialStatusMap(questions)
+    () => {
+      const base = createInitialStatusMap(questions);
+      if (!initialDraft?.statusMap) return base;
+      const merged: Record<string, QuestionStatus> = { ...base };
+      for (const q of questions) {
+        const savedStatus = initialDraft.statusMap[q.id];
+        if (savedStatus) merged[q.id] = savedStatus;
+      }
+      return merged;
+    }
   );
-  const [timeSpentMap, setTimeSpentMap] = useState<Record<string, number>>(() =>
-    createInitialTimeMap(questions)
+  const [timeSpentMap, setTimeSpentMap] = useState<Record<string, number>>(
+    () => {
+      const base = createInitialTimeMap(questions);
+      if (!initialDraft?.timeSpentMap) return base;
+      const merged: Record<string, number> = { ...base };
+      for (const q of questions) {
+        const savedTime = initialDraft.timeSpentMap[q.id];
+        if (typeof savedTime === "number" && Number.isFinite(savedTime) && savedTime >= 0) {
+          merged[q.id] = savedTime;
+        }
+      }
+      return merged;
+    }
   );
-  const [elapsedSec, setElapsedSec] = useState<number>(0);
+  const [elapsedSec, setElapsedSec] = useState<number>(() =>
+    initialDraft ? Math.max(0, Math.round(initialDraft.elapsedSec)) : 0
+  );
   const [revealedAnswers, setRevealedAnswers] = useState<
     Record<string, boolean>
   >({});
@@ -157,12 +198,15 @@ export default function PracticeExamView({
   );
   const [calculatorOpen, setCalculatorOpen] = useState<boolean>(false);
   const [scratchpadOpen, setScratchpadOpen] = useState<boolean>(false);
-  const [scratchpadNotes, setScratchpadNotes] = useState<string>("");
+  const [scratchpadNotes, setScratchpadNotes] = useState<string>(
+    () => initialDraft?.scratchpadNotes ?? ""
+  );
   const [mobilePaletteOpen, setMobilePaletteOpen] = useState<boolean>(false);
   const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
   const [exitModalOpen, setExitModalOpen] = useState<boolean>(false);
   const [submitModalOpen, setSubmitModalOpen] = useState<boolean>(false);
   const [feedbackModalOpen, setFeedbackModalOpen] = useState<boolean>(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const fullscreenSupported = useSyncExternalStore(
     emptySubscribe,
@@ -181,41 +225,111 @@ export default function PracticeExamView({
 
   const shortcutsContainerRef = useRef<HTMLDivElement | null>(null);
 
-  // Refs mirror latest mutable values so timer auto-submit never drops seconds or answers.
-  const activeQuestionIdRef = useRef<string>(questions[0]?.id ?? "");
+  // Refs mirror latest mutable values so timer auto-submit and auto-save never drop seconds or answers.
+  const activeQuestionIdRef = useRef<string>(
+    questions[currentIdx]?.id ?? questions[0]?.id ?? ""
+  );
+  const currentIdxRef = useRef<number>(currentIdx);
   const answersRef = useRef<Record<string, UserAnswer>>(answers);
+  const natDraftMapRef = useRef<Record<string, string>>(natDraftMap);
   const statusMapRef = useRef<Record<string, QuestionStatus>>(statusMap);
   const timeSpentRef = useRef<Record<string, number>>(timeSpentMap);
-  const elapsedSecRef = useRef<number>(0);
+  const elapsedSecRef = useRef<number>(elapsedSec);
+  const scratchpadNotesRef = useRef<string>(scratchpadNotes);
+  const uiThemeRef = useRef<QuizUiTheme>(uiTheme);
+  const configRef = useRef<QuizSessionConfig>(config);
+  const attemptIdRef = useRef<string | null>(attemptId);
+  const questionIdsRef = useRef<string[]>(questions.map((q) => q.id));
   const submittedRef = useRef<boolean>(false);
   const onSubmitRef = useRef(onSubmit);
 
+  function persistDraftSnapshot() {
+    if (submittedRef.current || questionIdsRef.current.length === 0) return;
+    writeInProgressExamDraft({
+      version: 1,
+      savedAt: new Date().toISOString(),
+      attemptId: attemptIdRef.current,
+      config: configRef.current,
+      questionIds: questionIdsRef.current,
+      uiTheme: uiThemeRef.current,
+      currentIdx: currentIdxRef.current,
+      answers: answersRef.current,
+      natDraftMap: natDraftMapRef.current,
+      statusMap: statusMapRef.current,
+      timeSpentMap: timeSpentRef.current,
+      elapsedSec: elapsedSecRef.current,
+      scratchpadNotes: scratchpadNotesRef.current,
+    });
+  }
+
   useEffect(() => {
     activeQuestionIdRef.current = questions[currentIdx]?.id ?? "";
-  }, [currentIdx, questions]);
-
-  useEffect(() => {
+    currentIdxRef.current = currentIdx;
     answersRef.current = answers;
-  }, [answers]);
-
-  useEffect(() => {
+    natDraftMapRef.current = natDraftMap;
     statusMapRef.current = statusMap;
-  }, [statusMap]);
+    scratchpadNotesRef.current = scratchpadNotes;
+    uiThemeRef.current = uiTheme;
+    configRef.current = config;
+    attemptIdRef.current = attemptId;
+    questionIdsRef.current = questions.map((q) => q.id);
+    if (submittedRef.current || questionIdsRef.current.length === 0) return;
+    writeInProgressExamDraft({
+      version: 1,
+      savedAt: new Date().toISOString(),
+      attemptId,
+      config,
+      questionIds: questionIdsRef.current,
+      uiTheme,
+      currentIdx,
+      answers,
+      natDraftMap,
+      statusMap,
+      timeSpentMap: timeSpentRef.current,
+      elapsedSec: elapsedSecRef.current,
+      scratchpadNotes,
+    });
+  }, [
+    answers,
+    attemptId,
+    config,
+    currentIdx,
+    natDraftMap,
+    questions,
+    scratchpadNotes,
+    statusMap,
+    uiTheme,
+  ]);
 
   useEffect(() => {
     onSubmitRef.current = onSubmit;
   }, [onSubmit]);
 
-  // Accidental exit guard while an exam session is actively running.
+  // Accidental exit guard + final checkpoint on tab eviction/pagehide while an exam session runs.
   useEffect(() => {
     const handleBeforeUnload = (event: BeforeUnloadEvent) => {
       if (submittedRef.current) return;
+      persistDraftSnapshot();
       event.preventDefault();
       event.returnValue = "";
     };
+    const handleVisibilityOrHide = () => {
+      if (submittedRef.current) return;
+      if (document.visibilityState === "hidden") {
+        persistDraftSnapshot();
+      }
+    };
+    const handlePageHide = () => {
+      if (submittedRef.current) return;
+      persistDraftSnapshot();
+    };
     window.addEventListener("beforeunload", handleBeforeUnload);
+    window.addEventListener("pagehide", handlePageHide);
+    document.addEventListener("visibilitychange", handleVisibilityOrHide);
     return () => {
       window.removeEventListener("beforeunload", handleBeforeUnload);
+      window.removeEventListener("pagehide", handlePageHide);
+      document.removeEventListener("visibilitychange", handleVisibilityOrHide);
     };
   }, []);
 
@@ -237,7 +351,35 @@ export default function PracticeExamView({
     };
   }, [shortcutsOpen]);
 
-  // Unified 1-second live clock + per-question time tracker.
+  async function executeSubmit(totalTime: number) {
+    setSubmitError(null);
+    try {
+      const ok = await onSubmitRef.current({
+        answers: answersRef.current,
+        timeSpentMap: timeSpentRef.current,
+        statusMap: statusMapRef.current,
+        totalTimeSec: totalTime,
+      });
+      if (ok === false) {
+        submittedRef.current = false;
+        setSubmitError(
+          "Could not submit your test right now. Your progress is safely saved locally — click Retry Submit."
+        );
+      }
+    } catch {
+      submittedRef.current = false;
+      setSubmitError(
+        "Submission failed unexpectedly. Your answers remain saved locally — click Retry Submit."
+      );
+    }
+  }
+
+  const executeSubmitRef = useRef(executeSubmit);
+  useEffect(() => {
+    executeSubmitRef.current = executeSubmit;
+  });
+
+  // Unified 1-second live clock + per-question time tracker + continuous draft checkpoint.
   useEffect(() => {
     const interval = window.setInterval(() => {
       if (submittedRef.current) return;
@@ -259,15 +401,28 @@ export default function PracticeExamView({
         }));
       }
 
+      if (questionIdsRef.current.length > 0) {
+        writeInProgressExamDraft({
+          version: 1,
+          savedAt: new Date().toISOString(),
+          attemptId: attemptIdRef.current,
+          config: configRef.current,
+          questionIds: questionIdsRef.current,
+          uiTheme: uiThemeRef.current,
+          currentIdx: currentIdxRef.current,
+          answers: answersRef.current,
+          natDraftMap: natDraftMapRef.current,
+          statusMap: statusMapRef.current,
+          timeSpentMap: timeSpentRef.current,
+          elapsedSec: nextElapsed,
+          scratchpadNotes: scratchpadNotesRef.current,
+        });
+      }
+
       if (config.mode === "exam" && nextElapsed >= config.durationSec) {
         submittedRef.current = true;
         window.clearInterval(interval);
-        onSubmitRef.current({
-          answers: answersRef.current,
-          timeSpentMap: timeSpentRef.current,
-          statusMap: statusMapRef.current,
-          totalTimeSec: nextElapsed,
-        });
+        void executeSubmitRef.current(nextElapsed);
       }
     }, 1000);
 
@@ -302,14 +457,14 @@ export default function PracticeExamView({
     toggleMarkForReview: () => void;
     goPrev: () => void;
     goNext: () => void;
-    closeOverlays: () => void;
+    closeTopmostOverlay: () => void;
   }>({
     selectOptionIndex: () => {},
     saveAndNext: () => {},
     toggleMarkForReview: () => {},
     goPrev: () => {},
     goNext: () => {},
-    closeOverlays: () => {},
+    closeTopmostOverlay: () => {},
   });
 
   useEffect(() => {
@@ -419,27 +574,58 @@ export default function PracticeExamView({
         setCurrentIdx(currentIdx + 1);
         setMobilePaletteOpen(false);
       },
-      closeOverlays: () => {
-        setShortcutsOpen(false);
-        setMobilePaletteOpen(false);
-        setScratchpadOpen(false);
-        setFeedbackModalOpen(false);
+      closeTopmostOverlay: () => {
+        if (feedbackModalOpen) {
+          setFeedbackModalOpen(false);
+          return;
+        }
+        if (submitModalOpen) {
+          setSubmitModalOpen(false);
+          return;
+        }
+        if (exitModalOpen) {
+          setExitModalOpen(false);
+          return;
+        }
+        if (calculatorOpen) {
+          setCalculatorOpen(false);
+          return;
+        }
+        if (scratchpadOpen) {
+          setScratchpadOpen(false);
+          return;
+        }
+        if (mobilePaletteOpen) {
+          setMobilePaletteOpen(false);
+          return;
+        }
+        if (shortcutsOpen) {
+          setShortcutsOpen(false);
+        }
       },
     };
   });
 
-  // Desktop keyboard shortcuts (strictly disabled inside inputs, textareas, and Sci Calc).
+  // Desktop keyboard shortcuts (strictly disabled inside text/number inputs, textareas, and Sci Calc,
+  // while keeping radio/checkbox MCQ/MSQ controls free for 1-4, Enter, M, and ArrowLeft/ArrowRight).
   useEffect(() => {
     const isProtectedElement = (el: HTMLElement | null): boolean => {
       if (!el) return false;
       const tag = el.tagName;
-      if (
-        tag === "INPUT" ||
-        tag === "TEXTAREA" ||
-        tag === "SELECT" ||
-        el.isContentEditable
-      ) {
+      if (tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable) {
         return true;
+      }
+      if (tag === "INPUT") {
+        const inputType = (el as HTMLInputElement).type.toLowerCase();
+        if (
+          inputType !== "radio" &&
+          inputType !== "checkbox" &&
+          inputType !== "button" &&
+          inputType !== "submit" &&
+          inputType !== "reset"
+        ) {
+          return true;
+        }
       }
       return (
         Boolean(el.closest('[data-calculator-dialog="true"]')) ||
@@ -451,7 +637,8 @@ export default function PracticeExamView({
       if (document.querySelector('[data-diagram-lightbox="true"]')) return;
 
       if (e.key === "Escape") {
-        shortcutActionsRef.current.closeOverlays();
+        e.preventDefault();
+        shortcutActionsRef.current.closeTopmostOverlay();
         return;
       }
 
@@ -518,7 +705,7 @@ export default function PracticeExamView({
   const remainingSec = Math.max(0, config.durationSec - elapsedSec);
   const isTimeCritical = config.mode === "exam" && remainingSec <= 60;
   const isTimeWarning =
-    config.mode === "exam" && remainingSec > 60 && remainingSec <= 180;
+    config.mode === "exam" && remainingSec > 60 && remainingSec < 300;
 
   const currentAnswer = answers[activeQuestion.id] ?? null;
   const currentNatDraft =
@@ -685,16 +872,11 @@ export default function PracticeExamView({
     setRevealedAnswers((prev) => ({ ...prev, [qId]: !prev[qId] }));
   }
 
-  function handleConfirmSubmit() {
+  async function handleConfirmSubmit() {
     if (submittedRef.current) return;
     submittedRef.current = true;
     setSubmitModalOpen(false);
-    onSubmit({
-      answers: answersRef.current,
-      timeSpentMap: timeSpentRef.current,
-      statusMap: statusMapRef.current,
-      totalTimeSec: elapsedSecRef.current,
-    });
+    await executeSubmit(elapsedSecRef.current);
   }
 
   function jumpToSubject(subject: string) {
@@ -710,23 +892,31 @@ export default function PracticeExamView({
           : "rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] shadow-[var(--shadow-card)]"
       }
     >
-      {/* Palette Header */}
+      {/* Sticky Header + 5-State Legend inside scrollable aside */}
       <div
-        className={
-          isTcs
-            ? "border-b border-[#b6cce2] bg-[#337ab7] px-3 py-1.5 text-xs font-bold tracking-wide text-white uppercase"
-            : "border-b border-[var(--color-border)] px-3.5 py-2 text-sm font-semibold text-[var(--color-text-primary)]"
-        }
-      >
-        Question Palette
-      </div>
-
-      {/* Live 5-state counters */}
-      <div
-        className={`grid grid-cols-2 gap-1.5 p-2.5 text-xs lg:gap-1 lg:p-2 ${
-          isTcs ? "border-b border-[#b6cce2] bg-white" : "border-b border-[var(--color-border)]"
+        className={`lg:sticky lg:top-0 lg:z-10 ${
+          isTcs ? "bg-[#e8f2fc]" : "rounded-t-xl bg-[var(--color-bg-surface)]"
         }`}
       >
+        {/* Palette Header */}
+        <div
+          className={
+            isTcs
+              ? "border-b border-[#b6cce2] bg-[#337ab7] px-3 py-1.5 text-xs font-bold tracking-wide text-white uppercase"
+              : "border-b border-[var(--color-border)] px-3.5 py-2 text-sm font-semibold text-[var(--color-text-primary)]"
+          }
+        >
+          Question Palette
+        </div>
+
+        {/* Live 5-state counters */}
+        <div
+          className={`grid grid-cols-2 gap-1.5 p-2.5 text-xs lg:gap-1 lg:p-2 ${
+            isTcs
+              ? "border-b border-[#b6cce2] bg-white"
+              : "border-b border-[var(--color-border)] bg-[var(--color-bg-surface)]"
+          }`}
+        >
         <div className="flex items-center gap-2">
           <span
             className={`inline-flex h-5 w-5 shrink-0 items-center justify-center text-[0.68rem] font-bold ${getPaletteBadgeClasses(
@@ -794,6 +984,7 @@ export default function PracticeExamView({
             Answered &amp; Marked (Considered for evaluation)
           </span>
         </div>
+        </div>
       </div>
 
       {/* Numbered Palette Grid */}
@@ -844,6 +1035,7 @@ export default function PracticeExamView({
 
   return (
     <div
+      data-active-exam-session="true"
       data-active-timed-exam={config.mode === "exam" ? "true" : undefined}
       className={`flex min-h-dvh flex-col overflow-x-hidden lg:h-dvh lg:overflow-hidden ${
         isTcs
@@ -1101,11 +1293,18 @@ export default function PracticeExamView({
             {/* Timer Badge */}
             <div
               aria-live="off"
+              title={
+                isTimeCritical
+                  ? "Less than 1 minute remaining"
+                  : isTimeWarning
+                  ? "Less than 5 minutes remaining"
+                  : undefined
+              }
               className={`rounded px-2.5 py-1 font-mono text-xs font-bold sm:text-sm ${
                 isTimeCritical
-                  ? "bg-rose-600 text-white"
+                  ? "bg-rose-700 text-white"
                   : isTimeWarning
-                  ? "bg-amber-400 text-slate-950"
+                  ? "border border-amber-500 bg-amber-200 text-amber-950"
                   : isTcs
                   ? "bg-[#1e4064] text-white"
                   : "border border-[var(--color-border)] bg-[var(--color-bg-muted)] text-[var(--color-text-primary)]"
@@ -1222,12 +1421,35 @@ export default function PracticeExamView({
       </header>
 
       {/* Main CBT Workspace */}
-      <main className="mx-auto grid w-full max-w-[1800px] flex-1 grid-cols-1 gap-4 px-4 py-3 sm:px-6 sm:py-4 lg:min-h-0 lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)] lg:gap-4 lg:overflow-hidden lg:px-8 lg:py-3 xl:px-10">
+      <main
+        id="main-content"
+        className="mx-auto grid w-full max-w-[1800px] flex-1 grid-cols-1 gap-4 px-4 py-3 sm:px-6 sm:py-4 lg:min-h-0 lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)] lg:gap-4 lg:overflow-hidden lg:px-8 lg:py-3 xl:px-10"
+      >
         {/* Left: Question Display + Controls */}
         <section
           aria-label="Active question"
           className="flex flex-col lg:col-span-8 lg:h-full lg:min-h-0"
         >
+          {submitError && (
+            <div
+              role="alert"
+              className="mb-2 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-300 bg-rose-50 px-3.5 py-2 text-xs text-rose-900"
+            >
+              <span>{submitError}</span>
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => {
+                  if (submittedRef.current) return;
+                  submittedRef.current = true;
+                  void executeSubmit(elapsedSecRef.current);
+                }}
+                className="cursor-pointer rounded border border-rose-700 bg-rose-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-rose-800 disabled:opacity-50"
+              >
+                {isSubmitting ? "Retrying..." : "Retry Submit"}
+              </button>
+            </div>
+          )}
           <div
             className={`flex flex-1 flex-col lg:min-h-0 ${
               isTcs
@@ -1399,6 +1621,14 @@ export default function PracticeExamView({
                             name={`q-${activeQuestion.id}`}
                             checked={selected}
                             onChange={() => handleSelectMcqOption(optId)}
+                            onKeyDown={(e) => {
+                              if (
+                                e.key === "ArrowLeft" ||
+                                e.key === "ArrowRight"
+                              ) {
+                                e.preventDefault();
+                              }
+                            }}
                             className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-[#2c5b8c]"
                           />
                           <span className="font-bold">{optId}.</span>
@@ -1856,6 +2086,7 @@ export default function PracticeExamView({
       <ScientificCalculator
         isOpen={calculatorOpen}
         onClose={() => setCalculatorOpen(false)}
+        closeOnEscape={false}
         theme={uiTheme}
         canInsertNat={activeQuestion.type === "NAT"}
         onInsertValue={(val) => {
@@ -1905,6 +2136,7 @@ export default function PracticeExamView({
                 type="button"
                 onClick={() => {
                   setExitModalOpen(false);
+                  clearInProgressExamDraft();
                   onExit();
                 }}
                 className="cursor-pointer rounded-lg border-0 bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700"

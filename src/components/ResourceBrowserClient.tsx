@@ -22,17 +22,46 @@ interface ResourceBrowserClientProps {
   subtitle: string;
 }
 
+function ResourceBrowserSkeleton() {
+  return (
+    <div
+      aria-busy="true"
+      aria-label="Loading study resources"
+      className="mx-auto w-full max-w-[1800px] px-4 py-8 sm:px-6 sm:py-10 lg:px-10 xl:px-12"
+    >
+      <div className="mb-6 space-y-2.5">
+        <div className="h-8 w-64 rounded-lg bg-[var(--color-bg-muted)]" />
+        <div className="h-4 w-full max-w-xl rounded bg-[var(--color-bg-muted)]" />
+      </div>
+      <div className="mb-6 h-16 w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)]" />
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+        {[1, 2, 3].map((idx) => (
+          <div
+            key={idx}
+            className="h-56 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5"
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function BrowserInner({
   mode,
   title,
   subtitle,
   initialQuery,
-}: ResourceBrowserClientProps & { initialQuery: string }) {
+  notFoundNotice,
+}: ResourceBrowserClientProps & {
+  initialQuery: string;
+  notFoundNotice?: string | null;
+}) {
   const [query, setQuery] = useState(initialQuery);
   const [streamFilter, setStreamFilter] = useState<StreamFilter>("all");
   const [kindFilter, setKindFilter] = useState<ResourceKindFilter>(
     mode === "pyqs" ? "pyqs" : mode === "notes" ? "notes" : "all"
   );
+  const [dismissedNotFound, setDismissedNotFound] = useState(false);
 
   const normalizedQuery = query.trim().toLowerCase();
 
@@ -76,6 +105,23 @@ function BrowserInner({
 
   return (
     <div className="mx-auto w-full max-w-[1800px] px-4 py-8 sm:px-6 sm:py-10 lg:px-10 xl:px-12">
+      {notFoundNotice && !dismissedNotFound && (
+        <div
+          role="status"
+          className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950"
+        >
+          <span>{notFoundNotice}</span>
+          <button
+            type="button"
+            onClick={() => setDismissedNotFound(true)}
+            aria-label="Dismiss notification"
+            className="shrink-0 cursor-pointer rounded border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {mode === "notes" && (
         <div className="mb-6 flex flex-col gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)] sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -383,6 +429,8 @@ function BrowserWithQuery(props: ResourceBrowserClientProps) {
   const noteParam = searchParams.get("note") ?? "";
   const subjectParam = searchParams.get("subject") ?? "";
 
+  let notFoundNotice: string | null = null;
+
   if (props.mode === "pyqs") {
     const paperMatch = paperParam
       ? findPyqPaperById(paperParam)
@@ -405,6 +453,11 @@ function BrowserWithQuery(props: ResourceBrowserClientProps) {
           activePaper={paperMatch.paper}
         />
       );
+    }
+
+    if (paperParam || subjectParam) {
+      const requested = paperParam || subjectParam;
+      notFoundNotice = `PYQ paper "${requested}" was not found. Browse all available question sets below.`;
     }
   }
 
@@ -433,16 +486,28 @@ function BrowserWithQuery(props: ResourceBrowserClientProps) {
         />
       );
     }
+
+    if (noteParam || subjectParam) {
+      const requested = noteParam || subjectParam;
+      notFoundNotice = `Unit note "${requested}" was not found. Browse all available subject notes below.`;
+    }
   }
 
-  return <BrowserInner key={q} {...props} initialQuery={q} />;
+  return (
+    <BrowserInner
+      key={`${q}|${notFoundNotice ?? ""}`}
+      {...props}
+      initialQuery={q}
+      notFoundNotice={notFoundNotice}
+    />
+  );
 }
 
 export default function ResourceBrowserClient(
   props: ResourceBrowserClientProps
 ) {
   return (
-    <Suspense fallback={<BrowserInner {...props} initialQuery="" />}>
+    <Suspense fallback={<ResourceBrowserSkeleton />}>
       <BrowserWithQuery {...props} />
     </Suspense>
   );

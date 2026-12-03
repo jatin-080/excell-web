@@ -4,6 +4,7 @@ import { LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import { useState } from "react";
 import AdSlot from "@/components/AdSlot";
 import { EXEC_SPRING } from "@/components/MotionPrimitives";
+import type { InProgressExamDraft } from "@/lib/practiceStorage";
 import { formatDuration } from "@/services/quizService";
 import type {
   QuestionType,
@@ -31,6 +32,9 @@ export interface PracticeSetupViewProps {
   mistakeCount: number;
   dataMode?: "supabase" | "local";
   isLoading: boolean;
+  inProgressDraft?: InProgressExamDraft | null;
+  isResumingDraft?: boolean;
+  isSharedPreset?: boolean;
   onChangeSetupMode: (mode: PracticeSetupMode) => void;
   onChangeConfig: (next: QuizSessionConfig) => void;
   onChangeUiTheme: (theme: QuizUiTheme) => void;
@@ -39,6 +43,8 @@ export interface PracticeSetupViewProps {
     questionCount: number;
     durationMinutes: number;
   }) => void;
+  onResumeDraft?: () => void;
+  onDiscardDraft?: () => void;
   onStartBookmarkedPractice: () => void;
   onStartMistakeNotebook: () => void;
   onInspectAttempt: (attempt: QuizAttemptRecord) => void;
@@ -70,11 +76,16 @@ export default function PracticeSetupView({
   mistakeCount,
   dataMode = "local",
   isLoading,
+  inProgressDraft = null,
+  isResumingDraft = false,
+  isSharedPreset = false,
   onChangeSetupMode,
   onChangeConfig,
   onChangeUiTheme,
   onContinueToInstructions,
   onLaunchCustomMock,
+  onResumeDraft,
+  onDiscardDraft,
   onStartBookmarkedPractice,
   onStartMistakeNotebook,
   onInspectAttempt,
@@ -82,8 +93,17 @@ export default function PracticeSetupView({
 }: PracticeSetupViewProps) {
   const shouldReduce = useReducedMotion();
   const [confirmClear, setConfirmClear] = useState(false);
-  const [desiredCustomCount, setDesiredCustomCount] = useState<number>(10);
-  const [customMinutes, setCustomMinutes] = useState<number>(25);
+  const [desiredCustomCount, setDesiredCustomCount] = useState<number>(
+    () => config.questionCount ?? 10
+  );
+  const [customCountDraft, setCustomCountDraft] = useState<string | null>(null);
+  const [customMinutes, setCustomMinutes] = useState<number>(() =>
+    Math.max(1, Math.min(180, Math.round(config.durationSec / 60)))
+  );
+  const [customMinutesDraft, setCustomMinutesDraft] = useState<string | null>(
+    null
+  );
+  const [linkCopied, setLinkCopied] = useState<boolean>(false);
 
   const allSubjectsSelected =
     filters.subjects.length > 0 &&
@@ -156,24 +176,60 @@ export default function PracticeSetupView({
   }
 
   function handleCustomCountInput(rawValue: string) {
+    setCustomCountDraft(rawValue);
+    if (rawValue.trim() === "") return;
     const parsed = Number(rawValue);
-    if (!Number.isFinite(parsed)) {
-      setDesiredCustomCount(1);
-      return;
-    }
+    if (!Number.isFinite(parsed)) return;
     const maxCap = Math.max(1, matchedCount);
     setDesiredCustomCount(Math.max(1, Math.min(Math.round(parsed), maxCap)));
   }
 
+  function handleCustomCountBlur() {
+    setCustomCountDraft(null);
+  }
+
   function handleCustomTimerInput(rawValue: string) {
+    setCustomMinutesDraft(rawValue);
+    if (rawValue.trim() === "") return;
     const parsed = Number(rawValue);
-    if (!Number.isFinite(parsed)) {
-      setCustomMinutes(1);
-      return;
-    }
+    if (!Number.isFinite(parsed)) return;
     const clamped = Math.max(1, Math.min(180, Math.round(parsed)));
     setCustomMinutes(clamped);
     onChangeConfig({ ...config, durationSec: clamped * 60 });
+  }
+
+  function handleCustomTimerBlur() {
+    setCustomMinutesDraft(null);
+  }
+
+  function handleSelectCustomTimerPreset(mins: number) {
+    setCustomMinutesDraft(null);
+    setCustomMinutes(mins);
+    onChangeConfig({ ...config, durationSec: mins * 60 });
+  }
+
+  async function handleCopyShareLink() {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams();
+    if (config.subjects.length > 0) {
+      params.set("subject", config.subjects.join(","));
+    }
+    if (config.topics && config.topics.length > 0) {
+      params.set("topic", config.topics.join(","));
+    }
+    params.set("types", selectedCustomTypes.join(","));
+    params.set("levels", selectedCustomLevels.join(","));
+    params.set("count", String(Math.max(1, clampedCustomCount)));
+    params.set("mode", config.mode);
+    params.set("timer", String(customMinutes));
+    const url = `${window.location.origin}/practice?${params.toString()}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setLinkCopied(true);
+      window.setTimeout(() => setLinkCopied(false), 2500);
+    } catch {
+      window.prompt("Copy this shareable test link:", url);
+    }
   }
 
   function handleClearTopicFilter() {
@@ -296,6 +352,80 @@ export default function PracticeSetupView({
           </LayoutGroup>
         </div>
       </div>
+
+      {/* Interrupted Session Resume Banner */}
+      {inProgressDraft && (
+        <div
+          role="region"
+          aria-label="In-progress test available to resume"
+          className="mb-6 flex flex-col gap-3 rounded-xl border border-[var(--color-accent)]/40 bg-[var(--color-accent-light)]/70 p-4 shadow-[var(--shadow-card)] sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded bg-[var(--color-accent)] px-2 py-0.5 text-[0.65rem] font-bold tracking-wider text-white uppercase">
+                Unfinished Session
+              </span>
+              <span className="text-xs font-medium text-[var(--color-text-secondary)]">
+                {inProgressDraft.config.mode === "exam"
+                  ? "Timed Exam Mode"
+                  : "Practice Mode"}{" "}
+                · Question {Math.min(inProgressDraft.questionIds.length, inProgressDraft.currentIdx + 1)} of{" "}
+                {inProgressDraft.questionIds.length}
+              </span>
+            </div>
+            <h2 className="mt-1.5 mb-0 text-sm font-bold text-[var(--color-text-primary)] sm:text-base">
+              {inProgressDraft.config.title || "Resume In-Progress Test"}
+            </h2>
+            <p className="mt-0.5 mb-0 text-xs text-[var(--color-text-secondary)]">
+              {
+                Object.values(inProgressDraft.statusMap).filter(
+                  (st) => st === "answered" || st === "answered_marked"
+                ).length
+              }{" "}
+              answered · Elapsed {formatDuration(inProgressDraft.elapsedSec)}
+              {inProgressDraft.config.mode === "exam"
+                ? ` · ${formatDuration(
+                    Math.max(
+                      0,
+                      inProgressDraft.config.durationSec - inProgressDraft.elapsedSec
+                    )
+                  )} left`
+                : ""}
+            </p>
+          </div>
+
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={isResumingDraft}
+              onClick={onResumeDraft}
+              className="cursor-pointer rounded-lg border-0 bg-[var(--color-accent)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--color-accent-hover)] disabled:opacity-50 sm:text-sm"
+            >
+              {isResumingDraft ? "Restoring..." : "Resume In-Progress Test →"}
+            </button>
+            <button
+              type="button"
+              disabled={isResumingDraft}
+              onClick={onDiscardDraft}
+              className="cursor-pointer rounded-lg border border-[var(--color-border)] bg-white px-3 py-2 text-xs font-semibold text-[var(--color-text-secondary)] hover:border-rose-300 hover:text-rose-700"
+            >
+              Discard
+            </button>
+          </div>
+        </div>
+      )}
+
+      {isSharedPreset && (
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-4 py-2.5 text-xs text-[var(--color-text-secondary)]">
+          <span>
+            Loaded shared mock configuration ({clampedCustomCount} Qs ·{" "}
+            {config.mode === "exam" ? `${customMinutes} min timed` : "untimed practice"}).
+          </span>
+          <span className="font-semibold text-[var(--color-accent)]">
+            Adjust filters below or launch immediately
+          </span>
+        </div>
+      )}
 
       {/* Main 2-column grid */}
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
@@ -638,8 +768,9 @@ export default function PracticeSetupView({
                       min={matchedCount > 0 ? 1 : 0}
                       max={Math.max(1, matchedCount)}
                       disabled={matchedCount === 0}
-                      value={clampedCustomCount}
+                      value={customCountDraft ?? String(clampedCustomCount)}
                       onChange={(e) => handleCustomCountInput(e.target.value)}
+                      onBlur={handleCustomCountBlur}
                       className="w-24 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 py-1.5 font-mono text-sm font-bold text-[var(--color-text-primary)]"
                     />
                     <input
@@ -649,7 +780,10 @@ export default function PracticeSetupView({
                       max={Math.max(1, matchedCount)}
                       disabled={matchedCount === 0}
                       value={clampedCustomCount}
-                      onChange={(e) => handleCustomCountInput(e.target.value)}
+                      onChange={(e) => {
+                        setCustomCountDraft(null);
+                        handleCustomCountInput(e.target.value);
+                      }}
                       className="flex-1 cursor-pointer accent-[var(--color-accent)]"
                     />
                   </div>
@@ -676,15 +810,16 @@ export default function PracticeSetupView({
                       type="number"
                       min={1}
                       max={180}
-                      value={customMinutes}
+                      value={customMinutesDraft ?? String(customMinutes)}
                       onChange={(e) => handleCustomTimerInput(e.target.value)}
+                      onBlur={handleCustomTimerBlur}
                       className="w-20 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2.5 py-1.5 font-mono text-sm font-bold text-[var(--color-text-primary)]"
                     />
                     {CUSTOM_TIMER_PRESETS_MIN.map((m) => (
                       <button
                         key={m}
                         type="button"
-                        onClick={() => handleCustomTimerInput(String(m))}
+                        onClick={() => handleSelectCustomTimerPreset(m)}
                         className={`cursor-pointer rounded border px-2 py-1 text-xs font-semibold ${
                           customMinutes === m
                             ? "border-[var(--color-accent)] bg-[var(--color-accent)] text-white"
@@ -821,19 +956,31 @@ export default function PracticeSetupView({
                   </span>
                 </div>
 
-                <button
-                  type="button"
-                  disabled={isLoading || clampedCustomCount === 0}
-                  onClick={() =>
-                    onLaunchCustomMock({
-                      questionCount: clampedCustomCount,
-                      durationMinutes: customMinutes,
-                    })
-                  }
-                  className="cursor-pointer rounded-lg border-0 bg-[var(--color-accent)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--color-accent-hover)] disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {isLoading ? "Loading..." : "Launch Custom Mock →"}
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={matchedCount === 0}
+                    onClick={() => {
+                      void handleCopyShareLink();
+                    }}
+                    className="cursor-pointer rounded-lg border border-[var(--color-border)] bg-white px-3.5 py-2.5 text-xs font-semibold text-[var(--color-text-primary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {linkCopied ? "Copied Test Link ✓" : "Copy Shareable Test Link"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isLoading || clampedCustomCount === 0}
+                    onClick={() =>
+                      onLaunchCustomMock({
+                        questionCount: clampedCustomCount,
+                        durationMinutes: customMinutes,
+                      })
+                    }
+                    className="cursor-pointer rounded-lg border-0 bg-[var(--color-accent)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--color-accent-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {isLoading ? "Loading..." : "Launch Custom Mock →"}
+                  </button>
+                </div>
               </div>
             ) : (
               <div className="flex flex-col gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-muted)]/60 p-4 sm:flex-row sm:items-center sm:justify-between">

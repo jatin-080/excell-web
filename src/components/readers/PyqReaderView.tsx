@@ -25,6 +25,8 @@ export default function PyqReaderView({
   const [expandedQuestions, setExpandedQuestions] = useState<
     Record<string, boolean>
   >({});
+  const [printWithAllSolutions, setPrintWithAllSolutions] =
+    useState<boolean>(true);
 
   const streamLabel =
     subject.streamSlug === "electronics-engineering" ? "ECE" : "EEE";
@@ -56,6 +58,13 @@ export default function PyqReaderView({
     setExpandedQuestions(nextState);
   }
 
+  function handlePrintWithAllSolutions() {
+    setPrintWithAllSolutions(true);
+    window.requestAnimationFrame(() => {
+      window.print();
+    });
+  }
+
   return (
     <div className="mx-auto w-full max-w-[1800px] px-4 py-8 sm:px-6 sm:py-10 lg:px-10 xl:px-12">
       {/* Breadcrumb & Back Link */}
@@ -79,13 +88,31 @@ export default function PyqReaderView({
           </Link>
         </div>
 
-        <button
-          type="button"
-          onClick={() => window.print()}
-          className="cursor-pointer rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text-primary)]"
-        >
-          Print / Save PDF
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--color-text-secondary)]">
+            <input
+              type="checkbox"
+              checked={printWithAllSolutions}
+              onChange={(e) => setPrintWithAllSolutions(e.target.checked)}
+              className="h-3.5 w-3.5 accent-[var(--color-accent)]"
+            />
+            <span>Include solutions in PDF</span>
+          </label>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="cursor-pointer rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text-primary)]"
+          >
+            Print / Save PDF
+          </button>
+          <button
+            type="button"
+            onClick={handlePrintWithAllSolutions}
+            className="cursor-pointer rounded-lg border border-[var(--color-accent)] bg-[var(--color-accent-light)] px-3 py-1.5 text-xs font-semibold text-[var(--color-accent)] transition-colors hover:bg-[var(--color-accent)] hover:text-white"
+          >
+            Print with All Solutions
+          </button>
+        </div>
       </nav>
 
       {/* Paper Header Card */}
@@ -342,6 +369,32 @@ export default function PyqReaderView({
                   </motion.div>
                 )}
               </AnimatePresence>
+              {/* Print-only static fallback when solutions are collapsed */}
+              {printWithAllSolutions && !isExpanded && (
+                <div className="mt-4 hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-base)] p-4 print:block">
+                  <p className="mt-0 mb-2 text-xs font-bold tracking-wider text-[var(--color-accent)] uppercase">
+                    Step-by-Step Derivation
+                  </p>
+                  <ol className="m-0 list-none space-y-2 p-0">
+                    {q.solutionSteps.map((step, idx) => (
+                      <li
+                        key={idx}
+                        className="flex items-start gap-2.5 text-sm leading-relaxed text-[var(--color-text-primary)]"
+                      >
+                        <span className="font-mono text-xs font-bold text-[var(--color-accent)]">
+                          {idx + 1}.
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <MathText text={step} />
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                  <div className="mt-2.5 text-sm font-semibold text-emerald-900">
+                    Final Answer: <MathText text={q.finalAnswer} inline />
+                  </div>
+                </div>
+              )}
             </article>
           );
         })}

@@ -1068,6 +1068,124 @@ export const SUBJECTS: SubjectRecord[] = [
       },
     ],
   },
+  {
+    slug: "c-programming",
+    code: "CS1101",
+    name: "Introduction to C Programming",
+    streamSlug: "electronics-engineering",
+    practiceSubject: "C Programming",
+    semester: 1,
+    level: "Foundation",
+    credits: 4,
+    calculatorCourseCode: "CS1101",
+    overview:
+      "ISO C17 fundamentals for embedded and systems engineering: integer arithmetic, bitwise manipulation, pointers and multidimensional arrays, recursion, and avoiding undefined behavior.",
+    topics: [
+      "ISO C17 Integer Division & Bitwise Ops",
+      "Pointers, Arrays & Pointer Arithmetic",
+      "Recursion & Call-Stack Tracing",
+      "Storage Classes & Undefined Behavior",
+    ],
+    pyqs: [
+      {
+        id: "cs1101-2025-t1-q1",
+        title: "CS1101 Quiz Practice Set — C Pointers & Bitwise Logic",
+        year: 2025,
+        term: "Term 1",
+        examType: "Quiz Practice",
+        durationMinutes: 45,
+        marks: 20,
+        topicsCovered: [
+          "Signed integer truncation",
+          "Bitwise masks & shifts",
+          "2D array row pointers",
+          "Recursive recurrences",
+        ],
+        originalityNote:
+          "Original worked C17 systems-programming problems authored for curriculum practice.",
+        sampleQuestions: [
+          {
+            number: 1,
+            topic: "Signed Integer Remainder & Bitwise Masks",
+            questionType: "NAT",
+            marks: 4,
+            prompt:
+              "Under ISO C17, evaluate `int q = (-23 / 6) * 10 + (-23 % 6);` and give the decimal value of `q`.",
+            approachHint:
+              "ISO C17 truncates signed division toward zero and guarantees `(a / b) * b + (a % b) == a`.",
+            solutionSteps: [
+              "Division toward zero: `-23 / 6` equals `-3` (not `-4`).",
+              "Remainder identity: `-23 - (-3) * 6 = -23 + 18 = -5`.",
+              "Multiply and add: `(-3) * 10 + (-5) = -35`.",
+            ],
+            finalAnswer: "-35",
+          },
+          {
+            number: 2,
+            topic: "Row Pointers & Stride Indexing",
+            questionType: "MCQ",
+            marks: 4,
+            prompt:
+              "Given `int m[3][3] = {{2,4,6},{8,10,12},{14,16,18}};` and `int (*p)[3] = m + 1;`, what is `*(*p + 2) - p[-1][1]`?",
+            approachHint:
+              "`p` points to row 1 (`m[1]`), while `p[-1]` steps back by one full 3-element row to `m[0]`.",
+            solutionSteps: [
+              "`*p` yields row `m[1]`, so `*(*p + 2)` reads `m[1][2] = 12`.",
+              "`p[-1][1]` reads `m[0][1] = 4`.",
+              "Result: `12 - 4 = 8`.",
+            ],
+            finalAnswer: "8",
+          },
+        ],
+      },
+    ],
+    notes: [
+      {
+        id: "cs1101-unit1",
+        unit: "Unit 1",
+        title: "C17 Expressions, Pointers & Undefined Behavior Guardrails",
+        summary:
+          "Essential mental models for predicting exact integer widths, bitwise masks, pointer strides, and sequence rules on systems exams.",
+        readTimeMinutes: 7,
+        keyFormulas: [
+          "Signed remainder identity (C17): $(a / b) \\cdot b + (a \\bmod b) = a$",
+          "2D element stride for `T a[R][C]`: `&a[i][j] - &a[0][0] = i \\cdot C + j$",
+          "Mask lowest $k$ bits: `((1u << k) - 1u)`",
+        ],
+        formulaSheet: [
+          {
+            label: "Byte offset in row-major array",
+            expression: "$$\\text{addr}(a[i][j]) = \\text{base} + (i \\cdot C + j) \\cdot \\text{sizeof}(T)$$",
+            tip: "Incrementing `int (*p)[C]` advances by `C * sizeof(int)` bytes.",
+          },
+          {
+            label: "Bit clear & set idioms",
+            expression: "$$y = (x \\land \\neg M) \\lor V$$",
+            tip: "Always use `unsigned` types before shifting left or inspecting bit patterns.",
+          },
+        ],
+        quickPitfalls: [
+          "`sizeof(arr)` returns total byte size inside the declaring scope, but inside a function parameter `int arr[]` it returns `sizeof(int *)`.",
+          "Unsequenced side effects such as `i++ + ++i` or writing past one-past-the-end trigger undefined behavior — any answer assuming evaluation order is invalid.",
+          "Left-shifting negative integers or shifting by >= bit-width of the promoted type is undefined in ISO C17.",
+        ],
+        sections: [
+          {
+            id: "cs1101-u1-int",
+            heading: "Truncating Division & Unsigned Arithmetic",
+            body: "ISO C17 mandates truncation toward zero for signed integer division (`-17 / 5 == -3`), leaving `-17 % 5 == -2`. Unsigned integers wrap modulo $2^N$ cleanly without overflow UB.",
+          },
+          {
+            id: "cs1101-u1-ptr",
+            heading: "Pointer Arithmetic & Array Decay",
+            body: "Except as the operand of `sizeof` or unary `&`, an array of $N$ elements decays to a pointer to its first element. Forming `&a[N]` is permitted for loop bounds, though dereferencing `a[N]` is strictly undefined.",
+            formulaTitle: "Array-to-Pointer Stride Equivalence",
+            formula: "$$a[i][j] \\equiv *(*(a + i) + j)$$",
+          },
+        ],
+      },
+    ],
+  },
 
   // ================= ELECTRICAL ENGINEERING =================
   {

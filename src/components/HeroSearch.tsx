@@ -95,7 +95,7 @@ export default function HeroSearch() {
               name="q"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="e.g. Network Theory, Control Systems PYQ…"
+              placeholder="Search subjects, PYQs, or notes…"
               autoComplete="off"
               spellCheck={false}
               className="h-11 min-w-0 flex-1 rounded-[var(--radius-md)] border-[1.5px] border-[var(--color-border)] bg-[var(--color-bg-base)] px-4 text-[0.95rem] text-[var(--color-text-primary)] outline-none placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-border-focus)] focus:bg-[var(--color-bg-surface)] focus:shadow-[0_0_0_3px_var(--color-accent-light)]"

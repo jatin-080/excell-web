@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 220" width="480" height="220" role="img" aria-labelledby="logic-title logic-desc">
+  <title id="logic-title">Two-Level Combinational Logic Timing Circuit</title>
+  <desc id="logic-desc">Inputs A (1.5 ns) and B (3 ns) enter an XOR gate (delay 2.5 ns); inputs C (5 ns) and D (0 ns) enter an OR gate (delay 1 ns); both outputs feed an AND gate (delay 1.25 ns) producing F.</desc>
+  <rect width="480" height="220" rx="8" fill="#ffffff" />
+
+  <!-- Inputs A, B -->
+  <text x="22" y="54" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" font-weight="700" fill="#1e293b">A (1.5 ns)</text>
+  <line x1="102" y1="50" x2="146" y2="50" stroke="#1e293b" stroke-width="2" />
+  <text x="22" y="84" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" font-weight="700" fill="#1e293b">B (3.0 ns)</text>
+  <line x1="102" y1="80" x2="146" y2="80" stroke="#1e293b" stroke-width="2" />
+
+  <!-- XOR Gate -->
+  <path d="M138,36 Q150,65 138,94" fill="none" stroke="#3b5f94" stroke-width="2.2" />
+  <path d="M146,36 Q158,65 146,94 L182,94 Q212,94 226,65 Q212,36 182,36 Z" fill="#e8edf5" stroke="#3b5f94" stroke-width="2.2" stroke-linejoin="round" />
+  <text x="180" y="63" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11" font-weight="700" fill="#1e293b">XOR</text>
+  <text x="180" y="77" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, monospace" font-size="10" font-weight="600" fill="#3b5f94">2.5 ns</text>
+
+  <!-- Inputs C, D -->
+  <text x="22" y="144" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" font-weight="700" fill="#1e293b">C (5.0 ns)</text>
+  <line x1="102" y1="140" x2="146" y2="140" stroke="#1e293b" stroke-width="2" />
+  <text x="22" y="174" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" font-weight="700" fill="#1e293b">D (0.0 ns)</text>
+  <line x1="102" y1="170" x2="146" y2="170" stroke="#1e293b" stroke-width="2" />
+
+  <!-- OR Gate -->
+  <path d="M146,126 Q158,155 146,184 L182,184 Q212,184 226,155 Q212,126 182,126 Z" fill="#e8edf5" stroke="#3b5f94" stroke-width="2.2" stroke-linejoin="round" />
+  <text x="182" y="153" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11" font-weight="700" fill="#1e293b">OR</text>
+  <text x="182" y="167" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, monospace" font-size="10" font-weight="600" fill="#3b5f94">1.0 ns</text>
+
+  <!-- Wires to AND gate -->
+  <polyline points="226,65 268,65 268,95 296,95" fill="none" stroke="#1e293b" stroke-width="2" />
+  <polyline points="226,155 268,155 268,125 296,125" fill="none" stroke="#1e293b" stroke-width="2" />
+
+  <!-- AND Gate -->
+  <path d="M296,78 L336,78 A32,32 0 0,1 336,142 L296,142 Z" fill="#e8edf5" stroke="#3b5f94" stroke-width="2.2" stroke-linejoin="round" />
+  <text x="328" y="108" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11" font-weight="700" fill="#1e293b">AND</text>
+  <text x="328" y="122" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, monospace" font-size="10" font-weight="600" fill="#3b5f94">1.25 ns</text>
+
+  <!-- Output F -->
+  <line x1="368" y1="110" x2="420" y2="110" stroke="#1e293b" stroke-width="2" />
+  <circle cx="420" cy="110" r="4" fill="#3b5f94" />
+  <text x="432" y="115" font-family="ui-monospace, SFMono-Regular, monospace" font-size="15" font-weight="700" fill="#3b5f94">F</text>
+  <text x="240" y="206" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11" font-weight="500" fill="#475569">Zero interconnect delay assumed · F = (A ⊕ B) ∧ (C ∨ D)</text>
+</svg>

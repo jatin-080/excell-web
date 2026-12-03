@@ -1,17 +1,21 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { COURSE_GRADING_CONFIGS } from "@/data/gradingConfig";
 import {
+  DEFAULT_CGPA_PLANNER_STATE,
   INITIAL_SAMPLE_SEMESTERS,
   PLANNER_GRADE_OPTIONS,
   PlannedCourseRow,
-  PlannedSemester,
   PlannerGradeLetter,
   PriorAcademicRecord,
   calculateTargetCgpaAdvice,
   parseCourseCredits,
+  readCgpaPlannerState,
   simulateCgpa,
+  subscribeCgpaPlannerState,
+  writeCgpaPlannerState,
+  type CgpaPlannerPersistedState,
 } from "@/lib/cgpaPlanner";
 
 export default function CgpaPlanner() {
@@ -21,19 +25,32 @@ export default function CgpaPlanner() {
     return `${prefix}-${nextIdRef.current}`;
   };
 
-  const [semesters, setSemesters] = useState<PlannedSemester[]>(
-    INITIAL_SAMPLE_SEMESTERS
+  const plannerState = useSyncExternalStore<CgpaPlannerPersistedState>(
+    subscribeCgpaPlannerState,
+    readCgpaPlannerState,
+    () => DEFAULT_CGPA_PLANNER_STATE
   );
-  const [prior, setPrior] = useState<PriorAcademicRecord>({
-    enabled: false,
-    completedCredits: 32,
-    currentCgpa: 8.2,
-  });
+  const { semesters, prior, targetCgpa, upcomingCredits } = plannerState;
+
   const [presetCourseCode, setPresetCourseCode] = useState<string>(
     COURSE_GRADING_CONFIGS[0].code
   );
-  const [targetCgpa, setTargetCgpa] = useState<number>(8.5);
-  const [upcomingCredits, setUpcomingCredits] = useState<number>(16);
+  const [creditDrafts, setCreditDrafts] = useState<Record<string, string>>({});
+  const [completedCreditsDraft, setCompletedCreditsDraft] = useState<
+    string | null
+  >(null);
+  const [priorCgpaDraft, setPriorCgpaDraft] = useState<string | null>(null);
+  const [targetCgpaDraft, setTargetCgpaDraft] = useState<string | null>(null);
+  const [upcomingCreditsDraft, setUpcomingCreditsDraft] = useState<
+    string | null
+  >(null);
+
+  function savePlanner(
+    updater: (prev: CgpaPlannerPersistedState) => CgpaPlannerPersistedState
+  ) {
+    const latest = readCgpaPlannerState();
+    writeCgpaPlannerState(updater(latest));
+  }
 
   const summary = useMemo(
     () => simulateCgpa(semesters, prior),
@@ -57,34 +74,45 @@ export default function CgpaPlanner() {
   );
 
   function addSemester() {
-    const num = semesters.length + 1;
-    setSemesters((prev) => [
-      ...prev,
-      {
-        id: getNextId("sem"),
-        name: `Semester ${num}`,
-        courses: [
+    savePlanner((prev) => {
+      const num = prev.semesters.length + 1;
+      return {
+        ...prev,
+        semesters: [
+          ...prev.semesters,
           {
-            id: getNextId("course"),
-            code: `EE${num}01`,
-            title: "Planned Elective Course",
-            credits: 4,
-            grade: "A",
-            included: true,
+            id: getNextId("sem"),
+            name: `Semester ${num}`,
+            courses: [
+              {
+                id: getNextId("course"),
+                code: `EE${num}01`,
+                title: "Planned Elective Course",
+                credits: 4,
+                grade: "A",
+                included: true,
+              },
+            ],
           },
         ],
-      },
-    ]);
+      };
+    });
   }
 
   function removeSemester(semId: string) {
-    setSemesters((prev) => prev.filter((s) => s.id !== semId));
+    savePlanner((prev) => ({
+      ...prev,
+      semesters: prev.semesters.filter((s) => s.id !== semId),
+    }));
   }
 
   function updateSemesterName(semId: string, name: string) {
-    setSemesters((prev) =>
-      prev.map((s) => (s.id === semId ? { ...s, name } : s))
-    );
+    savePlanner((prev) => ({
+      ...prev,
+      semesters: prev.semesters.map((s) =>
+        s.id === semId ? { ...s, name } : s
+      ),
+    }));
   }
 
   function addCustomCourse(semId: string) {
@@ -96,11 +124,12 @@ export default function CgpaPlanner() {
       grade: "A",
       included: true,
     };
-    setSemesters((prev) =>
-      prev.map((s) =>
+    savePlanner((prev) => ({
+      ...prev,
+      semesters: prev.semesters.map((s) =>
         s.id === semId ? { ...s, courses: [...s.courses, newRow] } : s
-      )
-    );
+      ),
+    }));
   }
 
   function addPresetCourse(semId: string) {
@@ -115,11 +144,12 @@ export default function CgpaPlanner() {
       grade: "A",
       included: true,
     };
-    setSemesters((prev) =>
-      prev.map((s) =>
+    savePlanner((prev) => ({
+      ...prev,
+      semesters: prev.semesters.map((s) =>
         s.id === semId ? { ...s, courses: [...s.courses, newRow] } : s
-      )
-    );
+      ),
+    }));
   }
 
   function updateCourse(
@@ -127,8 +157,9 @@ export default function CgpaPlanner() {
     courseId: string,
     patch: Partial<PlannedCourseRow>
   ) {
-    setSemesters((prev) =>
-      prev.map((s) =>
+    savePlanner((prev) => ({
+      ...prev,
+      semesters: prev.semesters.map((s) =>
         s.id === semId
           ? {
               ...s,
@@ -137,43 +168,73 @@ export default function CgpaPlanner() {
               ),
             }
           : s
-      )
-    );
+      ),
+    }));
   }
 
   function removeCourse(semId: string, courseId: string) {
-    setSemesters((prev) =>
-      prev.map((s) =>
+    savePlanner((prev) => ({
+      ...prev,
+      semesters: prev.semesters.map((s) =>
         s.id === semId
           ? { ...s, courses: s.courses.filter((c) => c.id !== courseId) }
           : s
-      )
-    );
+      ),
+    }));
+  }
+
+  function setPrior(
+    updater: (prevPrior: PriorAcademicRecord) => PriorAcademicRecord
+  ) {
+    savePlanner((prev) => ({
+      ...prev,
+      prior: updater(prev.prior),
+    }));
   }
 
   function loadSamplePlan() {
-    setSemesters(INITIAL_SAMPLE_SEMESTERS);
-    setPrior({ enabled: false, completedCredits: 32, currentCgpa: 8.2 });
+    setCreditDrafts({});
+    setCompletedCreditsDraft(null);
+    setPriorCgpaDraft(null);
+    setTargetCgpaDraft(null);
+    setUpcomingCreditsDraft(null);
+    writeCgpaPlannerState({
+      version: 1,
+      semesters: INITIAL_SAMPLE_SEMESTERS,
+      prior: { enabled: false, completedCredits: 32, currentCgpa: 8.2 },
+      targetCgpa: 8.5,
+      upcomingCredits: 16,
+    });
   }
 
   function startBlankPlan() {
-    setSemesters([
-      {
-        id: getNextId("sem"),
-        name: "Semester 1",
-        courses: [
-          {
-            id: getNextId("course"),
-            code: "EE1101",
-            title: "Course 1",
-            credits: 4,
-            grade: "A",
-            included: true,
-          },
-        ],
-      },
-    ]);
-    setPrior({ enabled: false, completedCredits: 0, currentCgpa: 0 });
+    setCreditDrafts({});
+    setCompletedCreditsDraft(null);
+    setPriorCgpaDraft(null);
+    setTargetCgpaDraft(null);
+    setUpcomingCreditsDraft(null);
+    writeCgpaPlannerState({
+      version: 1,
+      semesters: [
+        {
+          id: getNextId("sem"),
+          name: "Semester 1",
+          courses: [
+            {
+              id: getNextId("course"),
+              code: "EE1101",
+              title: "Course 1",
+              credits: 4,
+              grade: "A",
+              included: true,
+            },
+          ],
+        },
+      ],
+      prior: { enabled: false, completedCredits: 0, currentCgpa: 0 },
+      targetCgpa: 8.5,
+      upcomingCredits: 16,
+    });
   }
 
   return (
@@ -251,16 +312,19 @@ export default function CgpaPlanner() {
                     min={0}
                     max={300}
                     step={1}
-                    value={prior.completedCredits}
-                    onChange={(e) =>
+                    value={completedCreditsDraft ?? String(prior.completedCredits)}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      setCompletedCreditsDraft(raw);
+                      if (raw.trim() === "") return;
+                      const num = Number(raw);
+                      if (!Number.isFinite(num)) return;
                       setPrior((prev) => ({
                         ...prev,
-                        completedCredits: Math.max(
-                          0,
-                          Number(e.target.value) || 0
-                        ),
-                      }))
-                    }
+                        completedCredits: Math.max(0, Math.min(300, num)),
+                      }));
+                    }}
+                    onBlur={() => setCompletedCreditsDraft(null)}
                     className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] px-3 py-2 text-sm font-semibold text-[var(--color-text-primary)] focus:border-[var(--color-border-focus)] focus:outline-none"
                   />
                 </div>
@@ -277,16 +341,19 @@ export default function CgpaPlanner() {
                     min={0}
                     max={10}
                     step={0.01}
-                    value={prior.currentCgpa}
-                    onChange={(e) =>
+                    value={priorCgpaDraft ?? String(prior.currentCgpa)}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      setPriorCgpaDraft(raw);
+                      if (raw.trim() === "") return;
+                      const num = Number(raw);
+                      if (!Number.isFinite(num)) return;
                       setPrior((prev) => ({
                         ...prev,
-                        currentCgpa: Math.min(
-                          10,
-                          Math.max(0, Number(e.target.value) || 0)
-                        ),
-                      }))
-                    }
+                        currentCgpa: Math.min(10, Math.max(0, num)),
+                      }));
+                    }}
+                    onBlur={() => setPriorCgpaDraft(null)}
                     className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] px-3 py-2 text-sm font-semibold text-[var(--color-text-primary)] focus:border-[var(--color-border-focus)] focus:outline-none"
                   />
                 </div>
@@ -394,22 +461,40 @@ export default function CgpaPlanner() {
                       </div>
 
                       <div className="flex items-center gap-2 sm:col-span-3">
-                        <label className="text-xs text-[var(--color-text-muted)]">
+                        <label
+                          htmlFor={`course-credits-${course.id}`}
+                          className="text-xs text-[var(--color-text-muted)]"
+                        >
                           Cr
                         </label>
                         <input
+                          id={`course-credits-${course.id}`}
                           type="number"
                           aria-label={`Credits for ${course.title}`}
                           min={0.5}
                           max={15}
                           step={0.5}
-                          value={course.credits}
-                          onChange={(e) =>
+                          value={
+                            creditDrafts[course.id] ?? String(course.credits)
+                          }
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            setCreditDrafts((prev) => ({
+                              ...prev,
+                              [course.id]: raw,
+                            }));
+                            if (raw.trim() === "") return;
+                            const parsed = Number(raw);
+                            if (!Number.isFinite(parsed)) return;
                             updateCourse(sem.id, course.id, {
-                              credits: Math.max(
-                                0,
-                                Number(e.target.value) || 0
-                              ),
+                              credits: Math.max(0.5, Math.min(15, parsed)),
+                            });
+                          }}
+                          onBlur={() =>
+                            setCreditDrafts((prev) => {
+                              const next = { ...prev };
+                              delete next[course.id];
+                              return next;
                             })
                           }
                           className="w-16 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2 py-1 text-sm font-semibold text-[var(--color-text-primary)] focus:border-[var(--color-border-focus)] focus:outline-none"
@@ -571,8 +656,19 @@ export default function CgpaPlanner() {
                   min={0}
                   max={10}
                   step={0.1}
-                  value={targetCgpa}
-                  onChange={(e) => setTargetCgpa(Number(e.target.value) || 0)}
+                  value={targetCgpaDraft ?? String(targetCgpa)}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setTargetCgpaDraft(raw);
+                    if (raw.trim() === "") return;
+                    const num = Number(raw);
+                    if (!Number.isFinite(num)) return;
+                    savePlanner((prev) => ({
+                      ...prev,
+                      targetCgpa: Math.max(0, Math.min(10, num)),
+                    }));
+                  }}
+                  onBlur={() => setTargetCgpaDraft(null)}
                   className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] px-2.5 py-1.5 text-sm font-semibold text-[var(--color-text-primary)] focus:border-[var(--color-border-focus)] focus:outline-none"
                 />
               </div>
@@ -589,10 +685,22 @@ export default function CgpaPlanner() {
                   min={1}
                   max={200}
                   step={1}
-                  value={upcomingCredits}
-                  onChange={(e) =>
-                    setUpcomingCredits(Number(e.target.value) || 0)
-                  }
+                  value={upcomingCreditsDraft ?? String(upcomingCredits)}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setUpcomingCreditsDraft(raw);
+                    if (raw.trim() === "") return;
+                    const num = Number(raw);
+                    if (!Number.isFinite(num)) return;
+                    savePlanner((prev) => ({
+                      ...prev,
+                      upcomingCredits: Math.max(
+                        1,
+                        Math.min(200, Math.round(num))
+                      ),
+                    }));
+                  }}
+                  onBlur={() => setUpcomingCreditsDraft(null)}
                   className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] px-2.5 py-1.5 text-sm font-semibold text-[var(--color-text-primary)] focus:border-[var(--color-border-focus)] focus:outline-none"
                 />
               </div>

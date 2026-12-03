@@ -18,8 +18,12 @@ import PracticeSetupView, {
   type PracticeSetupMode,
 } from "@/components/practice/PracticeSetupView";
 import {
+  clearInProgressExamDraft,
+  readInProgressExamDraft,
   reconcileMistakesFromAttempt,
+  subscribeInProgressExamDraft,
   toggleBookmarkedId,
+  type InProgressExamDraft,
 } from "@/lib/practiceStorage";
 import { getSupabaseClient } from "@/lib/supabase";
 import {
@@ -40,8 +44,10 @@ import {
 } from "@/services/quizService";
 import type {
   QuestionStatus,
+  QuestionType,
   QuizAttemptRecord,
   QuizFilterOptions,
+  QuizLevel,
   QuizQuestion,
   QuizSessionConfig,
   QuizUiTheme,
@@ -60,6 +66,11 @@ interface PracticeSimulatorInnerProps extends PracticeSimulatorClientProps {
   initialTopicParam: string | null;
   initialModeParam: string | null;
   initialTitleParam: string | null;
+  initialTypesParam: string | null;
+  initialLevelsParam: string | null;
+  initialCountParam: string | null;
+  initialTimerParam: string | null;
+  initialDrillParam: string | null;
 }
 
 const DEFAULT_FILTERS: QuizFilterOptions = {
@@ -80,6 +91,13 @@ const DEFAULT_FILTERS: QuizFilterOptions = {
   },
 };
 
+const VALID_TYPES: ReadonlyArray<QuestionType> = ["MCQ", "MSQ", "NAT"];
+const VALID_LEVELS: ReadonlyArray<QuizLevel> = [
+  "Foundation",
+  "Intermediate",
+  "Advanced",
+];
+
 const DEFAULT_CONFIG: QuizSessionConfig = {
   level: "All Levels",
   examType: "Engineering Mock",
@@ -88,39 +106,154 @@ const DEFAULT_CONFIG: QuizSessionConfig = {
   durationSec: 45 * 60,
 };
 
-function buildInitialConfig(
-  subjectParam: string | null,
-  topicParam: string | null,
-  modeParam: string | null,
-  titleParam: string | null
-): QuizSessionConfig {
-  const trimmedSubject = subjectParam?.trim() ?? "";
-  const trimmedTopic = topicParam?.trim() ?? "";
-  const resolvedMode = modeParam?.trim().toLowerCase() === "exam" ? "exam" : "practice";
-  const trimmedTitle = titleParam?.trim() ?? "";
+function parseCsvList(raw: string | null): string[] {
+  if (!raw) return [];
+  return raw
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+}
 
-  if (!trimmedSubject && !trimmedTopic && resolvedMode === "practice") {
-    return DEFAULT_CONFIG;
+function parsePositiveInt(raw: string | null): number | null {
+  if (!raw) return null;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed <= 0) return null;
+  return Math.round(parsed);
+}
+
+interface InitialSetupState {
+  config: QuizSessionConfig;
+  setupMode: PracticeSetupMode;
+  isSharedPreset: boolean;
+  autoDrillCount: number | null;
+}
+
+function buildInitialSetupState(props: {
+  subjectParam: string | null;
+  topicParam: string | null;
+  modeParam: string | null;
+  titleParam: string | null;
+  typesParam: string | null;
+  levelsParam: string | null;
+  countParam: string | null;
+  timerParam: string | null;
+  drillParam: string | null;
+}): InitialSetupState {
+  const subjectTokens = parseCsvList(props.subjectParam);
+  const matchedSubjects = subjectTokens
+    .map((token) =>
+      DEFAULT_FILTERS.subjects.find(
+        (s) => s.toLowerCase() === token.toLowerCase()
+      )
+    )
+    .filter((s): s is (typeof DEFAULT_FILTERS.subjects)[number] => Boolean(s));
+
+  const topicTokens = parseCsvList(props.topicParam);
+  const parsedTypes = parseCsvList(props.typesParam)
+    .map((t) => t.toUpperCase())
+    .filter((t): t is QuestionType =>
+      VALID_TYPES.includes(t as QuestionType)
+    );
+  const parsedLevels = parseCsvList(props.levelsParam)
+    .map(
+      (l) =>
+        VALID_LEVELS.find((vl) => vl.toLowerCase() === l.toLowerCase()) ?? null
+    )
+    .filter((l): l is QuizLevel => Boolean(l));
+
+  const parsedCount = parsePositiveInt(props.countParam);
+  const parsedTimer = parsePositiveInt(props.timerParam);
+  const isDrill =
+    props.drillParam === "1" ||
+    props.drillParam?.trim().toLowerCase() === "true";
+
+  const hasCustomParams =
+    parsedTypes.length > 0 ||
+    parsedLevels.length > 0 ||
+    parsedCount !== null ||
+    parsedTimer !== null;
+
+  const trimmedTitle = props.titleParam?.trim() ?? "";
+  const resolvedMode =
+    props.modeParam?.trim().toLowerCase() === "exam" || isDrill
+      ? props.modeParam?.trim().toLowerCase() === "practice"
+        ? "practice"
+        : "exam"
+      : "practice";
+
+  if (
+    matchedSubjects.length === 0 &&
+    topicTokens.length === 0 &&
+    resolvedMode === "practice" &&
+    !hasCustomParams &&
+    !isDrill
+  ) {
+    return {
+      config: DEFAULT_CONFIG,
+      setupMode: "standard",
+      isSharedPreset: false,
+      autoDrillCount: null,
+    };
   }
 
-  const matchedSubject = DEFAULT_FILTERS.subjects.find(
-    (s) => s.toLowerCase() === trimmedSubject.toLowerCase()
-  );
+  const subjects =
+    matchedSubjects.length > 0
+      ? Array.from(new Set(matchedSubjects))
+      : DEFAULT_FILTERS.subjects;
+  const durationMin = isDrill
+    ? Math.max(1, Math.min(180, parsedTimer ?? 15))
+    : parsedTimer !== null
+    ? Math.max(1, Math.min(180, parsedTimer))
+    : resolvedMode === "exam"
+    ? 30
+    : 25;
+
+  const questionCount = isDrill
+    ? Math.max(1, Math.min(50, parsedCount ?? 10))
+    : parsedCount !== null
+    ? Math.max(1, Math.min(50, parsedCount))
+    : undefined;
+
+  const useCustomBuilder = hasCustomParams || isDrill;
 
   return {
-    level: "All Levels",
-    examType: trimmedTopic ? "Custom Practice" : "Engineering Mock",
-    subjects: matchedSubject ? [matchedSubject] : DEFAULT_FILTERS.subjects,
-    topics: trimmedTopic ? [trimmedTopic] : undefined,
-    mode: resolvedMode,
-    durationSec: resolvedMode === "exam" ? 30 * 60 : 25 * 60,
-    title:
-      trimmedTitle ||
-      (trimmedTopic
-        ? `Topic Drill: ${trimmedTopic}`
-        : matchedSubject && resolvedMode === "exam"
-        ? `Timed Test: ${matchedSubject}`
-        : undefined),
+    config: {
+      level: "All Levels",
+      examType:
+        useCustomBuilder || topicTokens.length > 0
+          ? "Custom Practice"
+          : "Engineering Mock",
+      subjects,
+      topics: topicTokens.length > 0 ? topicTokens : undefined,
+      levels: useCustomBuilder
+        ? parsedLevels.length > 0
+          ? parsedLevels
+          : [...VALID_LEVELS]
+        : undefined,
+      questionTypes: useCustomBuilder
+        ? parsedTypes.length > 0
+          ? parsedTypes
+          : [...VALID_TYPES]
+        : undefined,
+      shuffle: useCustomBuilder ? true : undefined,
+      questionCount,
+      mode: resolvedMode,
+      durationSec: durationMin * 60,
+      title:
+        trimmedTitle ||
+        (topicTokens.length > 0
+          ? isDrill
+            ? `10-Min Drill: ${topicTokens[0]}`
+            : `Topic Drill: ${topicTokens[0]}`
+          : isDrill && subjects.length === 1
+          ? `10-Min Practice Drill: ${subjects[0]}`
+          : subjects.length === 1 && resolvedMode === "exam"
+          ? `Timed Test: ${subjects[0]}`
+          : undefined),
+    },
+    setupMode: hasCustomParams ? "custom" : "standard",
+    isSharedPreset: !isDrill && hasCustomParams,
+    autoDrillCount: isDrill ? questionCount ?? 10 : null,
   };
 }
 
@@ -144,32 +277,51 @@ function PracticeSimulatorInner({
   initialTopicParam,
   initialModeParam,
   initialTitleParam,
+  initialTypesParam,
+  initialLevelsParam,
+  initialCountParam,
+  initialTimerParam,
+  initialDrillParam,
 }: PracticeSimulatorInnerProps) {
-  const initialConfig = useMemo(
+  const initialSetup = useMemo(
     () =>
-      buildInitialConfig(
-        initialSubjectParam,
-        initialTopicParam,
-        initialModeParam,
-        initialTitleParam
-      ),
+      buildInitialSetupState({
+        subjectParam: initialSubjectParam,
+        topicParam: initialTopicParam,
+        modeParam: initialModeParam,
+        titleParam: initialTitleParam,
+        typesParam: initialTypesParam,
+        levelsParam: initialLevelsParam,
+        countParam: initialCountParam,
+        timerParam: initialTimerParam,
+        drillParam: initialDrillParam,
+      }),
     [
       initialSubjectParam,
       initialTopicParam,
       initialModeParam,
       initialTitleParam,
+      initialTypesParam,
+      initialLevelsParam,
+      initialCountParam,
+      initialTimerParam,
+      initialDrillParam,
     ]
   );
 
   const [stage, setStage] = useState<SimulatorStage>("setup");
-  const [setupMode, setSetupMode] = useState<PracticeSetupMode>("standard");
+  const [setupMode, setSetupMode] = useState<PracticeSetupMode>(
+    initialSetup.setupMode
+  );
   const [filters, setFilters] = useState<QuizFilterOptions>(DEFAULT_FILTERS);
-  const [config, setConfig] = useState<QuizSessionConfig>(initialConfig);
+  const [config, setConfig] = useState<QuizSessionConfig>(initialSetup.config);
   const [matchedQuestions, setMatchedQuestions] = useState<QuizQuestion[]>([]);
   const [activeExamQuestions, setActiveExamQuestions] = useState<
     QuizQuestion[]
   >([]);
   const [activeAttemptId, setActiveAttemptId] = useState<string | null>(null);
+  const [activeExamDraft, setActiveExamDraft] =
+    useState<InProgressExamDraft | null>(null);
   const [activeAttempt, setActiveAttempt] = useState<QuizAttemptRecord | null>(
     null
   );
@@ -182,12 +334,20 @@ function PracticeSimulatorInner({
   const [dataMode, setDataMode] = useState<"supabase" | "local">("local");
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isStartingExam, setIsStartingExam] = useState<boolean>(false);
+  const [isResumingDraft, setIsResumingDraft] = useState<boolean>(false);
   const [isSubmittingExam, setIsSubmittingExam] = useState<boolean>(false);
   const [examSessionKey, setExamSessionKey] = useState<number>(1);
   const [bookmarkedIds, setBookmarkedIds] = useState<string[]>([]);
   const [mistakeIds, setMistakeIds] = useState<string[]>([]);
-  const configRef = useRef<QuizSessionConfig>(initialConfig);
+  const configRef = useRef<QuizSessionConfig>(initialSetup.config);
   const lastAuthUserIdRef = useRef<string | null | undefined>(undefined);
+  const autoLaunchedDrillRef = useRef<boolean>(false);
+
+  const inProgressDraft = useSyncExternalStore<InProgressExamDraft | null>(
+    subscribeInProgressExamDraft,
+    readInProgressExamDraft,
+    () => null
+  );
 
   useEffect(() => {
     configRef.current = config;
@@ -221,8 +381,43 @@ function PracticeSimulatorInner({
       setBookmarkedIds(studyState.bookmarkedIds);
       setMistakeIds(studyState.mistakeIds);
       setIsLoading(false);
+
+      if (
+        initialSetup.autoDrillCount !== null &&
+        !autoLaunchedDrillRef.current &&
+        initialQuestions.length > 0
+      ) {
+        autoLaunchedDrillRef.current = true;
+        const drillCount = Math.max(
+          1,
+          Math.min(initialSetup.autoDrillCount, initialQuestions.length)
+        );
+        const drillQuestions = shuffleQuestions(initialQuestions).slice(
+          0,
+          drillCount
+        );
+        const drillConfig: QuizSessionConfig = {
+          ...targetConfig,
+          examType: "Custom Practice",
+          questionCount: drillCount,
+          shuffle: true,
+          questionIds: drillQuestions.map((q) => q.id),
+        };
+        const { attemptId, mode: attemptMode } = await startQuizAttempt(
+          drillQuestions.map((q) => q.id)
+        );
+        if (isCancelled?.()) return;
+        clearInProgressExamDraft();
+        setDataMode(attemptMode);
+        setConfig(drillConfig);
+        setActiveExamQuestions(drillQuestions);
+        setActiveAttemptId(attemptId);
+        setActiveExamDraft(null);
+        setExamSessionKey((k) => k + 1);
+        setStage("exam");
+      }
     },
-    []
+    [initialSetup.autoDrillCount]
   );
 
   const uiTheme = useSyncExternalStore<QuizUiTheme>(
@@ -259,7 +454,7 @@ function PracticeSimulatorInner({
         lastAuthUserIdRef.current = null;
       }
 
-      await hydrateSimulatorState(initialConfig, () => !active);
+      await hydrateSimulatorState(initialSetup.config, () => !active);
     })();
 
     if (!supabase) {
@@ -282,7 +477,7 @@ function PracticeSimulatorInner({
       active = false;
       subscription.unsubscribe();
     };
-  }, [hydrateSimulatorState, initialConfig]);
+  }, [hydrateSimulatorState, initialSetup.config]);
 
   // Re-fetch matching questions whenever Stage 1 setup filters change
   async function handleConfigChange(nextConfig: QuizSessionConfig) {
@@ -377,7 +572,9 @@ function PracticeSimulatorInner({
       const { attemptId, mode } = await startQuizAttempt(
         activeExamQuestions.map((q) => q.id)
       );
+      clearInProgressExamDraft();
       setActiveAttemptId(attemptId);
+      setActiveExamDraft(null);
       setDataMode(mode);
       setExamSessionKey((k) => k + 1);
       setStage("exam");
@@ -387,13 +584,42 @@ function PracticeSimulatorInner({
     }
   }
 
+  async function handleResumeDraft() {
+    if (!inProgressDraft || isResumingDraft) return;
+    setIsResumingDraft(true);
+    try {
+      const loaded = await fetchQuestionsByIds(
+        inProgressDraft.questionIds,
+        inProgressDraft.attemptId ?? undefined
+      );
+      if (loaded.length === 0) {
+        clearInProgressExamDraft();
+        return;
+      }
+      handleChangeUiTheme(inProgressDraft.uiTheme);
+      setConfig(inProgressDraft.config);
+      setActiveExamQuestions(loaded);
+      setActiveAttemptId(inProgressDraft.attemptId);
+      setActiveExamDraft(inProgressDraft);
+      setExamSessionKey((k) => k + 1);
+      setStage("exam");
+      scrollPageTop();
+    } finally {
+      setIsResumingDraft(false);
+    }
+  }
+
+  function handleDiscardDraft() {
+    clearInProgressExamDraft();
+  }
+
   async function handleSubmitExam(payload: {
     answers: Record<string, UserAnswer>;
     timeSpentMap: Record<string, number>;
     statusMap: Record<string, QuestionStatus>;
     totalTimeSec: number;
-  }) {
-    if (isSubmittingExam) return;
+  }): Promise<boolean> {
+    if (isSubmittingExam) return false;
     setIsSubmittingExam(true);
     try {
       const { record, reviewQuestions, history, mode } =
@@ -407,6 +633,7 @@ function PracticeSimulatorInner({
           totalTimeSec: payload.totalTimeSec,
         });
 
+      clearInProgressExamDraft();
       const updatedMistakes = reconcileMistakesFromAttempt(record.details);
       setDataMode(mode);
       setAttemptHistory(history);
@@ -415,9 +642,13 @@ function PracticeSimulatorInner({
       setActiveAttempt(record);
       setActiveReviewQuestions(reviewQuestions);
       setActiveAttemptId(null);
+      setActiveExamDraft(null);
       setIsPastAttemptReview(false);
       setStage("analytics");
       scrollPageTop();
+      return true;
+    } catch {
+      return false;
     } finally {
       setIsSubmittingExam(false);
     }
@@ -434,26 +665,39 @@ function PracticeSimulatorInner({
   }
 
   async function handleRetakeIncorrectOnly(incorrectIds: string[]) {
-    if (incorrectIds.length === 0) return;
-    const retakeConfig: QuizSessionConfig = {
-      ...config,
-      level: "All Levels",
-      examType: "Custom Practice",
-      questionIds: incorrectIds,
-      durationSec: Math.max(5, incorrectIds.length * 2) * 60,
-      title: `Retake Incorrect (${incorrectIds.length} ${
-        incorrectIds.length === 1 ? "Question" : "Questions"
-      })`,
-    };
-    const retakeQuestions = await fetchQuizQuestions(retakeConfig);
-    if (retakeQuestions.length === 0) return;
+    if (incorrectIds.length === 0 || isStartingExam) return;
+    setIsStartingExam(true);
+    try {
+      const retakeConfig: QuizSessionConfig = {
+        ...config,
+        level: "All Levels",
+        examType: "Custom Practice",
+        mode: "practice",
+        questionIds: incorrectIds,
+        durationSec: Math.max(5, incorrectIds.length * 2) * 60,
+        title: `Wrong Questions Re-Test (${incorrectIds.length} ${
+          incorrectIds.length === 1 ? "Question" : "Questions"
+        })`,
+      };
+      const retakeQuestions = await fetchQuizQuestions(retakeConfig);
+      if (retakeQuestions.length === 0) return;
 
-    setConfig(retakeConfig);
-    setMatchedQuestions(retakeQuestions);
-    setActiveExamQuestions(retakeQuestions);
-    setActiveAttemptId(null);
-    setStage("instructions");
-    scrollPageTop();
+      const { attemptId, mode } = await startQuizAttempt(
+        retakeQuestions.map((q) => q.id)
+      );
+      clearInProgressExamDraft();
+      setDataMode(mode);
+      setConfig(retakeConfig);
+      setMatchedQuestions(retakeQuestions);
+      setActiveExamQuestions(retakeQuestions);
+      setActiveAttemptId(attemptId);
+      setActiveExamDraft(null);
+      setExamSessionKey((k) => k + 1);
+      setStage("exam");
+      scrollPageTop();
+    } finally {
+      setIsStartingExam(false);
+    }
   }
 
   function handleToggleBookmark(questionId: string) {
@@ -541,6 +785,8 @@ function PracticeSimulatorInner({
         questions={activeExamQuestions}
         uiTheme={uiTheme}
         bookmarkedIds={bookmarkedIds}
+        attemptId={activeAttemptId}
+        initialDraft={activeExamDraft}
         isSubmitting={isSubmittingExam}
         onChangeUiTheme={handleChangeUiTheme}
         onToggleBookmark={handleToggleBookmark}
@@ -569,11 +815,18 @@ function PracticeSimulatorInner({
             mistakeCount={mistakeIds.length}
             dataMode={dataMode}
             isLoading={isLoading}
+            inProgressDraft={inProgressDraft}
+            isResumingDraft={isResumingDraft}
+            isSharedPreset={initialSetup.isSharedPreset}
             onChangeSetupMode={handleChangeSetupMode}
             onChangeConfig={handleConfigChange}
             onChangeUiTheme={handleChangeUiTheme}
             onContinueToInstructions={handleContinueToInstructions}
             onLaunchCustomMock={handleLaunchCustomMock}
+            onResumeDraft={() => {
+              void handleResumeDraft();
+            }}
+            onDiscardDraft={handleDiscardDraft}
             onStartBookmarkedPractice={handleStartBookmarkedPractice}
             onStartMistakeNotebook={handleStartMistakeNotebook}
             onInspectAttempt={handleInspectAttempt}
@@ -622,14 +875,24 @@ function PracticeSimulatorWithSearchParams(props: PracticeSimulatorClientProps) 
   const topicParam = searchParams.get("topic");
   const modeParam = searchParams.get("mode");
   const titleParam = searchParams.get("title");
+  const typesParam = searchParams.get("types");
+  const levelsParam = searchParams.get("levels");
+  const countParam = searchParams.get("count");
+  const timerParam = searchParams.get("timer");
+  const drillParam = searchParams.get("drill");
   return (
     <PracticeSimulatorInner
-      key={`${subjectParam ?? ""}|${topicParam ?? ""}|${modeParam ?? ""}|${titleParam ?? ""}`}
+      key={`${subjectParam ?? ""}|${topicParam ?? ""}|${modeParam ?? ""}|${titleParam ?? ""}|${typesParam ?? ""}|${levelsParam ?? ""}|${countParam ?? ""}|${timerParam ?? ""}|${drillParam ?? ""}`}
       {...props}
       initialSubjectParam={subjectParam}
       initialTopicParam={topicParam}
       initialModeParam={modeParam}
       initialTitleParam={titleParam}
+      initialTypesParam={typesParam}
+      initialLevelsParam={levelsParam}
+      initialCountParam={countParam}
+      initialTimerParam={timerParam}
+      initialDrillParam={drillParam}
     />
   );
 }
@@ -646,6 +909,11 @@ export default function PracticeSimulatorClient(
           initialTopicParam={null}
           initialModeParam={null}
           initialTitleParam={null}
+          initialTypesParam={null}
+          initialLevelsParam={null}
+          initialCountParam={null}
+          initialTimerParam={null}
+          initialDrillParam={null}
         />
       }
     >

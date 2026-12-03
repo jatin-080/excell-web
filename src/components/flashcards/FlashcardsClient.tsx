@@ -9,6 +9,7 @@ import {
 import { useSearchParams } from "next/navigation";
 import {
   Suspense,
+  type CSSProperties,
   useCallback,
   useEffect,
   useMemo,
@@ -18,24 +19,36 @@ import {
 import MathText from "@/components/MathText";
 import { EXEC_EASE, EXEC_SPRING } from "@/components/MotionPrimitives";
 import {
+  copyTextWithFallback,
+  normalizeFormulaForCopy,
+} from "@/lib/clipboard";
+import {
   FLASHCARD_SUBJECTS,
   FLASHCARDS,
   type FlashcardItem,
   type FlashcardSubject,
 } from "@/data/flashcards";
 import {
-  EMPTY_FLASHCARD_MASTERY,
+  EMPTY_FLASHCARD_PROGRESS,
+  FLASHCARD_DAILY_GOAL_TARGET,
   clearFlashcardMastery,
-  readFlashcardMastery,
+  getLeitnerIntervalLabel,
+  getTodayDateString,
+  isCardDueToday,
+  readFlashcardDailyReview,
+  readFlashcardProgress,
+  recordCardRating,
+  subscribeFlashcardDailyReview,
   subscribeFlashcardMastery,
-  writeFlashcardMastery,
-  type FlashcardMasteryMap,
+  type FlashcardDailyReview,
   type FlashcardMasteryStatus,
+  type FlashcardProgressMap,
 } from "@/lib/flashcardStorage";
 
-type SubjectFilter = "All" | FlashcardSubject | "Review Queue";
+type SubjectFilter = "All" | "Due Today" | FlashcardSubject | "Review Queue";
 
 const emptySubscribe = () => () => {};
+const EMPTY_DAILY: FlashcardDailyReview = { date: "", reviewedCount: 0 };
 
 function shuffleArray<T>(items: ReadonlyArray<T>): T[] {
   const copy = [...items];
@@ -80,6 +93,7 @@ function FlashcardsInner({ initialSubject }: { initialSubject: SubjectFilter }) 
   const [currentIndex, setCurrentIndex] = useState<number>(0);
   const [slideDirection, setSlideDirection] = useState<number>(1);
   const [isFlipped, setIsFlipped] = useState<boolean>(false);
+  const [copiedCardId, setCopiedCardId] = useState<string | null>(null);
 
   const isLoaded = useSyncExternalStore(
     emptySubscribe,
@@ -87,28 +101,50 @@ function FlashcardsInner({ initialSubject }: { initialSubject: SubjectFilter }) 
     () => false
   );
 
-  const masteryMap = useSyncExternalStore(
+  const progressMap = useSyncExternalStore<FlashcardProgressMap>(
     subscribeFlashcardMastery,
-    readFlashcardMastery,
-    () => EMPTY_FLASHCARD_MASTERY
+    readFlashcardProgress,
+    () => EMPTY_FLASHCARD_PROGRESS
+  );
+
+  const dailyReview = useSyncExternalStore<FlashcardDailyReview>(
+    subscribeFlashcardDailyReview,
+    readFlashcardDailyReview,
+    () => EMPTY_DAILY
+  );
+
+  const todayYmd = isLoaded ? getTodayDateString() : "";
+
+  const dueTodayCount = useMemo(
+    () =>
+      isLoaded
+        ? FLASHCARDS.filter((c) => isCardDueToday(progressMap[c.id], todayYmd))
+            .length
+        : FLASHCARDS.length,
+    [isLoaded, progressMap, todayYmd]
   );
 
   const reviewAgainCount = useMemo(
     () =>
-      FLASHCARDS.filter((c) => masteryMap[c.id] === "review_again").length,
-    [masteryMap]
+      FLASHCARDS.filter((c) => progressMap[c.id]?.status === "review_again")
+        .length,
+    [progressMap]
   );
 
   const gotItCount = useMemo(
-    () => FLASHCARDS.filter((c) => masteryMap[c.id] === "got_it").length,
-    [masteryMap]
+    () =>
+      FLASHCARDS.filter((c) => progressMap[c.id]?.status === "got_it").length,
+    [progressMap]
   );
 
   const filteredDeck: FlashcardItem[] = useMemo(() => {
     const base = FLASHCARDS.filter((card) => {
       if (subjectFilter === "All") return true;
+      if (subjectFilter === "Due Today") {
+        return !isLoaded || isCardDueToday(progressMap[card.id], todayYmd);
+      }
       if (subjectFilter === "Review Queue") {
-        return masteryMap[card.id] === "review_again";
+        return progressMap[card.id]?.status === "review_again";
       }
       return card.subject === subjectFilter;
     });
@@ -117,7 +153,7 @@ function FlashcardsInner({ initialSubject }: { initialSubject: SubjectFilter }) 
       return base;
     }
     return shuffleArray(base);
-  }, [subjectFilter, masteryMap, shuffleOn, shuffleSeed]);
+  }, [subjectFilter, progressMap, isLoaded, todayYmd, shuffleOn, shuffleSeed]);
 
   const safeIndex =
     filteredDeck.length === 0
@@ -221,11 +257,7 @@ function FlashcardsInner({ initialSubject }: { initialSubject: SubjectFilter }) 
 
   function handleMarkMastery(status: FlashcardMasteryStatus) {
     if (!activeCard) return;
-    const nextMap: FlashcardMasteryMap = {
-      ...masteryMap,
-      [activeCard.id]: status,
-    };
-    writeFlashcardMastery(nextMap);
+    recordCardRating(activeCard.id, status);
 
     if (filteredDeck.length > 1) {
       setSlideDirection(1);
@@ -238,7 +270,7 @@ function FlashcardsInner({ initialSubject }: { initialSubject: SubjectFilter }) 
 
   function handleResetMastery() {
     clearFlashcardMastery();
-    if (subjectFilter === "Review Queue") {
+    if (subjectFilter === "Review Queue" || subjectFilter === "Due Today") {
       setSubjectFilter("All");
     }
     setSlideDirection(-1);
@@ -246,11 +278,40 @@ function FlashcardsInner({ initialSubject }: { initialSubject: SubjectFilter }) 
     setIsFlipped(false);
   }
 
+  function handleCopyFormula(card: FlashcardItem) {
+    const text = normalizeFormulaForCopy(card.formulaRule);
+    void copyTextWithFallback(text).then((copied) => {
+      if (!copied) return;
+      setCopiedCardId(card.id);
+      window.setTimeout(() => {
+        setCopiedCardId((cur) => (cur === card.id ? null : cur));
+      }, 1800);
+    });
+  }
+
+  function handlePrintTwoColFormulaSheet() {
+    if (typeof document === "undefined" || typeof window === "undefined") return;
+    document.documentElement.dataset.printMode = "formula-sheet-2col";
+    const cleanup = () => {
+      delete document.documentElement.dataset.printMode;
+      window.removeEventListener("afterprint", cleanup);
+    };
+    window.addEventListener("afterprint", cleanup, { once: true });
+    window.requestAnimationFrame(() => {
+      window.print();
+      window.setTimeout(cleanup, 1500);
+    });
+  }
+
   const masteryPct = Math.round((gotItCount / FLASHCARDS.length) * 100);
-  const currentMastery = activeCard ? masteryMap[activeCard.id] : undefined;
+  const currentEntry = activeCard ? progressMap[activeCard.id] : undefined;
+  const currentMastery = currentEntry?.status;
+  const currentIntervalLabel = getLeitnerIntervalLabel(currentEntry);
+  const dailyCount = isLoaded ? dailyReview.reviewedCount : 0;
 
   return (
     <div className="mx-auto w-full max-w-[1800px] px-4 py-8 sm:px-6 sm:py-10 lg:px-10 xl:px-12">
+      <div data-print-hide-on-formula-sheet="true">
       {/* Header */}
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
@@ -287,15 +348,23 @@ function FlashcardsInner({ initialSubject }: { initialSubject: SubjectFilter }) 
             className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[var(--color-bg-muted)]"
           >
             <motion.div
-              className="h-full w-full rounded-full bg-[var(--color-accent)]"
-              style={{ transformOrigin: "left center" }}
-              initial={{ scaleX: 0 }}
-              animate={{ scaleX: isLoaded ? masteryPct / 100 : 0 }}
+              data-print-bar="true"
+              className="h-full rounded-full bg-[var(--color-accent)]"
+              style={
+                {
+                  "--print-width": `${isLoaded ? masteryPct : 0}%`,
+                } as CSSProperties
+              }
+              initial={{ width: "0%" }}
+              animate={{ width: `${isLoaded ? masteryPct : 0}%` }}
               transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
             />
           </div>
           <div className="mt-2 flex items-center justify-between text-[0.7rem] text-[var(--color-text-muted)]">
-            <span>{isLoaded ? reviewAgainCount : 0} marked for review</span>
+            <span>
+              Daily goal: {dailyCount}/{FLASHCARD_DAILY_GOAL_TARGET} ·{" "}
+              {isLoaded ? reviewAgainCount : 0} review
+            </span>
             {isLoaded && (gotItCount > 0 || reviewAgainCount > 0) && (
               <button
                 type="button"
@@ -331,6 +400,28 @@ function FlashcardsInner({ initialSubject }: { initialSubject: SubjectFilter }) 
                 />
               )}
               <span className="relative z-10">All ({FLASHCARDS.length})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleSelectFilter("Due Today")}
+              className={`relative cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                subjectFilter === "Due Today"
+                  ? "border-[var(--color-accent)] text-white"
+                  : "border-[var(--color-accent)]/35 bg-[var(--color-accent-light)]/75 text-[var(--color-accent)] hover:border-[var(--color-accent)]"
+              }`}
+            >
+              {subjectFilter === "Due Today" && (
+                <motion.span
+                  layoutId="flashcard-subject-pill"
+                  transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
+                  aria-hidden="true"
+                  className="absolute inset-0 rounded-[7px] bg-[var(--color-accent)]"
+                />
+              )}
+              <span className="relative z-10">
+                Due Today ({dueTodayCount})
+              </span>
             </button>
 
             {FLASHCARD_SUBJECTS.map((subj) => {
@@ -383,7 +474,16 @@ function FlashcardsInner({ initialSubject }: { initialSubject: SubjectFilter }) 
           </div>
         </LayoutGroup>
 
-        <div className="flex items-center justify-between gap-2 lg:justify-end">
+        <div className="flex flex-wrap items-center justify-between gap-2 lg:justify-end">
+          <button
+            type="button"
+            disabled={filteredDeck.length === 0}
+            onClick={handlePrintTwoColFormulaSheet}
+            className="cursor-pointer rounded-lg border border-[var(--color-accent)] bg-[var(--color-accent-light)] px-3 py-1.5 text-xs font-semibold text-[var(--color-accent)] transition-colors hover:bg-[var(--color-accent)] hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Print 2-Col Formula Sheet
+          </button>
+
           <button
             type="button"
             aria-pressed={shuffleOn}
@@ -436,9 +536,12 @@ function FlashcardsInner({ initialSubject }: { initialSubject: SubjectFilter }) 
         <div className="mx-auto max-w-3xl space-y-5">
           {/* Card Status Meta */}
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--color-text-secondary)]">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono font-semibold text-[var(--color-text-primary)]">
                 Card {safeIndex + 1} of {filteredDeck.length}
+              </span>
+              <span className="rounded-full border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2 py-0.5 text-[0.68rem] font-semibold text-[var(--color-text-secondary)]">
+                Leitner: {currentIntervalLabel}
               </span>
               {currentMastery === "got_it" && (
                 <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[0.68rem] font-semibold text-emerald-800">
@@ -583,7 +686,7 @@ function FlashcardsInner({ initialSubject }: { initialSubject: SubjectFilter }) 
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-between border-t border-[var(--color-border)] pt-3 text-xs text-[var(--color-text-muted)]">
+                      <div className="flex items-center justify-between gap-2 border-t border-[var(--color-border)] pt-3 text-xs text-[var(--color-text-muted)]">
                         <span>Tap card or press Space to flip back</span>
                         <span className="font-semibold text-[var(--color-accent)]">
                           Show Concept ↺
@@ -598,7 +701,7 @@ function FlashcardsInner({ initialSubject }: { initialSubject: SubjectFilter }) 
 
           {/* Controls: Prev / Mastery Buttons / Next */}
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={goToPrev}
@@ -612,6 +715,15 @@ function FlashcardsInner({ initialSubject }: { initialSubject: SubjectFilter }) 
                 className="flex-1 cursor-pointer rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-4 py-2 text-xs font-semibold text-[var(--color-text-primary)] hover:border-[var(--color-accent)] sm:flex-none"
               >
                 Next →
+              </button>
+              <button
+                type="button"
+                onClick={() => handleCopyFormula(activeCard)}
+                className="cursor-pointer rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--color-text-secondary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
+              >
+                {copiedCardId === activeCard.id
+                  ? "Copied ✓"
+                  : "Copy Formula"}
               </button>
             </div>
 
@@ -642,6 +754,38 @@ function FlashcardsInner({ initialSubject }: { initialSubject: SubjectFilter }) 
           </div>
         </div>
       )}
+      </div>
+
+      {/* Printable 2-Column A4 Night-Before-Exam Flashcard Formula Sheet */}
+      <section
+        data-formula-sheet-print="true"
+        aria-hidden="true"
+        className="hidden"
+      >
+        <div className="mb-3 border-b border-slate-300 pb-2">
+          <h2 className="m-0 text-base font-bold text-slate-900">
+            EXCELL Flashcard Formula Sheet ({subjectFilter})
+          </h2>
+          <p className="m-0 text-[11px] text-slate-600">
+            {filteredDeck.length} cards compiled in compact 2-column A4 layout
+          </p>
+        </div>
+        <div className="formula-sheet-2col-grid">
+          {filteredDeck.map((card) => (
+            <div key={`print-${card.id}`} className="formula-sheet-card">
+              <div className="font-semibold text-slate-900">
+                {card.subject} · {card.topic}
+              </div>
+              <div className="mt-0.5 text-slate-900">
+                <MathText text={card.formulaRule} />
+              </div>
+              <div className="mt-0.5 text-[10px] text-slate-600">
+                <MathText text={card.quickNote} inline />
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }

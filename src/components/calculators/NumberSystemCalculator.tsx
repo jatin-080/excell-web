@@ -128,6 +128,7 @@ export default function NumberSystemCalculator() {
               inputMode="text"
               value={decimalValue}
               onFocus={() => {
+                setInputError(null);
                 setActiveEditBase(10);
                 setDraftText(formatted.decimal);
               }}
@@ -152,6 +153,7 @@ export default function NumberSystemCalculator() {
               type="text"
               value={hexValue}
               onFocus={() => {
+                setInputError(null);
                 setActiveEditBase(16);
                 setDraftText(formatted.hex);
               }}
@@ -176,6 +178,7 @@ export default function NumberSystemCalculator() {
               type="text"
               value={binaryValue}
               onFocus={() => {
+                setInputError(null);
                 setActiveEditBase(2);
                 setDraftText(formatted.binary);
               }}
@@ -200,6 +203,7 @@ export default function NumberSystemCalculator() {
               type="text"
               value={octalValue}
               onFocus={() => {
+                setInputError(null);
                 setActiveEditBase(8);
                 setDraftText(formatted.octal);
               }}

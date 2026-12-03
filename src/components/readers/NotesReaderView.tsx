@@ -6,6 +6,10 @@ import { useEffect, useRef, useState } from "react";
 import MathText from "@/components/MathText";
 import { EXEC_SPRING } from "@/components/MotionPrimitives";
 import type { SubjectNoteItem, SubjectRecord } from "@/data/subjects";
+import {
+  copyTextWithFallback,
+  normalizeFormulaForCopy,
+} from "@/lib/clipboard";
 
 export interface NotesReaderViewProps {
   subject: SubjectRecord;
@@ -24,8 +28,34 @@ export default function NotesReaderView({
     activeNote.sections[0]?.id ?? ""
   );
   const [readProgress, setReadProgress] = useState<number>(0);
+  const [copiedFormulaKey, setCopiedFormulaKey] = useState<string | null>(null);
 
   const articleRef = useRef<HTMLDivElement | null>(null);
+
+  function handleCopyFormula(key: string, formulaText: string) {
+    const cleaned = normalizeFormulaForCopy(formulaText);
+    void copyTextWithFallback(cleaned).then((copied) => {
+      if (!copied) return;
+      setCopiedFormulaKey(key);
+      window.setTimeout(() => {
+        setCopiedFormulaKey((cur) => (cur === key ? null : cur));
+      }, 1800);
+    });
+  }
+
+  function handlePrintTwoColFormulaSheet() {
+    if (typeof document === "undefined" || typeof window === "undefined") return;
+    document.documentElement.dataset.printMode = "formula-sheet-2col";
+    const cleanup = () => {
+      delete document.documentElement.dataset.printMode;
+      window.removeEventListener("afterprint", cleanup);
+    };
+    window.addEventListener("afterprint", cleanup, { once: true });
+    window.requestAnimationFrame(() => {
+      window.print();
+      window.setTimeout(cleanup, 1500);
+    });
+  }
 
   const streamLabel =
     subject.streamSlug === "electronics-engineering" ? "ECE" : "EEE";
@@ -148,6 +178,7 @@ export default function NotesReaderView({
       </div>
 
       <div className="mx-auto w-full max-w-[1800px] px-4 py-8 sm:px-6 sm:py-10 lg:px-10 xl:px-12">
+        <div data-print-hide-on-formula-sheet="true">
         {/* Top Navigation & Print Trigger */}
         <nav
           aria-label="Unit notes navigation"
@@ -177,6 +208,13 @@ export default function NotesReaderView({
             >
               View Subject PYQs
             </Link>
+            <button
+              type="button"
+              onClick={handlePrintTwoColFormulaSheet}
+              className="cursor-pointer rounded-lg border border-[var(--color-accent)] bg-[var(--color-accent-light)] px-3 py-1.5 text-xs font-semibold text-[var(--color-accent)] transition-colors hover:bg-[var(--color-accent)] hover:text-white"
+            >
+              Print 2-Col Formula Sheet
+            </button>
             <button
               type="button"
               onClick={() => window.print()}
@@ -426,14 +464,28 @@ export default function NotesReaderView({
                 </div>
 
                 <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
-                  {activeNote.keyFormulas.map((formula, idx) => (
-                    <div
-                      key={idx}
-                      className="rounded-lg border border-[var(--color-border)] border-l-4 border-l-[var(--color-accent)] bg-[var(--color-bg-base)] px-3.5 py-2.5 text-sm text-[var(--color-text-primary)]"
-                    >
-                      <MathText text={formula} />
-                    </div>
-                  ))}
+                  {activeNote.keyFormulas.map((formula, idx) => {
+                    const copyKey = `key-${activeNote.id}-${idx}`;
+                    return (
+                      <div
+                        key={idx}
+                        className="flex items-start justify-between gap-2 rounded-lg border border-[var(--color-border)] border-l-4 border-l-[var(--color-accent)] bg-[var(--color-bg-base)] px-3.5 py-2.5 text-sm text-[var(--color-text-primary)]"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <MathText text={formula} />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyFormula(copyKey, formula)}
+                          className="shrink-0 cursor-pointer rounded border border-[var(--color-border)] bg-white px-2 py-0.5 text-[0.68rem] font-semibold text-[var(--color-text-secondary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)] print:hidden"
+                        >
+                          {copiedFormulaKey === copyKey
+                            ? "Copied ✓"
+                            : "Copy Formula"}
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               </section>
 
@@ -459,11 +511,25 @@ export default function NotesReaderView({
 
                   {section.formula && (
                     <div className="mt-4 rounded-xl border border-[var(--color-accent)]/35 bg-[var(--color-accent-light)]/30 p-4">
-                      {section.formulaTitle && (
-                        <div className="mb-1.5 text-[0.7rem] font-bold tracking-wider text-[var(--color-accent)] uppercase">
-                          {section.formulaTitle}
+                      <div className="mb-1.5 flex items-center justify-between gap-2">
+                        <div className="text-[0.7rem] font-bold tracking-wider text-[var(--color-accent)] uppercase">
+                          {section.formulaTitle ?? "Formula"}
                         </div>
-                      )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleCopyFormula(
+                              `sec-${section.id}`,
+                              section.formula ?? ""
+                            )
+                          }
+                          className="cursor-pointer rounded border border-[var(--color-border)] bg-white px-2 py-0.5 text-[0.68rem] font-semibold text-[var(--color-text-secondary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)] print:hidden"
+                        >
+                          {copiedFormulaKey === `sec-${section.id}`
+                            ? "Copied ✓"
+                            : "Copy Formula"}
+                        </button>
+                      </div>
                       <div className="text-sm text-[var(--color-text-primary)] sm:text-base">
                         <MathText text={section.formula} />
                       </div>
@@ -518,27 +584,43 @@ export default function NotesReaderView({
             </div>
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {activeNote.formulaSheet.map((item, idx) => (
-                <article
-                  key={idx}
-                  className="rounded-xl border border-[var(--color-border)] border-l-4 border-l-[var(--color-accent)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)] sm:p-5 print:break-inside-avoid"
-                >
-                  <div className="mb-2 text-xs font-bold tracking-wider text-[var(--color-accent)] uppercase">
-                    {item.label}
-                  </div>
-                  <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] px-3 py-2 text-sm text-[var(--color-text-primary)]">
-                    <MathText text={item.expression} />
-                  </div>
-                  {item.tip && (
-                    <p className="mt-2.5 mb-0 text-xs leading-relaxed text-[var(--color-text-secondary)]">
-                      <strong className="text-[var(--color-text-primary)]">
-                        Note:
-                      </strong>{" "}
-                      <MathText text={item.tip} inline />
-                    </p>
-                  )}
-                </article>
-              ))}
+              {activeNote.formulaSheet.map((item, idx) => {
+                const copyKey = `sheet-${activeNote.id}-${idx}`;
+                return (
+                  <article
+                    key={idx}
+                    className="rounded-xl border border-[var(--color-border)] border-l-4 border-l-[var(--color-accent)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)] sm:p-5 print:break-inside-avoid"
+                  >
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <div className="text-xs font-bold tracking-wider text-[var(--color-accent)] uppercase">
+                        {item.label}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleCopyFormula(copyKey, item.expression)
+                        }
+                        className="cursor-pointer rounded border border-[var(--color-border)] bg-white px-2 py-0.5 text-[0.68rem] font-semibold text-[var(--color-text-secondary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)] print:hidden"
+                      >
+                        {copiedFormulaKey === copyKey
+                          ? "Copied ✓"
+                          : "Copy Formula"}
+                      </button>
+                    </div>
+                    <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] px-3 py-2 text-sm text-[var(--color-text-primary)]">
+                      <MathText text={item.expression} />
+                    </div>
+                    {item.tip && (
+                      <p className="mt-2.5 mb-0 text-xs leading-relaxed text-[var(--color-text-secondary)]">
+                        <strong className="text-[var(--color-text-primary)]">
+                          Note:
+                        </strong>{" "}
+                        <MathText text={item.tip} inline />
+                      </p>
+                    )}
+                  </article>
+                );
+              })}
             </div>
 
             {activeNote.quickPitfalls.length > 0 && (
@@ -557,6 +639,54 @@ export default function NotesReaderView({
             )}
           </div>
         )}
+        </div>
+
+        {/* Dedicated 2-Column A4 Night-Before-Exam Printable Formula Sheet */}
+        <section
+          data-formula-sheet-print="true"
+          aria-hidden="true"
+          className="hidden"
+        >
+          <div className="mb-3 border-b border-slate-300 pb-2">
+            <h2 className="m-0 text-base font-bold text-slate-900">
+              {subject.code} — {subject.name} · Formula Sheet
+            </h2>
+            <p className="m-0 text-[11px] text-slate-600">
+              {streamLabel} · Compiled 2-column A4 quick revision sheet across{" "}
+              {subject.notes.length}{" "}
+              {subject.notes.length === 1 ? "unit" : "units"}
+            </p>
+          </div>
+          <div className="formula-sheet-2col-grid">
+            {subject.notes.map((unitNote) => (
+              <div key={unitNote.id} className="mb-3">
+                <div className="mb-1.5 text-[11px] font-bold tracking-wider text-slate-800 uppercase">
+                  {unitNote.unit}: {unitNote.title}
+                </div>
+                {unitNote.formulaSheet.map((item, idx) => (
+                  <div key={`fs-${unitNote.id}-${idx}`} className="formula-sheet-card">
+                    <div className="font-semibold text-slate-900">
+                      {item.label}
+                    </div>
+                    <div className="mt-0.5 text-slate-900">
+                      <MathText text={item.expression} />
+                    </div>
+                    {item.tip && (
+                      <div className="mt-0.5 text-[10px] text-slate-600">
+                        <MathText text={item.tip} inline />
+                      </div>
+                    )}
+                  </div>
+                ))}
+                {unitNote.keyFormulas.map((kf, idx) => (
+                  <div key={`kf-${unitNote.id}-${idx}`} className="formula-sheet-card">
+                    <MathText text={kf} />
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        </section>
       </div>
     </>
   );

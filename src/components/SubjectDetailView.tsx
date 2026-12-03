@@ -362,9 +362,15 @@ export default function SubjectDetailView({
 
           {/* Quick Actions */}
           <div className="flex shrink-0 flex-wrap gap-2 lg:flex-col">
+            <Link
+              href={`/practice?subject=${encodeURIComponent(subject.practiceSubject)}&count=10&timer=15&mode=exam&drill=1`}
+              className="rounded-lg border border-[var(--color-accent)] bg-[var(--color-accent)] px-4 py-2 text-center text-xs font-semibold text-white no-underline hover:bg-[var(--color-accent-hover)]"
+            >
+              10-Min Practice Drill →
+            </Link>
             {subject.calculatorCourseCode && (
               <Link
-                href="/tools"
+                href={`/tools?course=${encodeURIComponent(subject.calculatorCourseCode)}`}
                 className="rounded-lg border border-[var(--color-accent)] bg-[var(--color-accent-light)] px-4 py-2 text-center text-xs font-semibold text-[var(--color-accent)] no-underline hover:bg-[var(--color-accent)] hover:text-white"
               >
                 Open Grade Calculator

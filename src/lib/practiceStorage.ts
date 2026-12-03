@@ -1,10 +1,19 @@
-import type { QuestionAttemptDetail, QuizAttemptRecord } from "@/types/quiz";
+import type {
+  QuestionAttemptDetail,
+  QuestionStatus,
+  QuizAttemptRecord,
+  QuizSessionConfig,
+  QuizUiTheme,
+  UserAnswer,
+} from "@/types/quiz";
 
 const BOOKMARKS_STORAGE_KEY = "excell_practice_bookmarks_v1";
 const MISTAKES_STORAGE_KEY = "excell_practice_mistakes_v1";
 const STUDY_SYNC_USER_KEY = "excell_practice_study_sync_user_v1";
 const STUDY_GUEST_DIRTY_KEY = "excell_practice_study_guest_dirty_v1";
 const TOPIC_PROGRESS_STORAGE_KEY = "excell_practice_topic_progress_v1";
+export const IN_PROGRESS_EXAM_STORAGE_KEY = "excell_practice_in_progress_draft_v1";
+export const IN_PROGRESS_EXAM_EVENT = "excell-practice-draft-change";
 const MAX_STORED_TOPIC_SUMMARIES = 100;
 
 function isBrowser(): boolean {
@@ -493,4 +502,123 @@ export function aggregateTopicHeatmap(
     weakestTopic,
     cells,
   };
+}
+
+export interface InProgressExamDraft {
+  version: 1;
+  savedAt: string;
+  attemptId: string | null;
+  config: QuizSessionConfig;
+  questionIds: string[];
+  uiTheme: QuizUiTheme;
+  currentIdx: number;
+  answers: Record<string, UserAnswer>;
+  natDraftMap: Record<string, string>;
+  statusMap: Record<string, QuestionStatus>;
+  timeSpentMap: Record<string, number>;
+  elapsedSec: number;
+  scratchpadNotes: string;
+}
+
+let cachedDraftRaw: string | null | undefined = undefined;
+let cachedDraftValue: InProgressExamDraft | null = null;
+
+function isValidInProgressDraft(raw: unknown): raw is InProgressExamDraft {
+  if (!raw || typeof raw !== "object") return false;
+  const candidate = raw as Partial<InProgressExamDraft>;
+  if (candidate.version !== 1) return false;
+  if (!candidate.config || typeof candidate.config !== "object") return false;
+  if (!Array.isArray(candidate.questionIds) || candidate.questionIds.length === 0) {
+    return false;
+  }
+  if (
+    typeof candidate.currentIdx !== "number" ||
+    !Number.isFinite(candidate.currentIdx) ||
+    candidate.currentIdx < 0
+  ) {
+    return false;
+  }
+  if (
+    typeof candidate.elapsedSec !== "number" ||
+    !Number.isFinite(candidate.elapsedSec) ||
+    candidate.elapsedSec < 0
+  ) {
+    return false;
+  }
+  if (!candidate.answers || typeof candidate.answers !== "object") return false;
+  if (!candidate.statusMap || typeof candidate.statusMap !== "object") return false;
+  return true;
+}
+
+export function subscribeInProgressExamDraft(
+  callback: () => void
+): () => void {
+  if (!isBrowser()) return () => {};
+  const handleStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key === IN_PROGRESS_EXAM_STORAGE_KEY) {
+      cachedDraftRaw = undefined;
+      callback();
+    }
+  };
+  const handleCustom = () => {
+    cachedDraftRaw = undefined;
+    callback();
+  };
+  window.addEventListener("storage", handleStorage);
+  window.addEventListener(IN_PROGRESS_EXAM_EVENT, handleCustom);
+  return () => {
+    window.removeEventListener("storage", handleStorage);
+    window.removeEventListener(IN_PROGRESS_EXAM_EVENT, handleCustom);
+  };
+}
+
+export function readInProgressExamDraft(): InProgressExamDraft | null {
+  if (!isBrowser()) return null;
+  try {
+    const raw = window.localStorage.getItem(IN_PROGRESS_EXAM_STORAGE_KEY);
+    if (raw === cachedDraftRaw) {
+      return cachedDraftValue;
+    }
+    cachedDraftRaw = raw;
+    if (!raw) {
+      cachedDraftValue = null;
+      return null;
+    }
+    const parsed: unknown = JSON.parse(raw);
+    if (!isValidInProgressDraft(parsed)) {
+      cachedDraftValue = null;
+      return null;
+    }
+    cachedDraftValue = parsed;
+    return parsed;
+  } catch {
+    cachedDraftRaw = undefined;
+    cachedDraftValue = null;
+    return null;
+  }
+}
+
+export function writeInProgressExamDraft(draft: InProgressExamDraft): void {
+  if (!isBrowser()) return;
+  try {
+    const serialized = JSON.stringify(draft);
+    window.localStorage.setItem(IN_PROGRESS_EXAM_STORAGE_KEY, serialized);
+    cachedDraftRaw = serialized;
+    cachedDraftValue = draft;
+    window.dispatchEvent(new Event(IN_PROGRESS_EXAM_EVENT));
+  } catch {
+    // Ignore storage quota errors cleanly.
+  }
+}
+
+export function clearInProgressExamDraft(): void {
+  if (!isBrowser()) return;
+  try {
+    window.localStorage.removeItem(IN_PROGRESS_EXAM_STORAGE_KEY);
+    cachedDraftRaw = null;
+    cachedDraftValue = null;
+    window.dispatchEvent(new Event(IN_PROGRESS_EXAM_EVENT));
+  } catch {
+    // Ignore storage removal errors.
+  }
 }

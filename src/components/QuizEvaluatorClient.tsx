@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, type ChangeEvent } from "react";
+import { useMemo, useRef, useState, type ChangeEvent } from "react";
 import {
   DEFAULT_MARKING_SCHEME,
   SAMPLE_EVALUATOR_TRANSCRIPT,
@@ -24,6 +24,7 @@ const SCHEME_PRESETS: Array<{
 ];
 
 export default function QuizEvaluatorClient() {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [transcriptText, setTranscriptText] = useState<string>("");
   const [fileName, setFileName] = useState<string | null>(null);
   const [fileSizeBytes, setFileSizeBytes] = useState<number | null>(null);
@@ -31,6 +32,8 @@ export default function QuizEvaluatorClient() {
   const [scheme, setScheme] = useState<MarkingSchemeConfig>(
     DEFAULT_MARKING_SCHEME
   );
+  const [positiveDraft, setPositiveDraft] = useState<string | null>(null);
+  const [negativeDraft, setNegativeDraft] = useState<string | null>(null);
   const [rowFilter, setRowFilter] = useState<QuestionTableFilter>("all");
 
   const report = useMemo(
@@ -88,9 +91,14 @@ export default function QuizEvaluatorClient() {
     setFileSizeBytes(null);
     setFileError(null);
     setRowFilter("all");
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
   }
 
   function handlePositiveChange(raw: string) {
+    setPositiveDraft(raw);
+    if (raw.trim() === "") return;
     const num = Number(raw);
     if (!Number.isFinite(num)) return;
     setScheme((prev) => ({
@@ -100,6 +108,8 @@ export default function QuizEvaluatorClient() {
   }
 
   function handleNegativeChange(raw: string) {
+    setNegativeDraft(raw);
+    if (raw.trim() === "") return;
     const num = Number(raw);
     if (!Number.isFinite(num)) return;
     setScheme((prev) => ({
@@ -144,7 +154,13 @@ export default function QuizEvaluatorClient() {
         </div>
 
         <Link
-          href="/tools"
+          href={
+            hasEvaluatedRows
+              ? `/tools/predictor?score=${encodeURIComponent(
+                  String(report.percentage)
+                )}`
+              : "/tools/predictor"
+          }
           className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-lg border border-[var(--color-accent)] bg-[var(--color-bg-surface)] px-4 py-2 text-xs font-semibold text-[var(--color-accent)] no-underline shadow-[var(--shadow-card)] transition-colors duration-150 hover:bg-[var(--color-accent-light)] sm:self-auto"
         >
           Project Final Grade →
@@ -209,8 +225,9 @@ export default function QuizEvaluatorClient() {
                     min={0.25}
                     max={100}
                     step={0.25}
-                    value={scheme.positiveMarks}
+                    value={positiveDraft ?? String(scheme.positiveMarks)}
                     onChange={(e) => handlePositiveChange(e.target.value)}
+                    onBlur={() => setPositiveDraft(null)}
                     className="h-9 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 text-sm font-semibold text-[var(--color-text-primary)] focus:border-[var(--color-border-focus)] focus:outline-none"
                   />
                 </div>
@@ -228,8 +245,9 @@ export default function QuizEvaluatorClient() {
                     min={0}
                     max={50}
                     step={0.05}
-                    value={scheme.negativeMarks}
+                    value={negativeDraft ?? String(scheme.negativeMarks)}
                     onChange={(e) => handleNegativeChange(e.target.value)}
+                    onBlur={() => setNegativeDraft(null)}
                     className="h-9 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 text-sm font-semibold text-[var(--color-text-primary)] focus:border-[var(--color-border-focus)] focus:outline-none"
                   />
                 </div>
@@ -264,6 +282,7 @@ export default function QuizEvaluatorClient() {
               </label>
               <div className="rounded-lg border border-dashed border-[var(--color-border)] bg-[var(--color-bg-base)] p-3.5">
                 <input
+                  ref={fileInputRef}
                   id="transcript-file-input"
                   type="file"
                   accept=".txt,.csv,.html,.htm,.tsv,.md,.log"
@@ -620,14 +639,16 @@ export default function QuizEvaluatorClient() {
 
                 <div className="mt-4 border-t border-[var(--color-border)] pt-4">
                   <Link
-                    href="/tools"
+                    href={`/tools/predictor?score=${encodeURIComponent(
+                      String(report.percentage)
+                    )}`}
                     className="flex w-full items-center justify-center rounded-lg bg-[var(--color-accent)] px-4 py-2.5 text-sm font-semibold text-white no-underline transition-colors duration-150 hover:bg-[var(--color-accent-hover)]"
                   >
                     Project Final Grade →
                   </Link>
                   <p className="mt-2 mb-0 text-center text-[0.7rem] text-[var(--color-text-muted)]">
-                    Carry your {report.percentage}% score into the Course Grade
-                    Calculator to project final letter grades.
+                    Carry your {report.percentage}% score into the Grade
+                    Predictor to project final letter grades.
                   </p>
                 </div>
               </div>
@@ -656,7 +677,7 @@ export default function QuizEvaluatorClient() {
                     Load Sample Transcript
                   </button>
                   <Link
-                    href="/tools"
+                    href="/tools/predictor"
                     className="flex w-full items-center justify-center rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] px-4 py-2 text-xs font-semibold text-[var(--color-text-secondary)] no-underline transition-colors duration-150 hover:border-[var(--color-accent)] hover:text-[var(--color-text-primary)]"
                   >
                     Project Final Grade →

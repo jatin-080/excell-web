@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 220" width="460" height="220" role="img" aria-labelledby="rc-title rc-desc">
+  <title id="rc-title">First-Order RC Step Response Network</title>
+  <desc id="rc-desc">+10 V DC source connected via an SPST switch closing at t = 0 through a 20 kΩ resistor to a grounded 0.1 µF capacitor initially charged to +2 V.</desc>
+  <rect width="460" height="220" rx="8" fill="#ffffff" />
+
+  <!-- Ground wire (bottom) -->
+  <line x1="78" y1="172" x2="360" y2="172" stroke="#1e293b" stroke-width="2.2" />
+  <line x1="218" y1="172" x2="218" y2="185" stroke="#1e293b" stroke-width="2" />
+  <line x1="204" y1="185" x2="232" y2="185" stroke="#1e293b" stroke-width="2.2" />
+  <line x1="209" y1="191" x2="227" y2="191" stroke="#1e293b" stroke-width="1.8" />
+  <line x1="214" y1="197" x2="222" y2="197" stroke="#1e293b" stroke-width="1.6" />
+
+  <!-- DC Voltage Source +10 V -->
+  <line x1="78" y1="172" x2="78" y2="132" stroke="#1e293b" stroke-width="2" />
+  <line x1="78" y1="88" x2="78" y2="54" stroke="#1e293b" stroke-width="2" />
+  <circle cx="78" cy="110" r="22" fill="#e8edf5" stroke="#3b5f94" stroke-width="2.2" />
+  <text x="78" y="106" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, monospace" font-size="13" font-weight="700" fill="#1e293b">+</text>
+  <text x="78" y="124" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, monospace" font-size="13" font-weight="700" fill="#1e293b">−</text>
+  <text x="44" y="114" text-anchor="end" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" font-weight="700" fill="#3b5f94">+10 V</text>
+
+  <!-- Switch closing at t = 0 -->
+  <line x1="78" y1="54" x2="122" y2="54" stroke="#1e293b" stroke-width="2" />
+  <circle cx="122" cy="54" r="3.5" fill="#1e293b" />
+  <line x1="122" y1="54" x2="162" y2="36" stroke="#3b5f94" stroke-width="2.2" />
+  <path d="M144,37 Q156,42 158,52" fill="none" stroke="#3b5f94" stroke-width="1.4" />
+  <circle cx="166" cy="54" r="3.5" fill="#1e293b" />
+  <text x="144" y="25" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11" font-weight="700" fill="#3b5f94">t = 0</text>
+
+  <!-- 20 kOhm Resistor -->
+  <line x1="166" y1="54" x2="206" y2="54" stroke="#1e293b" stroke-width="2" />
+  <polyline points="206,54 212,44 220,64 228,44 236,64 244,44 252,64 258,54" fill="none" stroke="#1e293b" stroke-width="2" stroke-linejoin="round" />
+  <line x1="258" y1="54" x2="360" y2="54" stroke="#1e293b" stroke-width="2" />
+  <text x="232" y="34" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" font-weight="700" fill="#1e293b">R = 20 kΩ</text>
+
+  <!-- Capacitor 0.1 uF -->
+  <line x1="360" y1="54" x2="360" y2="103" stroke="#1e293b" stroke-width="2" />
+  <line x1="336" y1="103" x2="384" y2="103" stroke="#3b5f94" stroke-width="2.8" />
+  <line x1="336" y1="117" x2="384" y2="117" stroke="#3b5f94" stroke-width="2.8" />
+  <line x1="360" y1="117" x2="360" y2="172" stroke="#1e293b" stroke-width="2" />
+  <circle cx="360" cy="54" r="4" fill="#3b5f94" />
+  <text x="372" y="48" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" font-weight="700" fill="#3b5f94">Vc(t)</text>
+  <text x="394" y="106" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" font-weight="700" fill="#1e293b">0.1 µF</text>
+  <text x="394" y="124" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11" font-weight="600" fill="#475569">Vc(0⁻) = +2 V</text>
+</svg>

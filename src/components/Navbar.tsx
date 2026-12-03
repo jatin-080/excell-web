@@ -265,7 +265,7 @@ function NavbarContent({ pathname }: NavbarContentProps) {
                 <Link
                   href="/"
                   onClick={handleNavigate}
-                  className={`relative rounded-[var(--radius-md)] px-2.5 py-1.5 text-[0.9rem] font-medium no-underline transition-colors duration-150 md:px-3 ${
+                  className={`relative rounded-[var(--radius-md)] px-2.5 py-1.5 text-[0.875rem] font-medium whitespace-nowrap no-underline transition-colors duration-150 lg:px-3 ${
                     isHomeActive
                       ? "text-[var(--color-text-primary)]"
                       : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]/70 hover:text-[var(--color-text-primary)]"
@@ -299,7 +299,7 @@ function NavbarContent({ pathname }: NavbarContentProps) {
                 <Link
                   href="/pyqs"
                   onClick={handleNavigate}
-                  className={`relative rounded-[var(--radius-md)] px-2.5 py-1.5 text-[0.9rem] font-medium no-underline transition-colors duration-150 md:px-3 ${
+                  className={`relative rounded-[var(--radius-md)] px-2.5 py-1.5 text-[0.875rem] font-medium whitespace-nowrap no-underline transition-colors duration-150 lg:px-3 ${
                     isPyqsActive
                       ? "text-[var(--color-text-primary)]"
                       : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]/70 hover:text-[var(--color-text-primary)]"
@@ -319,7 +319,7 @@ function NavbarContent({ pathname }: NavbarContentProps) {
                 <Link
                   href="/resources"
                   onClick={handleNavigate}
-                  className={`relative rounded-[var(--radius-md)] px-2 py-1.5 text-[0.875rem] font-medium no-underline transition-colors duration-150 lg:px-2.5 ${
+                  className={`relative rounded-[var(--radius-md)] px-2.5 py-1.5 text-[0.875rem] font-medium whitespace-nowrap no-underline transition-colors duration-150 lg:px-3 ${
                     isNotesActive
                       ? "text-[var(--color-text-primary)]"
                       : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]/70 hover:text-[var(--color-text-primary)]"
@@ -340,7 +340,7 @@ function NavbarContent({ pathname }: NavbarContentProps) {
                   href="/flashcards"
                   onClick={handleNavigate}
                   title="Formula Flashcards"
-                  className={`relative rounded-[var(--radius-md)] px-2 py-1.5 text-[0.875rem] font-medium whitespace-nowrap no-underline transition-colors duration-150 lg:px-2.5 ${
+                  className={`relative rounded-[var(--radius-md)] px-2.5 py-1.5 text-[0.875rem] font-medium whitespace-nowrap no-underline transition-colors duration-150 lg:px-3 ${
                     isFlashcardsActive
                       ? "text-[var(--color-text-primary)]"
                       : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]/70 hover:text-[var(--color-text-primary)]"
@@ -361,7 +361,7 @@ function NavbarContent({ pathname }: NavbarContentProps) {
                   href="/practice"
                   onClick={handleNavigate}
                   title="Practice / Quiz Prep"
-                  className={`relative rounded-[var(--radius-md)] px-2 py-1.5 text-[0.875rem] font-medium whitespace-nowrap no-underline transition-colors duration-150 lg:px-2.5 ${
+                  className={`relative rounded-[var(--radius-md)] px-2.5 py-1.5 text-[0.875rem] font-medium whitespace-nowrap no-underline transition-colors duration-150 lg:px-3 ${
                     isPracticeActive
                       ? "text-[var(--color-text-primary)]"
                       : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]/70 hover:text-[var(--color-text-primary)]"
@@ -382,7 +382,7 @@ function NavbarContent({ pathname }: NavbarContentProps) {
                   href="/progress"
                   onClick={handleNavigate}
                   title="Topic-Wise Weakness Heatmap"
-                  className={`relative rounded-[var(--radius-md)] px-2 py-1.5 text-[0.875rem] font-medium whitespace-nowrap no-underline transition-colors duration-150 lg:px-2.5 ${
+                  className={`relative rounded-[var(--radius-md)] px-2.5 py-1.5 text-[0.875rem] font-medium whitespace-nowrap no-underline transition-colors duration-150 lg:px-3 ${
                     isProgressActive
                       ? "text-[var(--color-text-primary)]"
                       : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]/70 hover:text-[var(--color-text-primary)]"
@@ -683,95 +683,97 @@ function NavbarContent({ pathname }: NavbarContentProps) {
                   ? { duration: 0 }
                   : { duration: 0.18, ease: EXEC_EASE }
               }
-              className="relative z-20 max-h-[calc(100dvh-3.5rem)] overflow-y-auto border-t border-[var(--color-border)] bg-[var(--color-bg-surface)]/95 px-4 pt-3 pb-5 shadow-[var(--shadow-tray)] backdrop-blur-md md:hidden"
+              className="relative z-20 max-h-[calc(100dvh-3.5rem)] overflow-y-auto border-t border-[var(--color-border)] bg-[var(--color-bg-surface)]/95 px-4 pt-2.5 pb-4 shadow-[var(--shadow-tray)] backdrop-blur-md md:hidden"
             >
-            <div className="space-y-1">
+            <div className="grid grid-cols-2 gap-1">
               <Link
                 href="/"
                 onClick={handleNavigate}
-                className="block rounded-[var(--radius-md)] px-2.5 py-2 text-[0.95rem] font-medium text-[var(--color-text-primary)] no-underline hover:bg-[var(--color-bg-muted)]"
+                className="block rounded-[var(--radius-md)] px-2.5 py-1.5 text-sm font-medium text-[var(--color-text-primary)] no-underline hover:bg-[var(--color-bg-muted)]"
               >
                 Home
               </Link>
               <Link
                 href="/pyqs"
                 onClick={handleNavigate}
-                className="block rounded-[var(--radius-md)] px-2.5 py-2 text-[0.95rem] font-medium text-[var(--color-text-primary)] no-underline hover:bg-[var(--color-bg-muted)]"
+                className="block rounded-[var(--radius-md)] px-2.5 py-1.5 text-sm font-medium text-[var(--color-text-primary)] no-underline hover:bg-[var(--color-bg-muted)]"
               >
                 PYQ Browser
               </Link>
               <Link
                 href="/resources"
                 onClick={handleNavigate}
-                className="block rounded-[var(--radius-md)] px-2.5 py-2 text-[0.95rem] font-medium text-[var(--color-text-primary)] no-underline hover:bg-[var(--color-bg-muted)]"
+                className="block rounded-[var(--radius-md)] px-2.5 py-1.5 text-sm font-medium text-[var(--color-text-primary)] no-underline hover:bg-[var(--color-bg-muted)]"
               >
                 Subject Notes
               </Link>
               <Link
                 href="/flashcards"
                 onClick={handleNavigate}
-                className="block rounded-[var(--radius-md)] px-2.5 py-2 text-[0.95rem] font-medium text-[var(--color-text-primary)] no-underline hover:bg-[var(--color-bg-muted)]"
+                className="block rounded-[var(--radius-md)] px-2.5 py-1.5 text-sm font-medium text-[var(--color-text-primary)] no-underline hover:bg-[var(--color-bg-muted)]"
               >
-                Formula Flashcards
+                Flashcards
               </Link>
               <Link
                 href="/practice"
                 onClick={handleNavigate}
-                className="block rounded-[var(--radius-md)] px-2.5 py-2 text-[0.95rem] font-medium text-[var(--color-text-primary)] no-underline hover:bg-[var(--color-bg-muted)]"
+                className="block rounded-[var(--radius-md)] px-2.5 py-1.5 text-sm font-medium text-[var(--color-text-primary)] no-underline hover:bg-[var(--color-bg-muted)]"
               >
-                Practice / Quiz Prep
+                Practice Tests
               </Link>
               <Link
                 href="/progress"
                 onClick={handleNavigate}
-                className="block rounded-[var(--radius-md)] px-2.5 py-2 text-[0.95rem] font-medium text-[var(--color-text-primary)] no-underline hover:bg-[var(--color-bg-muted)]"
+                className="block rounded-[var(--radius-md)] px-2.5 py-1.5 text-sm font-medium text-[var(--color-text-primary)] no-underline hover:bg-[var(--color-bg-muted)]"
               >
-                Progress Heatmap
+                Progress
               </Link>
             </div>
 
-            <div className="mt-3 border-t border-[var(--color-border)] pt-3">
-              <p className="mb-1.5 px-2.5 text-xs font-semibold tracking-wider text-[var(--color-text-muted)] uppercase">
-                Streams
-              </p>
-              <div className="space-y-1">
+            <div className="mt-2.5 border-t border-[var(--color-border)] pt-2">
+              <div className="mb-1 flex items-center justify-between px-1">
+                <p className="m-0 text-[0.68rem] font-semibold tracking-wider text-[var(--color-text-muted)] uppercase">
+                  Streams
+                </p>
+                <Link
+                  href="/streams"
+                  onClick={handleNavigate}
+                  className="text-xs font-medium text-[var(--color-accent)] no-underline"
+                >
+                  View all →
+                </Link>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
                 {STREAMS_TRAY_ITEMS.slice(0, 2).map((item) => (
                   <Link
                     key={item.href}
                     href={item.href}
                     onClick={handleNavigate}
-                    className="flex items-center justify-between rounded-[var(--radius-md)] px-2.5 py-2 text-sm font-medium text-[var(--color-text-secondary)] no-underline hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]"
+                    className="flex items-center justify-between gap-1 rounded-[var(--radius-md)] bg-[var(--color-bg-base)] px-2.5 py-1.5 text-xs font-medium text-[var(--color-text-secondary)] no-underline hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]"
                   >
-                    <span>{item.title}</span>
-                    <span className="rounded bg-[var(--color-accent-light)] px-1.5 py-0.5 text-[0.7rem] font-semibold text-[var(--color-accent)]">
+                    <span className="truncate">{item.title}</span>
+                    <span className="shrink-0 rounded bg-[var(--color-accent-light)] px-1.5 py-0.5 text-[0.65rem] font-semibold text-[var(--color-accent)]">
                       {item.badge}
                     </span>
                   </Link>
                 ))}
-                <Link
-                  href="/streams"
-                  onClick={handleNavigate}
-                  className="block rounded-[var(--radius-md)] px-2.5 py-1.5 text-xs font-medium text-[var(--color-accent)] no-underline"
-                >
-                  View all streams →
-                </Link>
               </div>
             </div>
 
-            <div className="mt-3 border-t border-[var(--color-border)] pt-3">
-              <p className="mb-1.5 px-2.5 text-xs font-semibold tracking-wider text-[var(--color-text-muted)] uppercase">
+            <div className="mt-2.5 border-t border-[var(--color-border)] pt-2">
+              <p className="mb-1 px-1 text-[0.68rem] font-semibold tracking-wider text-[var(--color-text-muted)] uppercase">
                 Academic Tools
               </p>
-              <div className="space-y-1">
+              <div className="grid grid-cols-2 gap-1.5">
                 {TOOLS_TRAY_ITEMS.map((item) => (
                   <Link
                     key={item.href}
                     href={item.href}
                     onClick={handleNavigate}
-                    className="flex items-center justify-between rounded-[var(--radius-md)] px-2.5 py-2 text-sm font-medium text-[var(--color-text-secondary)] no-underline hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]"
+                    className="flex items-center justify-between gap-1 rounded-[var(--radius-md)] bg-[var(--color-bg-base)] px-2.5 py-1.5 text-xs font-medium text-[var(--color-text-secondary)] no-underline hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]"
                   >
-                    <span>{item.title}</span>
-                    <span className="rounded bg-[var(--color-accent-light)] px-1.5 py-0.5 text-[0.7rem] font-semibold text-[var(--color-accent)]">
+                    <span className="truncate">{item.title}</span>
+                    <span className="shrink-0 rounded bg-[var(--color-accent-light)] px-1 py-0.5 text-[0.62rem] font-semibold text-[var(--color-accent)]">
                       {item.badge}
                     </span>
                   </Link>
@@ -779,9 +781,9 @@ function NavbarContent({ pathname }: NavbarContentProps) {
               </div>
             </div>
 
-            <div className="mt-4 border-t border-[var(--color-border)] pt-3">
+            <div className="mt-3 border-t border-[var(--color-border)] pt-2.5">
               {userInfo ? (
-                <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-base)] p-3">
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-base)] p-2.5">
                   <div className="flex min-w-0 items-center gap-2.5">
                     {showAvatarImg && userInfo.avatarUrl ? (
                       /* eslint-disable-next-line @next/next/no-img-element -- External OAuth provider avatar */
@@ -827,7 +829,7 @@ function NavbarContent({ pathname }: NavbarContentProps) {
                 <button
                   type="button"
                   onClick={handleOpenSignInModal}
-                  className="inline-flex cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-accent)] bg-transparent px-4 py-2 text-sm font-medium text-[var(--color-accent)] hover:bg-[var(--color-accent-light)]"
+                  className="inline-flex w-full cursor-pointer items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-accent)] bg-transparent px-4 py-2 text-sm font-semibold text-[var(--color-accent)] hover:bg-[var(--color-accent-light)]"
                 >
                   Sign in
                 </button>

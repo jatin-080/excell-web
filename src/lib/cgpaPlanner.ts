@@ -273,3 +273,143 @@ export const INITIAL_SAMPLE_SEMESTERS: PlannedSemester[] = [
     ],
   },
 ];
+
+export const CGPA_PLANNER_STORAGE_KEY = "excell_cgpa_planner_state_v1";
+export const CGPA_PLANNER_EVENT = "excell-cgpa-planner-change";
+
+export interface CgpaPlannerPersistedState {
+  version: 1;
+  semesters: PlannedSemester[];
+  prior: PriorAcademicRecord;
+  targetCgpa: number;
+  upcomingCredits: number;
+}
+
+export const DEFAULT_CGPA_PLANNER_STATE: CgpaPlannerPersistedState = {
+  version: 1,
+  semesters: INITIAL_SAMPLE_SEMESTERS,
+  prior: {
+    enabled: false,
+    completedCredits: 32,
+    currentCgpa: 8.2,
+  },
+  targetCgpa: 8.5,
+  upcomingCredits: 16,
+};
+
+let cachedCgpaRaw: string | null | undefined = undefined;
+let cachedCgpaValue: CgpaPlannerPersistedState = DEFAULT_CGPA_PLANNER_STATE;
+
+function isValidCgpaPlannerState(
+  raw: unknown
+): raw is CgpaPlannerPersistedState {
+  if (!raw || typeof raw !== "object") return false;
+  const candidate = raw as Partial<CgpaPlannerPersistedState>;
+  if (!Array.isArray(candidate.semesters) || candidate.semesters.length === 0) {
+    return false;
+  }
+  if (!candidate.prior || typeof candidate.prior !== "object") return false;
+  if (
+    typeof candidate.targetCgpa !== "number" ||
+    !Number.isFinite(candidate.targetCgpa)
+  ) {
+    return false;
+  }
+  if (
+    typeof candidate.upcomingCredits !== "number" ||
+    !Number.isFinite(candidate.upcomingCredits)
+  ) {
+    return false;
+  }
+  return true;
+}
+
+export function normalizeCgpaPlannerState(
+  state: CgpaPlannerPersistedState
+): CgpaPlannerPersistedState {
+  return {
+    version: 1,
+    semesters: state.semesters.map((sem) => ({
+      id: sem.id,
+      name: sem.name,
+      courses: sem.courses.map((c) => ({
+        ...c,
+        credits: Math.max(0.5, Math.min(15, Number(c.credits) || 0.5)),
+      })),
+    })),
+    prior: {
+      enabled: Boolean(state.prior.enabled),
+      completedCredits: Math.max(
+        0,
+        Math.min(300, Number(state.prior.completedCredits) || 0)
+      ),
+      currentCgpa: Math.max(
+        0,
+        Math.min(10, Number(state.prior.currentCgpa) || 0)
+      ),
+    },
+    targetCgpa: Math.max(0, Math.min(10, Number(state.targetCgpa) || 0)),
+    upcomingCredits: Math.max(
+      1,
+      Math.min(200, Math.round(Number(state.upcomingCredits) || 1))
+    ),
+  };
+}
+
+export function subscribeCgpaPlannerState(callback: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const handleStorage = (e: StorageEvent) => {
+    if (e.key === null || e.key === CGPA_PLANNER_STORAGE_KEY) {
+      cachedCgpaRaw = undefined;
+      callback();
+    }
+  };
+  const handleCustom = () => {
+    cachedCgpaRaw = undefined;
+    callback();
+  };
+  window.addEventListener("storage", handleStorage);
+  window.addEventListener(CGPA_PLANNER_EVENT, handleCustom);
+  return () => {
+    window.removeEventListener("storage", handleStorage);
+    window.removeEventListener(CGPA_PLANNER_EVENT, handleCustom);
+  };
+}
+
+export function readCgpaPlannerState(): CgpaPlannerPersistedState {
+  if (typeof window === "undefined") return DEFAULT_CGPA_PLANNER_STATE;
+  try {
+    const raw = window.localStorage.getItem(CGPA_PLANNER_STORAGE_KEY);
+    if (raw === cachedCgpaRaw) return cachedCgpaValue;
+    cachedCgpaRaw = raw;
+    if (!raw) {
+      cachedCgpaValue = DEFAULT_CGPA_PLANNER_STATE;
+      return cachedCgpaValue;
+    }
+    const parsed: unknown = JSON.parse(raw);
+    if (!isValidCgpaPlannerState(parsed)) {
+      cachedCgpaValue = DEFAULT_CGPA_PLANNER_STATE;
+      return cachedCgpaValue;
+    }
+    cachedCgpaValue = normalizeCgpaPlannerState(parsed);
+    return cachedCgpaValue;
+  } catch {
+    cachedCgpaRaw = undefined;
+    cachedCgpaValue = DEFAULT_CGPA_PLANNER_STATE;
+    return cachedCgpaValue;
+  }
+}
+
+export function writeCgpaPlannerState(next: CgpaPlannerPersistedState): void {
+  if (typeof window === "undefined") return;
+  try {
+    const normalized = normalizeCgpaPlannerState(next);
+    const serialized = JSON.stringify(normalized);
+    window.localStorage.setItem(CGPA_PLANNER_STORAGE_KEY, serialized);
+    cachedCgpaRaw = serialized;
+    cachedCgpaValue = normalized;
+    window.dispatchEvent(new Event(CGPA_PLANNER_EVENT));
+  } catch {
+    // Ignore storage quota errors cleanly.
+  }
+}

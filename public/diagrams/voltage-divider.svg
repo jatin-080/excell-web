@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 250" width="460" height="250" role="img" aria-labelledby="vd-title vd-desc">
+  <title id="vd-title">Dual Voltage Divider Bridge</title>
+  <desc id="vd-desc">Two parallel resistor voltage dividers connected between +15 V and GND with an ideal voltmeter connected positive lead to L and negative lead to R.</desc>
+  <rect width="460" height="250" rx="8" fill="#ffffff" />
+
+  <!-- Top +15V rail and bottom GND rail -->
+  <line x1="90" y1="36" x2="370" y2="36" stroke="#1e293b" stroke-width="2.2" />
+  <circle cx="90" cy="36" r="3.5" fill="#1e293b" />
+  <circle cx="370" cy="36" r="3.5" fill="#1e293b" />
+  <text x="230" y="24" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, monospace" font-size="13" font-weight="700" fill="#3b5f94">+15 V Rail</text>
+
+  <line x1="90" y1="212" x2="370" y2="212" stroke="#1e293b" stroke-width="2.2" />
+  <!-- Ground symbol -->
+  <line x1="230" y1="212" x2="230" y2="225" stroke="#1e293b" stroke-width="2" />
+  <line x1="214" y1="225" x2="246" y2="225" stroke="#1e293b" stroke-width="2.2" />
+  <line x1="220" y1="231" x2="240" y2="231" stroke="#1e293b" stroke-width="1.8" />
+  <line x1="225" y1="237" x2="235" y2="237" stroke="#1e293b" stroke-width="1.6" />
+  <text x="262" y="232" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11" font-weight="600" fill="#475569">GND (0 V)</text>
+
+  <!-- Left Divider Leg (node L) -->
+  <line x1="90" y1="36" x2="90" y2="54" stroke="#1e293b" stroke-width="2" />
+  <polyline points="90,54 80,60 100,68 80,76 100,84 80,92 100,100 90,106" fill="none" stroke="#1e293b" stroke-width="2" stroke-linejoin="round" />
+  <line x1="90" y1="106" x2="90" y2="142" stroke="#1e293b" stroke-width="2" />
+  <polyline points="90,142 80,148 100,156 80,164 100,172 80,180 100,188 90,194" fill="none" stroke="#1e293b" stroke-width="2" stroke-linejoin="round" />
+  <line x1="90" y1="194" x2="90" y2="212" stroke="#1e293b" stroke-width="2" />
+
+  <text x="64" y="83" text-anchor="end" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" font-weight="600" fill="#1e293b">2 kΩ</text>
+  <text x="64" y="171" text-anchor="end" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" font-weight="600" fill="#1e293b">3 kΩ</text>
+
+  <!-- Node L -->
+  <circle cx="90" cy="124" r="4.5" fill="#3b5f94" />
+  <text x="72" y="128" text-anchor="end" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="700" fill="#3b5f94">L</text>
+
+  <!-- Right Divider Leg (node R) -->
+  <line x1="370" y1="36" x2="370" y2="54" stroke="#1e293b" stroke-width="2" />
+  <polyline points="370,54 360,60 380,68 360,76 380,84 360,92 380,100 370,106" fill="none" stroke="#1e293b" stroke-width="2" stroke-linejoin="round" />
+  <line x1="370" y1="106" x2="370" y2="142" stroke="#1e293b" stroke-width="2" />
+  <polyline points="370,142 360,148 380,156 360,164 380,172 360,180 380,188 370,194" fill="none" stroke="#1e293b" stroke-width="2" stroke-linejoin="round" />
+  <line x1="370" y1="194" x2="370" y2="212" stroke="#1e293b" stroke-width="2" />
+
+  <text x="394" y="83" text-anchor="start" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" font-weight="600" fill="#1e293b">4 kΩ</text>
+  <text x="394" y="171" text-anchor="start" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" font-weight="600" fill="#1e293b">1 kΩ</text>
+
+  <!-- Node R -->
+  <circle cx="370" cy="124" r="4.5" fill="#3b5f94" />
+  <text x="388" y="128" text-anchor="start" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="700" fill="#3b5f94">R</text>
+
+  <!-- Ideal Voltmeter between L (+) and R (-) -->
+  <line x1="94" y1="124" x2="202" y2="124" stroke="#3b5f94" stroke-width="2" stroke-dasharray="5 3" />
+  <line x1="258" y1="124" x2="366" y2="124" stroke="#3b5f94" stroke-width="2" stroke-dasharray="5 3" />
+  <circle cx="230" cy="124" r="26" fill="#e8edf5" stroke="#3b5f94" stroke-width="2.2" />
+  <text x="230" y="129" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="16" font-weight="700" fill="#1e293b">V</text>
+  <text x="192" y="114" text-anchor="end" font-family="ui-monospace, SFMono-Regular, monospace" font-size="13" font-weight="700" fill="#3b5f94">+</text>
+  <text x="268" y="114" text-anchor="start" font-family="ui-monospace, SFMono-Regular, monospace" font-size="13" font-weight="700" fill="#3b5f94">−</text>
+  <text x="230" y="164" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11" font-weight="600" fill="#475569">Ideal Voltmeter (VL − VR)</text>
+</svg>
