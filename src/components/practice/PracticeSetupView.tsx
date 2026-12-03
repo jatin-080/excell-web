@@ -4,18 +4,23 @@ import { useState } from "react";
 import AdSlot from "@/components/AdSlot";
 import { formatDuration } from "@/services/quizService";
 import type {
+  QuestionType,
   QuizAttemptRecord,
   QuizExamType,
   QuizFilterOptions,
+  QuizLevel,
   QuizLevelFilter,
   QuizMode,
   QuizSessionConfig,
   QuizUiTheme,
 } from "@/types/quiz";
 
+export type PracticeSetupMode = "standard" | "custom";
+
 export interface PracticeSetupViewProps {
   filters: QuizFilterOptions;
   config: QuizSessionConfig;
+  setupMode: PracticeSetupMode;
   matchedCount: number;
   matchedMarks: number;
   uiTheme: QuizUiTheme;
@@ -24,9 +29,14 @@ export interface PracticeSetupViewProps {
   mistakeCount: number;
   dataMode?: "supabase" | "local";
   isLoading: boolean;
+  onChangeSetupMode: (mode: PracticeSetupMode) => void;
   onChangeConfig: (next: QuizSessionConfig) => void;
   onChangeUiTheme: (theme: QuizUiTheme) => void;
   onContinueToInstructions: () => void;
+  onLaunchCustomMock: (options: {
+    questionCount: number;
+    durationMinutes: number;
+  }) => void;
   onStartBookmarkedPractice: () => void;
   onStartMistakeNotebook: () => void;
   onInspectAttempt: (attempt: QuizAttemptRecord) => void;
@@ -34,10 +44,22 @@ export interface PracticeSetupViewProps {
 }
 
 const DURATION_OPTIONS_MIN = [15, 30, 45, 60];
+const CUSTOM_TIMER_PRESETS_MIN = [10, 15, 25, 45, 60];
+const QUESTION_TYPES: Array<{ id: QuestionType; label: string; hint: string }> = [
+  { id: "MCQ", label: "MCQ", hint: "Single choice" },
+  { id: "MSQ", label: "MSQ", hint: "Multiple select" },
+  { id: "NAT", label: "NAT", hint: "Numerical" },
+];
+const DIFFICULTY_LEVELS: readonly QuizLevel[] = [
+  "Foundation",
+  "Intermediate",
+  "Advanced",
+];
 
 export default function PracticeSetupView({
   filters,
   config,
+  setupMode,
   matchedCount,
   matchedMarks,
   uiTheme,
@@ -46,19 +68,33 @@ export default function PracticeSetupView({
   mistakeCount,
   dataMode = "local",
   isLoading,
+  onChangeSetupMode,
   onChangeConfig,
   onChangeUiTheme,
   onContinueToInstructions,
+  onLaunchCustomMock,
   onStartBookmarkedPractice,
   onStartMistakeNotebook,
   onInspectAttempt,
   onClearHistory,
 }: PracticeSetupViewProps) {
   const [confirmClear, setConfirmClear] = useState(false);
+  const [desiredCustomCount, setDesiredCustomCount] = useState<number>(10);
+  const [customMinutes, setCustomMinutes] = useState<number>(25);
 
   const allSubjectsSelected =
     filters.subjects.length > 0 &&
     filters.subjects.every((s) => config.subjects.includes(s));
+
+  const selectedCustomLevels: QuizLevel[] =
+    config.levels ?? [...DIFFICULTY_LEVELS];
+  const selectedCustomTypes: QuestionType[] =
+    config.questionTypes ?? ["MCQ", "MSQ", "NAT"];
+
+  const clampedCustomCount =
+    matchedCount <= 0
+      ? 0
+      : Math.max(1, Math.min(desiredCustomCount, matchedCount));
 
   function toggleSubject(subject: string) {
     const exists = config.subjects.includes(subject);
@@ -72,6 +108,30 @@ export default function PracticeSetupView({
     onChangeConfig({
       ...config,
       subjects: [...filters.subjects],
+      questionIds: undefined,
+    });
+  }
+
+  function toggleCustomLevel(lvl: QuizLevel) {
+    const exists = selectedCustomLevels.includes(lvl);
+    const nextLevels = exists
+      ? selectedCustomLevels.filter((l) => l !== lvl)
+      : [...selectedCustomLevels, lvl];
+    onChangeConfig({
+      ...config,
+      levels: nextLevels,
+      questionIds: undefined,
+    });
+  }
+
+  function toggleCustomQuestionType(qType: QuestionType) {
+    const exists = selectedCustomTypes.includes(qType);
+    const nextTypes = exists
+      ? selectedCustomTypes.filter((t) => t !== qType)
+      : [...selectedCustomTypes, qType];
+    onChangeConfig({
+      ...config,
+      questionTypes: nextTypes,
       questionIds: undefined,
     });
   }
@@ -92,11 +152,51 @@ export default function PracticeSetupView({
     onChangeConfig({ ...config, durationSec: minutes * 60 });
   }
 
+  function handleCustomCountInput(rawValue: string) {
+    const parsed = Number(rawValue);
+    if (!Number.isFinite(parsed)) {
+      setDesiredCustomCount(1);
+      return;
+    }
+    const maxCap = Math.max(1, matchedCount);
+    setDesiredCustomCount(Math.max(1, Math.min(Math.round(parsed), maxCap)));
+  }
+
+  function handleCustomTimerInput(rawValue: string) {
+    const parsed = Number(rawValue);
+    if (!Number.isFinite(parsed)) {
+      setCustomMinutes(1);
+      return;
+    }
+    const clamped = Math.max(1, Math.min(180, Math.round(parsed)));
+    setCustomMinutes(clamped);
+    onChangeConfig({ ...config, durationSec: clamped * 60 });
+  }
+
+  function handleClearTopicFilter() {
+    onChangeConfig({
+      ...config,
+      topics: undefined,
+      title: undefined,
+      questionIds: undefined,
+      subjects: [...filters.subjects],
+      examType: filters.examTypes[0] ?? "Engineering Mock",
+    });
+  }
+
   function handleResetDefaults() {
     onChangeConfig({
       ...config,
       level: "All Levels",
-      examType: filters.examTypes[0] ?? "Engineering Mock",
+      levels: setupMode === "custom" ? [...DIFFICULTY_LEVELS] : undefined,
+      questionTypes:
+        setupMode === "custom" ? ["MCQ", "MSQ", "NAT"] : undefined,
+      topics: undefined,
+      title: undefined,
+      examType:
+        setupMode === "custom"
+          ? "Custom Practice"
+          : filters.examTypes[0] ?? "Engineering Mock",
       subjects: [...filters.subjects],
       questionIds: undefined,
     });
@@ -135,8 +235,8 @@ export default function PracticeSetupView({
             Quiz Prep &amp; Exam Simulator
           </h1>
           <p className="mt-1.5 mb-0 max-w-2xl text-base leading-relaxed text-[var(--color-text-secondary)]">
-            Configure a focused practice session or timed CBT mock test across
-            core engineering subjects with instant performance analytics.
+            Configure a focused practice session, build a custom shuffled mock,
+            or launch a timed CBT exam across core engineering subjects.
           </p>
         </div>
 
@@ -184,254 +284,548 @@ export default function PracticeSetupView({
             aria-label="Configure test session"
             className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)] sm:p-6"
           >
-          <h2 className="mt-0 mb-4 text-lg font-semibold text-[var(--color-text-primary)]">
-            1. Configure Your Session
-          </h2>
+            {/* Mode Switcher: Standard vs Custom Mock Builder */}
+            <div className="mb-5 flex flex-col gap-3 border-b border-[var(--color-border)] pb-4 sm:flex-row sm:items-center sm:justify-between">
+              <h2 className="m-0 text-lg font-semibold text-[var(--color-text-primary)]">
+                1. Configure Your Session
+              </h2>
 
-          {/* Level */}
-          <div className="mb-5">
-            <span className="mb-2 block text-sm font-medium text-[var(--color-text-secondary)]">
-              Difficulty Level
-            </span>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {filters.levels.map((lvl) => {
-                const active = config.level === lvl;
-                return (
-                  <button
-                    key={lvl}
-                    type="button"
-                    onClick={() => handleLevelChange(lvl)}
-                    className={`cursor-pointer rounded-lg border px-3 py-2 text-xs font-semibold transition-colors sm:text-sm ${
-                      active
-                        ? "border-[var(--color-accent)] bg-[var(--color-accent)] text-white"
-                        : "border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]/50 hover:text-[var(--color-text-primary)]"
-                    }`}
-                  >
-                    {lvl}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Exam Type */}
-          <div className="mb-5">
-            <span className="mb-2 block text-sm font-medium text-[var(--color-text-secondary)]">
-              Exam Type
-            </span>
-            <div
-              className={`grid gap-2 ${
-                filters.examTypes.length <= 2
-                  ? "grid-cols-2"
-                  : "grid-cols-2 sm:grid-cols-4"
-              }`}
-            >
-              {filters.examTypes.map((type) => {
-                const active = config.examType === type;
-                return (
-                  <button
-                    key={type}
-                    type="button"
-                    onClick={() => handleExamTypeChange(type)}
-                    className={`cursor-pointer rounded-lg border px-2.5 py-2 text-xs font-semibold transition-colors ${
-                      active
-                        ? "border-[var(--color-accent)] bg-[var(--color-accent-light)] text-[var(--color-accent)]"
-                        : "border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]/40 hover:text-[var(--color-text-primary)]"
-                    }`}
-                  >
-                    {type}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Subjects */}
-          <div className="mb-5">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <span className="text-sm font-medium text-[var(--color-text-secondary)]">
-                Subjects
-              </span>
-              <button
-                type="button"
-                onClick={handleSelectAllSubjects}
-                disabled={allSubjectsSelected}
-                className="cursor-pointer rounded border-0 bg-transparent px-1.5 py-0.5 text-xs font-semibold text-[var(--color-accent)] hover:underline disabled:cursor-default disabled:opacity-50"
+              <div
+                role="tablist"
+                aria-label="Session builder mode"
+                className="inline-flex self-start rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] p-0.5 sm:self-auto"
               >
-                {allSubjectsSelected ? "All Selected" : "Select All"}
-              </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={setupMode === "standard"}
+                  onClick={() => onChangeSetupMode("standard")}
+                  className={`cursor-pointer rounded-md border-0 px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    setupMode === "standard"
+                      ? "bg-[var(--color-accent)] text-white"
+                      : "bg-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+                  }`}
+                >
+                  Standard
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={setupMode === "custom"}
+                  onClick={() => onChangeSetupMode("custom")}
+                  className={`cursor-pointer rounded-md border-0 px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    setupMode === "custom"
+                      ? "bg-[var(--color-accent)] text-white"
+                      : "bg-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+                  }`}
+                >
+                  Custom Mock Builder
+                </button>
+              </div>
             </div>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {filters.subjects.map((subject) => {
-                const active = config.subjects.includes(subject);
-                const count = filters.questionCountBySubject[subject] ?? 0;
-                return (
-                  <button
-                    key={subject}
-                    type="button"
-                    onClick={() => toggleSubject(subject)}
-                    aria-pressed={active}
-                    className={`flex cursor-pointer items-center justify-between rounded-lg border px-3 py-2.5 text-left text-sm font-medium transition-colors ${
-                      active
-                        ? "border-[var(--color-accent)] bg-[var(--color-accent-light)]/70 text-[var(--color-text-primary)]"
-                        : "border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]/40"
-                    }`}
-                  >
-                    <span className="flex items-center gap-2">
-                      <span
-                        aria-hidden="true"
-                        className={`inline-flex h-4 w-4 items-center justify-center rounded border text-[0.65rem] font-bold ${
-                          active
-                            ? "border-[var(--color-accent)] bg-[var(--color-accent)] text-white"
-                            : "border-[var(--color-border)] bg-white text-transparent"
-                        }`}
-                      >
-                        ✓
-                      </span>
-                      <span>{subject}</span>
-                    </span>
-                    <span className="rounded bg-white/80 px-1.5 py-0.5 text-xs font-semibold text-[var(--color-text-muted)]">
-                      {count} Qs
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
 
-          {/* Mode */}
-          <div className="mb-5">
-            <span className="mb-2 block text-sm font-medium text-[var(--color-text-secondary)]">
-              Session Mode
-            </span>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <button
-                type="button"
-                onClick={() => handleModeChange("practice")}
-                className={`cursor-pointer rounded-xl border p-3.5 text-left transition-colors ${
-                  config.mode === "practice"
-                    ? "border-[var(--color-accent)] bg-[var(--color-accent-light)]/65"
-                    : "border-[var(--color-border)] bg-[var(--color-bg-base)] hover:border-[var(--color-accent)]/40"
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-semibold text-[var(--color-text-primary)]">
-                    Practice Mode
-                  </span>
-                  <span className="rounded bg-emerald-100 px-2 py-0.5 text-[0.68rem] font-semibold text-emerald-800">
-                    Guided
-                  </span>
+            {/* Active Topic Drill Banner (from /progress -> Drill Weakest Topic) */}
+            {config.topics && config.topics.length > 0 && (
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--color-accent)]/40 bg-[var(--color-accent-light)]/75 px-3.5 py-2.5 text-xs">
+                <div className="text-[var(--color-text-primary)]">
+                  <span className="font-semibold text-[var(--color-accent)] uppercase">
+                    Topic Drill:
+                  </span>{" "}
+                  <strong>{config.topics.join(", ")}</strong>
                 </div>
-                <p className="mt-1 mb-0 text-xs leading-relaxed text-[var(--color-text-secondary)]">
-                  Includes instant &ldquo;Show Answer &amp; Explanation&rdquo;
-                  per question with relaxed elapsed time tracking.
-                </p>
-              </button>
+                <button
+                  type="button"
+                  onClick={handleClearTopicFilter}
+                  className="cursor-pointer rounded border border-[var(--color-accent)]/40 bg-white px-2.5 py-1 text-[0.72rem] font-semibold text-[var(--color-accent)] hover:bg-[var(--color-bg-muted)]"
+                >
+                  Clear Topic Filter
+                </button>
+              </div>
+            )}
 
-              <button
-                type="button"
-                onClick={() => handleModeChange("exam")}
-                className={`cursor-pointer rounded-xl border p-3.5 text-left transition-colors ${
-                  config.mode === "exam"
-                    ? "border-[var(--color-accent)] bg-[var(--color-accent-light)]/65"
-                    : "border-[var(--color-border)] bg-[var(--color-bg-base)] hover:border-[var(--color-accent)]/40"
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-semibold text-[var(--color-text-primary)]">
-                    Exam Mode
+            {setupMode === "standard" ? (
+              <>
+                {/* Standard: Single Difficulty Level */}
+                <div className="mb-5">
+                  <span className="mb-2 block text-sm font-medium text-[var(--color-text-secondary)]">
+                    Difficulty Level
                   </span>
-                  <span className="rounded bg-amber-100 px-2 py-0.5 text-[0.68rem] font-semibold text-amber-800">
-                    Strict Timer
-                  </span>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {filters.levels.map((lvl) => {
+                      const active = config.level === lvl;
+                      return (
+                        <button
+                          key={lvl}
+                          type="button"
+                          onClick={() => handleLevelChange(lvl)}
+                          className={`cursor-pointer rounded-lg border px-3 py-2 text-xs font-semibold transition-colors sm:text-sm ${
+                            active
+                              ? "border-[var(--color-accent)] bg-[var(--color-accent)] text-white"
+                              : "border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]/50 hover:text-[var(--color-text-primary)]"
+                          }`}
+                        >
+                          {lvl}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-                <p className="mt-1 mb-0 text-xs leading-relaxed text-[var(--color-text-secondary)]">
-                  Auto-submits when countdown expires. Answers &amp;
-                  explanations unlock after final submission.
-                </p>
-              </button>
-            </div>
-          </div>
 
-          {/* Exam Timer Duration */}
-          {config.mode === "exam" && (
-            <div className="mb-5 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] p-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-semibold tracking-wide text-[var(--color-text-secondary)] uppercase">
-                  Countdown Duration
-                </span>
-                <div className="flex flex-wrap gap-1.5">
-                  {DURATION_OPTIONS_MIN.map((mins) => (
+                {/* Standard: Exam Type */}
+                <div className="mb-5">
+                  <span className="mb-2 block text-sm font-medium text-[var(--color-text-secondary)]">
+                    Exam Type
+                  </span>
+                  <div
+                    className={`grid gap-2 ${
+                      filters.examTypes.length <= 2
+                        ? "grid-cols-2"
+                        : "grid-cols-2 sm:grid-cols-4"
+                    }`}
+                  >
+                    {filters.examTypes.map((type) => {
+                      const active = config.examType === type;
+                      return (
+                        <button
+                          key={type}
+                          type="button"
+                          onClick={() => handleExamTypeChange(type)}
+                          className={`cursor-pointer rounded-lg border px-2.5 py-2 text-xs font-semibold transition-colors ${
+                            active
+                              ? "border-[var(--color-accent)] bg-[var(--color-accent-light)] text-[var(--color-accent)]"
+                              : "border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]/40 hover:text-[var(--color-text-primary)]"
+                          }`}
+                        >
+                          {type}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </>
+            ) : (
+              <>
+                {/* Custom Mock Builder: Multi-select Difficulty Levels */}
+                <div className="mb-5">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="text-sm font-medium text-[var(--color-text-secondary)]">
+                      Difficulty Levels (Multi-select)
+                    </span>
                     <button
-                      key={mins}
                       type="button"
-                      onClick={() => handleDurationMinutesChange(mins)}
-                      className={`cursor-pointer rounded border px-2.5 py-1 text-xs font-semibold ${
-                        durationMinutes === mins
-                          ? "border-[var(--color-accent)] bg-[var(--color-accent)] text-white"
-                          : "border-[var(--color-border)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+                      onClick={() =>
+                        onChangeConfig({
+                          ...config,
+                          levels: [...DIFFICULTY_LEVELS],
+                          questionIds: undefined,
+                        })
+                      }
+                      disabled={selectedCustomLevels.length === DIFFICULTY_LEVELS.length}
+                      className="cursor-pointer rounded border-0 bg-transparent px-1.5 py-0.5 text-xs font-semibold text-[var(--color-accent)] hover:underline disabled:cursor-default disabled:opacity-50"
+                    >
+                      All Levels
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    {DIFFICULTY_LEVELS.map((lvl) => {
+                      const active = selectedCustomLevels.includes(lvl);
+                      return (
+                        <button
+                          key={lvl}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => toggleCustomLevel(lvl)}
+                          className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors sm:text-sm ${
+                            active
+                              ? "border-[var(--color-accent)] bg-[var(--color-accent-light)]/75 text-[var(--color-text-primary)]"
+                              : "border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]/40"
+                          }`}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className={`inline-flex h-4 w-4 items-center justify-center rounded border text-[0.65rem] font-bold ${
+                              active
+                                ? "border-[var(--color-accent)] bg-[var(--color-accent)] text-white"
+                                : "border-[var(--color-border)] bg-white text-transparent"
+                            }`}
+                          >
+                            ✓
+                          </span>
+                          <span>{lvl}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Custom Mock Builder: Multi-select Question Types */}
+                <div className="mb-5">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="text-sm font-medium text-[var(--color-text-secondary)]">
+                      Question Types (Multi-select)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChangeConfig({
+                          ...config,
+                          questionTypes: ["MCQ", "MSQ", "NAT"],
+                          questionIds: undefined,
+                        })
+                      }
+                      disabled={selectedCustomTypes.length === 3}
+                      className="cursor-pointer rounded border-0 bg-transparent px-1.5 py-0.5 text-xs font-semibold text-[var(--color-accent)] hover:underline disabled:cursor-default disabled:opacity-50"
+                    >
+                      All Types
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    {QUESTION_TYPES.map((qt) => {
+                      const active = selectedCustomTypes.includes(qt.id);
+                      return (
+                        <button
+                          key={qt.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => toggleCustomQuestionType(qt.id)}
+                          className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition-colors ${
+                            active
+                              ? "border-[var(--color-accent)] bg-[var(--color-accent-light)]/75 text-[var(--color-text-primary)]"
+                              : "border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]/40"
+                          }`}
+                        >
+                          <span className="flex items-center gap-2">
+                            <span
+                              aria-hidden="true"
+                              className={`inline-flex h-4 w-4 items-center justify-center rounded border text-[0.65rem] font-bold ${
+                                active
+                                  ? "border-[var(--color-accent)] bg-[var(--color-accent)] text-white"
+                                  : "border-[var(--color-border)] bg-white text-transparent"
+                              }`}
+                            >
+                              ✓
+                            </span>
+                            <span className="text-xs font-bold sm:text-sm">
+                              {qt.label}
+                            </span>
+                          </span>
+                          <span className="text-[0.68rem] text-[var(--color-text-muted)]">
+                            {qt.hint}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </>
+            )}
+
+            {/* Subjects (Multi-select for both Standard and Custom Mock Builder) */}
+            <div className="mb-5">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="text-sm font-medium text-[var(--color-text-secondary)]">
+                  Subjects
+                </span>
+                <button
+                  type="button"
+                  onClick={handleSelectAllSubjects}
+                  disabled={allSubjectsSelected}
+                  className="cursor-pointer rounded border-0 bg-transparent px-1.5 py-0.5 text-xs font-semibold text-[var(--color-accent)] hover:underline disabled:cursor-default disabled:opacity-50"
+                >
+                  {allSubjectsSelected ? "All Selected" : "Select All"}
+                </button>
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {filters.subjects.map((subject) => {
+                  const active = config.subjects.includes(subject);
+                  const count = filters.questionCountBySubject[subject] ?? 0;
+                  return (
+                    <button
+                      key={subject}
+                      type="button"
+                      onClick={() => toggleSubject(subject)}
+                      aria-pressed={active}
+                      className={`flex cursor-pointer items-center justify-between rounded-lg border px-3 py-2.5 text-left text-sm font-medium transition-colors ${
+                        active
+                          ? "border-[var(--color-accent)] bg-[var(--color-accent-light)]/70 text-[var(--color-text-primary)]"
+                          : "border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]/40"
                       }`}
                     >
-                      {mins} min
+                      <span className="flex items-center gap-2">
+                        <span
+                          aria-hidden="true"
+                          className={`inline-flex h-4 w-4 items-center justify-center rounded border text-[0.65rem] font-bold ${
+                            active
+                              ? "border-[var(--color-accent)] bg-[var(--color-accent)] text-white"
+                              : "border-[var(--color-border)] bg-white text-transparent"
+                          }`}
+                        >
+                          ✓
+                        </span>
+                        <span>{subject}</span>
+                      </span>
+                      <span className="rounded bg-white/80 px-1.5 py-0.5 text-xs font-semibold text-[var(--color-text-muted)]">
+                        {count} Qs
+                      </span>
                     </button>
-                  ))}
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Custom Mock Builder: Question Count (Clamped) & Custom Timer */}
+            {setupMode === "custom" && (
+              <div className="mb-5 grid grid-cols-1 gap-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-base)] p-4 sm:grid-cols-2">
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="custom-q-count"
+                      className="text-xs font-semibold tracking-wide text-[var(--color-text-secondary)] uppercase"
+                    >
+                      Question Count
+                    </label>
+                    <span className="text-[0.7rem] font-semibold text-[var(--color-accent)]">
+                      {matchedCount} matching {matchedCount === 1 ? "question" : "questions"} available
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      id="custom-q-count"
+                      type="number"
+                      min={matchedCount > 0 ? 1 : 0}
+                      max={Math.max(1, matchedCount)}
+                      disabled={matchedCount === 0}
+                      value={clampedCustomCount}
+                      onChange={(e) => handleCustomCountInput(e.target.value)}
+                      className="w-24 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 py-1.5 font-mono text-sm font-bold text-[var(--color-text-primary)]"
+                    />
+                    <input
+                      type="range"
+                      aria-label="Select number of questions"
+                      min={matchedCount > 0 ? 1 : 0}
+                      max={Math.max(1, matchedCount)}
+                      disabled={matchedCount === 0}
+                      value={clampedCustomCount}
+                      onChange={(e) => handleCustomCountInput(e.target.value)}
+                      className="flex-1 cursor-pointer accent-[var(--color-accent)]"
+                    />
+                  </div>
+                  <p className="mt-1.5 mb-0 text-[0.7rem] text-[var(--color-text-muted)]">
+                    Shuffled randomly from matching questions on launch.
+                  </p>
+                </div>
+
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="custom-timer-min"
+                      className="text-xs font-semibold tracking-wide text-[var(--color-text-secondary)] uppercase"
+                    >
+                      Custom Timer (Minutes)
+                    </label>
+                    <span className="text-[0.7rem] text-[var(--color-text-muted)]">
+                      1–180 min
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <input
+                      id="custom-timer-min"
+                      type="number"
+                      min={1}
+                      max={180}
+                      value={customMinutes}
+                      onChange={(e) => handleCustomTimerInput(e.target.value)}
+                      className="w-20 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2.5 py-1.5 font-mono text-sm font-bold text-[var(--color-text-primary)]"
+                    />
+                    {CUSTOM_TIMER_PRESETS_MIN.map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => handleCustomTimerInput(String(m))}
+                        className={`cursor-pointer rounded border px-2 py-1 text-xs font-semibold ${
+                          customMinutes === m
+                            ? "border-[var(--color-accent)] bg-[var(--color-accent)] text-white"
+                            : "border-[var(--color-border)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+                        }`}
+                      >
+                        {m}m
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {/* Match Summary & CTA */}
-          {matchedCount === 0 ? (
-            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3.5 text-sm text-amber-900">
-              <p className="m-0 font-medium">
-                No questions match the selected filter combination yet.
-              </p>
-              <p className="mt-1 mb-2.5 text-xs text-amber-800">
-                The question bank includes {filters.totalQuestions} questions
-                across 4 subjects (Engineering Math starts at Intermediate).
-              </p>
-              <button
-                type="button"
-                onClick={handleResetDefaults}
-                className="cursor-pointer rounded-md border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
-              >
-                Reset to All Levels &amp; All Subjects
-              </button>
-            </div>
-          ) : (
-            <div className="flex flex-col gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-muted)]/60 p-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--color-text-secondary)]">
-                <span>
-                  <strong className="text-sm text-[var(--color-text-primary)]">
-                    {matchedCount}
-                  </strong>{" "}
-                  {matchedCount === 1 ? "Question" : "Questions"}
-                </span>
-                <span>
-                  <strong className="text-sm text-[var(--color-text-primary)]">
-                    {matchedMarks}
-                  </strong>{" "}
-                  Total Marks
-                </span>
-                <span>
-                  <strong className="text-sm text-[var(--color-text-primary)]">
-                    {config.mode === "exam"
-                      ? `${durationMinutes} min`
-                      : "Untimed"}
-                  </strong>
-                </span>
+            {/* Mode */}
+            <div className="mb-5">
+              <span className="mb-2 block text-sm font-medium text-[var(--color-text-secondary)]">
+                Session Mode
+              </span>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => handleModeChange("practice")}
+                  className={`cursor-pointer rounded-xl border p-3.5 text-left transition-colors ${
+                    config.mode === "practice"
+                      ? "border-[var(--color-accent)] bg-[var(--color-accent-light)]/65"
+                      : "border-[var(--color-border)] bg-[var(--color-bg-base)] hover:border-[var(--color-accent)]/40"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold text-[var(--color-text-primary)]">
+                      Practice Mode
+                    </span>
+                    <span className="rounded bg-emerald-100 px-2 py-0.5 text-[0.68rem] font-semibold text-emerald-800">
+                      Guided + Hints
+                    </span>
+                  </div>
+                  <p className="mt-1 mb-0 text-xs leading-relaxed text-[var(--color-text-secondary)]">
+                    Includes conceptual hints, instant &ldquo;Show Answer &amp;
+                    Explanation&rdquo;, and relaxed elapsed time tracking.
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleModeChange("exam")}
+                  className={`cursor-pointer rounded-xl border p-3.5 text-left transition-colors ${
+                    config.mode === "exam"
+                      ? "border-[var(--color-accent)] bg-[var(--color-accent-light)]/65"
+                      : "border-[var(--color-border)] bg-[var(--color-bg-base)] hover:border-[var(--color-accent)]/40"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold text-[var(--color-text-primary)]">
+                      Exam Mode
+                    </span>
+                    <span className="rounded bg-amber-100 px-2 py-0.5 text-[0.68rem] font-semibold text-amber-800">
+                      Strict Timer
+                    </span>
+                  </div>
+                  <p className="mt-1 mb-0 text-xs leading-relaxed text-[var(--color-text-secondary)]">
+                    Auto-submits when countdown expires. Answers &amp;
+                    explanations unlock after final submission.
+                  </p>
+                </button>
               </div>
-
-              <button
-                type="button"
-                disabled={isLoading || matchedCount === 0}
-                onClick={onContinueToInstructions}
-                className="cursor-pointer rounded-lg border-0 bg-[var(--color-accent)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--color-accent-hover)] disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {isLoading ? "Loading..." : "Continue to Instructions →"}
-              </button>
             </div>
-          )}
+
+            {/* Standard Mode Exam Timer Duration */}
+            {setupMode === "standard" && config.mode === "exam" && (
+              <div className="mb-5 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold tracking-wide text-[var(--color-text-secondary)] uppercase">
+                    Countdown Duration
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {DURATION_OPTIONS_MIN.map((mins) => (
+                      <button
+                        key={mins}
+                        type="button"
+                        onClick={() => handleDurationMinutesChange(mins)}
+                        className={`cursor-pointer rounded border px-2.5 py-1 text-xs font-semibold ${
+                          durationMinutes === mins
+                            ? "border-[var(--color-accent)] bg-[var(--color-accent)] text-white"
+                            : "border-[var(--color-border)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+                        }`}
+                      >
+                        {mins} min
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Match Summary & CTA */}
+            {matchedCount === 0 ? (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3.5 text-sm text-amber-900">
+                <p className="m-0 font-medium">
+                  No questions match the selected filter combination yet.
+                </p>
+                <p className="mt-1 mb-2.5 text-xs text-amber-800">
+                  The question bank includes {filters.totalQuestions} questions
+                  across 4 subjects (Engineering Math starts at Intermediate).
+                </p>
+                <button
+                  type="button"
+                  onClick={handleResetDefaults}
+                  className="cursor-pointer rounded-md border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                >
+                  Reset Filters to Defaults
+                </button>
+              </div>
+            ) : setupMode === "custom" ? (
+              <div className="flex flex-col gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-muted)]/60 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--color-text-secondary)]">
+                  <span>
+                    <strong className="text-sm text-[var(--color-text-primary)]">
+                      {clampedCustomCount}
+                    </strong>{" "}
+                    of {matchedCount} Qs selected
+                  </span>
+                  <span>
+                    <strong className="text-sm text-[var(--color-text-primary)]">
+                      Shuffled
+                    </strong>
+                  </span>
+                  <span>
+                    <strong className="text-sm text-[var(--color-text-primary)]">
+                      {config.mode === "exam"
+                        ? `${customMinutes} min`
+                        : "Untimed"}
+                    </strong>
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={isLoading || clampedCustomCount === 0}
+                  onClick={() =>
+                    onLaunchCustomMock({
+                      questionCount: clampedCustomCount,
+                      durationMinutes: customMinutes,
+                    })
+                  }
+                  className="cursor-pointer rounded-lg border-0 bg-[var(--color-accent)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--color-accent-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isLoading ? "Loading..." : "Launch Custom Mock →"}
+                </button>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-muted)]/60 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--color-text-secondary)]">
+                  <span>
+                    <strong className="text-sm text-[var(--color-text-primary)]">
+                      {matchedCount}
+                    </strong>{" "}
+                    {matchedCount === 1 ? "Question" : "Questions"}
+                  </span>
+                  <span>
+                    <strong className="text-sm text-[var(--color-text-primary)]">
+                      {matchedMarks}
+                    </strong>{" "}
+                    Total Marks
+                  </span>
+                  <span>
+                    <strong className="text-sm text-[var(--color-text-primary)]">
+                      {config.mode === "exam"
+                        ? `${durationMinutes} min`
+                        : "Untimed"}
+                    </strong>
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={isLoading || matchedCount === 0}
+                  onClick={onContinueToInstructions}
+                  className="cursor-pointer rounded-lg border-0 bg-[var(--color-accent)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--color-accent-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isLoading ? "Loading..." : "Continue to Instructions →"}
+                </button>
+              </div>
+            )}
           </section>
 
           {/* Focused Practice Notebooks (Bookmarked & Mistake Notebook) */}

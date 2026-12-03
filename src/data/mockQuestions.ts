@@ -34,6 +34,7 @@ export const mockQuestions: MockQuestion[] = [
     type: "MCQ",
     prompt:
       "An ideal 12 V DC source drives a 4 Ω resistor in series with a parallel combination of 6 Ω and 3 Ω resistors. What is the power dissipated in the 3 Ω resistor?",
+    hint: "First reduce 6 Ω || 3 Ω to find total current, then use the parallel node voltage in P = V²/R.",
     options: ["4 W", "8/3 W", "16/3 W", "12 W"],
     correctAnswer: "C",
     explanation:
@@ -211,6 +212,7 @@ export const mockQuestions: MockQuestion[] = [
     type: "NAT",
     prompt:
       "Convert the unsigned binary number (110101.101)₂ to decimal. Enter its exact decimal value.",
+    hint: "Sum powers of 2 for the integer bits (2⁵..2⁰) and negative powers of 2 (0.5, 0.25, 0.125) after the binary point.",
     options: [],
     correctAnswer: 53.625,
     explanation:
@@ -486,6 +488,7 @@ export const mockQuestions: MockQuestion[] = [
     type: "MCQ",
     prompt:
       "Under ISO C17, what is the value of r after executing the following statement?\n\nint r = (-17 / 5) * 10 + (-17 % 5);",
+    hint: "ISO C17 truncates signed division toward zero and ensures (a/b)*b + a%b == a.",
     options: ["−42", "−32", "−28", "−38"],
     correctAnswer: "B",
     explanation:

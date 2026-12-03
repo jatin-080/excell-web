@@ -25,7 +25,9 @@ export const PRIMARY_NAV_LINKS: PrimaryNavLink[] = [
   },
   { href: "/pyqs", label: "PYQs", matchPrefixes: ["/pyqs"] },
   { href: "/resources", label: "Notes", matchPrefixes: ["/resources"] },
+  { href: "/flashcards", label: "Flashcards", matchPrefixes: ["/flashcards"] },
   { href: "/practice", label: "Practice", matchPrefixes: ["/practice"] },
+  { href: "/progress", label: "Progress", matchPrefixes: ["/progress"] },
   { href: "/tools", label: "Tools", matchPrefixes: ["/tools"] },
 ];
 
@@ -85,6 +87,12 @@ export const TOOLS_TRAY_ITEMS: NavTrayItem[] = [
     title: "Quiz Evaluator",
     description: "Upload or paste a transcript for upcoming automated checks.",
     badge: "Beta",
+  },
+  {
+    href: "/tools/calculators",
+    title: "Engg. Calculators",
+    description: "Number base, K-Map SOP, resistor color code, RC/RL, and op-amp tools.",
+    badge: "ECE/EE",
   },
 ];
 

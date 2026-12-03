@@ -67,6 +67,7 @@ interface QuizQuestionBase {
   level: QuizLevel;
   examType: QuizExamType;
   prompt: string;
+  hint?: string;
   marks: number;
   negativeMarks: number;
   imageUrl?: string;
@@ -135,6 +136,11 @@ export interface QuizSessionConfig {
   durationSec: number;
   questionIds?: string[];
   title?: string;
+  levels?: QuizLevel[];
+  questionTypes?: QuestionType[];
+  topics?: string[];
+  questionCount?: number;
+  shuffle?: boolean;
 }
 
 export interface QuizFilterOptions {

@@ -2,12 +2,14 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import importedQuestionsRaw from "@/data/importedQuestions.json";
 import { mockQuestions } from "@/data/mockQuestions";
 import {
+  clearAttemptTopicSummaries,
   haveSameStudyIds,
   markStudySyncedUser,
   mergeUniqueStudyIds,
   normalizeStudyIdList,
   readBookmarkedIds,
   readMistakeIds,
+  recordAttemptTopicSummary,
   shouldMergeGuestStudyState,
   writeSyncedStudyCache,
 } from "@/lib/practiceStorage";
@@ -123,6 +125,7 @@ function parseImportedQuestion(raw: unknown): QuizQuestion | null {
   const topic = normalizeOptionalText(candidate.topic);
   const examType = normalizeOptionalText(candidate.examType);
   const prompt = normalizeOptionalText(candidate.prompt);
+  const hint = normalizeOptionalText(candidate.hint);
   const explanation = normalizeOptionalText(candidate.explanation);
   const marks = Number(candidate.marks);
   const negativeMarks = Number(candidate.negativeMarks ?? 0);
@@ -152,6 +155,7 @@ function parseImportedQuestion(raw: unknown): QuizQuestion | null {
     level: candidate.level,
     examType: examType as QuizExamType,
     prompt,
+    ...(hint ? { hint } : {}),
     marks,
     negativeMarks,
     ...(imageUrl ? { imageUrl } : {}),
@@ -469,6 +473,44 @@ function buildFilterOptionsFromQuestions(
   };
 }
 
+export function shuffleQuestions<T>(items: ReadonlyArray<T>): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const temp = copy[i];
+    copy[i] = copy[j];
+    copy[j] = temp;
+  }
+  return copy;
+}
+
+export function getCanonicalTopicsBySubject(): Array<{
+  subject: QuizSubject;
+  topic: string;
+  questionCount: number;
+}> {
+  const map = new Map<
+    string,
+    { subject: QuizSubject; topic: string; questionCount: number }
+  >();
+
+  for (const q of LOCAL_QUESTIONS) {
+    const key = `${q.subject}::${q.topic}`;
+    const existing = map.get(key);
+    if (existing) {
+      existing.questionCount += 1;
+    } else {
+      map.set(key, {
+        subject: q.subject,
+        topic: q.topic,
+        questionCount: 1,
+      });
+    }
+  }
+
+  return Array.from(map.values());
+}
+
 function filterLocalQuestions(config: QuizSessionConfig): QuizQuestion[] {
   if (config.questionIds && config.questionIds.length > 0) {
     const idSet = new Set(config.questionIds);
@@ -484,9 +526,33 @@ function filterLocalQuestions(config: QuizSessionConfig): QuizQuestion[] {
     return [];
   }
 
+  if (config.levels && config.levels.length === 0) {
+    return [];
+  }
+
+  if (config.questionTypes && config.questionTypes.length === 0) {
+    return [];
+  }
+
+  const normalizedTopics =
+    config.topics && config.topics.length > 0
+      ? config.topics.map((t) => t.trim().toLowerCase()).filter(Boolean)
+      : null;
+
   return LOCAL_QUESTIONS.filter((question) => {
-    if (config.level !== "All Levels" && question.level !== config.level) {
+    if (config.levels && config.levels.length > 0) {
+      if (!config.levels.includes(question.level)) return false;
+    } else if (config.level !== "All Levels" && question.level !== config.level) {
       return false;
+    }
+
+    if (config.questionTypes && config.questionTypes.length > 0) {
+      if (!config.questionTypes.includes(question.type)) return false;
+    }
+
+    if (normalizedTopics && normalizedTopics.length > 0) {
+      const qTopic = question.topic.trim().toLowerCase();
+      if (!normalizedTopics.includes(qTopic)) return false;
     }
 
     if (
@@ -551,8 +617,18 @@ export async function fetchQuizQuestions(
         if (config.subjects.length === 0) {
           return [];
         }
-        if (config.level !== "All Levels") {
+        if (config.levels) {
+          if (config.levels.length === 0) return [];
+          query = query.in("level", config.levels);
+        } else if (config.level !== "All Levels") {
           query = query.eq("level", config.level);
+        }
+        if (config.questionTypes) {
+          if (config.questionTypes.length === 0) return [];
+          query = query.in("question_type", config.questionTypes);
+        }
+        if (config.topics && config.topics.length > 0) {
+          query = query.in("topic", config.topics);
         }
         if (config.examType !== "Custom Practice") {
           query = query.eq("exam_type", config.examType);
@@ -1004,6 +1080,7 @@ export async function clearAttemptHistory(): Promise<void> {
   try {
     window.localStorage.removeItem(ATTEMPT_HISTORY_STORAGE_KEY);
     window.localStorage.removeItem(ATTEMPT_META_STORAGE_KEY);
+    clearAttemptTopicSummaries();
   } catch {
     // Ignore errors safely.
   }
@@ -1225,9 +1302,11 @@ function hydrateQuestionsWithLocalFallback(
     }
     const localMatch = localById.get(q.id);
     if (!localMatch) return q;
+    const hint = q.hint ?? localMatch.hint;
     if (q.type === "MCQ" && localMatch.type === "MCQ") {
       return {
         ...q,
+        ...(hint ? { hint } : {}),
         correctAnswer: q.correctAnswer ?? localMatch.correctAnswer,
         explanation: q.explanation ?? localMatch.explanation,
       };
@@ -1235,6 +1314,7 @@ function hydrateQuestionsWithLocalFallback(
     if (q.type === "MSQ" && localMatch.type === "MSQ") {
       return {
         ...q,
+        ...(hint ? { hint } : {}),
         correctAnswer: q.correctAnswer ?? localMatch.correctAnswer,
         explanation: q.explanation ?? localMatch.explanation,
       };
@@ -1242,6 +1322,7 @@ function hydrateQuestionsWithLocalFallback(
     if (q.type === "NAT" && localMatch.type === "NAT") {
       return {
         ...q,
+        ...(hint ? { hint } : {}),
         correctAnswer: q.correctAnswer ?? localMatch.correctAnswer,
         explanation: q.explanation ?? localMatch.explanation,
       };
@@ -1366,6 +1447,7 @@ export async function submitQuizAttempt(params: {
               answerRows,
               meta
             );
+            recordAttemptTopicSummary(record);
             const reviewQuestions = hydrateQuestionsFromServerAnswers(
               params.questions,
               answerRows
@@ -1407,6 +1489,7 @@ export async function submitQuizAttempt(params: {
   });
 
   const history = await saveQuizAttempt(record);
+  recordAttemptTopicSummary(record);
   return {
     record,
     reviewQuestions: hydratedQuestions,

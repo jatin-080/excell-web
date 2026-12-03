@@ -1,11 +1,22 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import PracticeAnalyticsView from "@/components/practice/PracticeAnalyticsView";
 import PracticeExamView from "@/components/practice/PracticeExamView";
 import PracticeInstructionsView from "@/components/practice/PracticeInstructionsView";
-import PracticeSetupView from "@/components/practice/PracticeSetupView";
+import PracticeSetupView, {
+  type PracticeSetupMode,
+} from "@/components/practice/PracticeSetupView";
 import {
   reconcileMistakesFromAttempt,
   toggleBookmarkedId,
@@ -20,6 +31,7 @@ import {
   getQuizServiceMode,
   readSavedUiTheme,
   saveUiTheme,
+  shuffleQuestions,
   startQuizAttempt,
   submitQuizAttempt,
   syncBookmarkedIdsToCloud,
@@ -41,6 +53,11 @@ type SimulatorStage = "setup" | "instructions" | "exam" | "analytics";
 export interface PracticeSimulatorClientProps {
   navbar: ReactNode;
   footer: ReactNode;
+}
+
+interface PracticeSimulatorInnerProps extends PracticeSimulatorClientProps {
+  initialSubjectParam: string | null;
+  initialTopicParam: string | null;
 }
 
 const DEFAULT_FILTERS: QuizFilterOptions = {
@@ -69,6 +86,32 @@ const DEFAULT_CONFIG: QuizSessionConfig = {
   durationSec: 45 * 60,
 };
 
+function buildInitialConfig(
+  subjectParam: string | null,
+  topicParam: string | null
+): QuizSessionConfig {
+  const trimmedSubject = subjectParam?.trim() ?? "";
+  const trimmedTopic = topicParam?.trim() ?? "";
+
+  if (!trimmedSubject && !trimmedTopic) {
+    return DEFAULT_CONFIG;
+  }
+
+  const matchedSubject = DEFAULT_FILTERS.subjects.find(
+    (s) => s.toLowerCase() === trimmedSubject.toLowerCase()
+  );
+
+  return {
+    level: "All Levels",
+    examType: "Custom Practice",
+    subjects: matchedSubject ? [matchedSubject] : DEFAULT_FILTERS.subjects,
+    topics: trimmedTopic ? [trimmedTopic] : undefined,
+    mode: "practice",
+    durationSec: 25 * 60,
+    title: trimmedTopic ? `Topic Drill: ${trimmedTopic}` : undefined,
+  };
+}
+
 const UI_THEME_EVENT = "excell-practice-ui-theme-change";
 
 function subscribeUiTheme(callback: () => void): () => void {
@@ -82,13 +125,21 @@ function subscribeUiTheme(callback: () => void): () => void {
   };
 }
 
-export default function PracticeSimulatorClient({
+function PracticeSimulatorInner({
   navbar,
   footer,
-}: PracticeSimulatorClientProps) {
+  initialSubjectParam,
+  initialTopicParam,
+}: PracticeSimulatorInnerProps) {
+  const initialConfig = useMemo(
+    () => buildInitialConfig(initialSubjectParam, initialTopicParam),
+    [initialSubjectParam, initialTopicParam]
+  );
+
   const [stage, setStage] = useState<SimulatorStage>("setup");
+  const [setupMode, setSetupMode] = useState<PracticeSetupMode>("standard");
   const [filters, setFilters] = useState<QuizFilterOptions>(DEFAULT_FILTERS);
-  const [config, setConfig] = useState<QuizSessionConfig>(DEFAULT_CONFIG);
+  const [config, setConfig] = useState<QuizSessionConfig>(initialConfig);
   const [matchedQuestions, setMatchedQuestions] = useState<QuizQuestion[]>([]);
   const [activeExamQuestions, setActiveExamQuestions] = useState<
     QuizQuestion[]
@@ -110,7 +161,7 @@ export default function PracticeSimulatorClient({
   const [examSessionKey, setExamSessionKey] = useState<number>(1);
   const [bookmarkedIds, setBookmarkedIds] = useState<string[]>([]);
   const [mistakeIds, setMistakeIds] = useState<string[]>([]);
-  const configRef = useRef<QuizSessionConfig>(DEFAULT_CONFIG);
+  const configRef = useRef<QuizSessionConfig>(initialConfig);
   const lastAuthUserIdRef = useRef<string | null | undefined>(undefined);
 
   useEffect(() => {
@@ -183,7 +234,7 @@ export default function PracticeSimulatorClient({
         lastAuthUserIdRef.current = null;
       }
 
-      await hydrateSimulatorState(DEFAULT_CONFIG, () => !active);
+      await hydrateSimulatorState(initialConfig, () => !active);
     })();
 
     if (!supabase) {
@@ -206,7 +257,7 @@ export default function PracticeSimulatorClient({
       active = false;
       subscription.unsubscribe();
     };
-  }, [hydrateSimulatorState]);
+  }, [hydrateSimulatorState, initialConfig]);
 
   // Re-fetch matching questions whenever Stage 1 setup filters change
   async function handleConfigChange(nextConfig: QuizSessionConfig) {
@@ -217,6 +268,31 @@ export default function PracticeSimulatorClient({
       setMatchedQuestions(nextQuestions);
     } finally {
       setIsLoading(false);
+    }
+  }
+
+  async function handleChangeSetupMode(nextMode: PracticeSetupMode) {
+    setSetupMode(nextMode);
+    if (nextMode === "custom") {
+      await handleConfigChange({
+        ...config,
+        examType: "Custom Practice",
+        levels: config.levels ?? ["Foundation", "Intermediate", "Advanced"],
+        questionTypes: config.questionTypes ?? ["MCQ", "MSQ", "NAT"],
+        shuffle: true,
+        questionIds: undefined,
+      });
+    } else {
+      await handleConfigChange({
+        ...config,
+        examType: config.topics?.length
+          ? "Custom Practice"
+          : filters.examTypes[0] ?? "Engineering Mock",
+        levels: undefined,
+        questionTypes: undefined,
+        shuffle: undefined,
+        questionIds: undefined,
+      });
     }
   }
 
@@ -234,6 +310,37 @@ export default function PracticeSimulatorClient({
     if (questionsToUse.length === 0) return;
 
     setActiveExamQuestions(questionsToUse);
+    setStage("instructions");
+    scrollPageTop();
+  }
+
+  async function handleLaunchCustomMock(options: {
+    questionCount: number;
+    durationMinutes: number;
+  }) {
+    const pool =
+      matchedQuestions.length > 0
+        ? matchedQuestions
+        : await fetchQuizQuestions(config);
+    if (pool.length === 0) return;
+
+    const targetCount = Math.max(1, Math.min(options.questionCount, pool.length));
+    const shuffled = shuffleQuestions(pool).slice(0, targetCount);
+    const customConfig: QuizSessionConfig = {
+      ...config,
+      examType: "Custom Practice",
+      durationSec: Math.max(1, options.durationMinutes) * 60,
+      questionCount: targetCount,
+      shuffle: true,
+      questionIds: shuffled.map((q) => q.id),
+      title: `Custom Mock (${targetCount} ${
+        targetCount === 1 ? "Q" : "Qs"
+      }${config.mode === "exam" ? ` · ${options.durationMinutes} min` : " · Practice"})`,
+    };
+
+    setConfig(customConfig);
+    setActiveExamQuestions(shuffled);
+    setActiveAttemptId(null);
     setStage("instructions");
     scrollPageTop();
   }
@@ -375,7 +482,9 @@ export default function PracticeSimulatorClient({
     const resetConfig: QuizSessionConfig = {
       ...config,
       questionIds: undefined,
-      title: undefined,
+      title: config.topics?.length
+        ? `Topic Drill: ${config.topics.join(", ")}`
+        : undefined,
     };
     setConfig(resetConfig);
     setActiveAttemptId(null);
@@ -426,6 +535,7 @@ export default function PracticeSimulatorClient({
           <PracticeSetupView
             filters={filters}
             config={config}
+            setupMode={setupMode}
             matchedCount={matchedQuestions.length}
             matchedMarks={matchedMarks}
             uiTheme={uiTheme}
@@ -434,9 +544,11 @@ export default function PracticeSimulatorClient({
             mistakeCount={mistakeIds.length}
             dataMode={dataMode}
             isLoading={isLoading}
+            onChangeSetupMode={handleChangeSetupMode}
             onChangeConfig={handleConfigChange}
             onChangeUiTheme={handleChangeUiTheme}
             onContinueToInstructions={handleContinueToInstructions}
+            onLaunchCustomMock={handleLaunchCustomMock}
             onStartBookmarkedPractice={handleStartBookmarkedPractice}
             onStartMistakeNotebook={handleStartMistakeNotebook}
             onInspectAttempt={handleInspectAttempt}
@@ -476,5 +588,37 @@ export default function PracticeSimulatorClient({
       </main>
       {footer}
     </>
+  );
+}
+
+function PracticeSimulatorWithSearchParams(props: PracticeSimulatorClientProps) {
+  const searchParams = useSearchParams();
+  const subjectParam = searchParams.get("subject");
+  const topicParam = searchParams.get("topic");
+  return (
+    <PracticeSimulatorInner
+      key={`${subjectParam ?? ""}|${topicParam ?? ""}`}
+      {...props}
+      initialSubjectParam={subjectParam}
+      initialTopicParam={topicParam}
+    />
+  );
+}
+
+export default function PracticeSimulatorClient(
+  props: PracticeSimulatorClientProps
+) {
+  return (
+    <Suspense
+      fallback={
+        <PracticeSimulatorInner
+          {...props}
+          initialSubjectParam={null}
+          initialTopicParam={null}
+        />
+      }
+    >
+      <PracticeSimulatorWithSearchParams {...props} />
+    </Suspense>
   );
 }

@@ -1,9 +1,11 @@
-import type { QuestionAttemptDetail } from "@/types/quiz";
+import type { QuestionAttemptDetail, QuizAttemptRecord } from "@/types/quiz";
 
 const BOOKMARKS_STORAGE_KEY = "excell_practice_bookmarks_v1";
 const MISTAKES_STORAGE_KEY = "excell_practice_mistakes_v1";
 const STUDY_SYNC_USER_KEY = "excell_practice_study_sync_user_v1";
 const STUDY_GUEST_DIRTY_KEY = "excell_practice_study_guest_dirty_v1";
+const TOPIC_PROGRESS_STORAGE_KEY = "excell_practice_topic_progress_v1";
+const MAX_STORED_TOPIC_SUMMARIES = 100;
 
 function isBrowser(): boolean {
   return typeof window !== "undefined";
@@ -171,4 +173,324 @@ export function reconcileMistakesFromAttempt(
   }
 
   return writeMistakeIds(Array.from(currentSet));
+}
+
+// ── Per-Attempt Topic Accuracy Summaries & Weakness Heatmap ──────────────────
+
+export interface AttemptTopicStat {
+  subject: string;
+  topic: string;
+  totalQuestions: number;
+  attemptedCount: number;
+  correctCount: number;
+  incorrectCount: number;
+}
+
+export interface AttemptTopicSummary {
+  attemptId: string;
+  timestamp: string;
+  score: number;
+  maxScore: number;
+  accuracy: number;
+  totalTimeSec: number;
+  source: "local" | "supabase";
+  topics: AttemptTopicStat[];
+}
+
+export type HeatmapBand = "strong" | "moderate" | "weak" | "unattempted";
+
+export interface AggregatedTopicCell {
+  subject: string;
+  topic: string;
+  questionCountInBank: number;
+  totalSeen: number;
+  attemptedCount: number;
+  correctCount: number;
+  incorrectCount: number;
+  accuracyPct: number | null;
+  band: HeatmapBand;
+}
+
+export interface TopicHeatmapOverview {
+  totalAttempts: number;
+  overallAccuracyPct: number;
+  totalAttemptedQuestions: number;
+  totalCorrectQuestions: number;
+  strongestTopic: AggregatedTopicCell | null;
+  weakestTopic: AggregatedTopicCell | null;
+  cells: AggregatedTopicCell[];
+}
+
+export function buildAttemptTopicSummary(
+  record: QuizAttemptRecord
+): AttemptTopicSummary {
+  const bucketMap = new Map<string, AttemptTopicStat>();
+
+  for (const detail of record.details) {
+    const subject = detail.subject?.trim() || "General";
+    const topic = detail.topic?.trim() || "Core Concept";
+    const key = `${subject}::${topic}`;
+
+    const entry = bucketMap.get(key) ?? {
+      subject,
+      topic,
+      totalQuestions: 0,
+      attemptedCount: 0,
+      correctCount: 0,
+      incorrectCount: 0,
+    };
+
+    entry.totalQuestions += 1;
+    if (detail.isAttempted) {
+      entry.attemptedCount += 1;
+      if (detail.isCorrect) {
+        entry.correctCount += 1;
+      } else {
+        entry.incorrectCount += 1;
+      }
+    }
+
+    bucketMap.set(key, entry);
+  }
+
+  return {
+    attemptId: record.id,
+    timestamp: record.timestamp,
+    score: record.score,
+    maxScore: record.maxScore,
+    accuracy: record.accuracy,
+    totalTimeSec: record.totalTimeSec,
+    source: record.source === "supabase" ? "supabase" : "local",
+    topics: Array.from(bucketMap.values()),
+  };
+}
+
+function isValidAttemptTopicStat(raw: unknown): raw is AttemptTopicStat {
+  if (!raw || typeof raw !== "object") return false;
+  const candidate = raw as Partial<AttemptTopicStat>;
+  return (
+    typeof candidate.subject === "string" &&
+    typeof candidate.topic === "string" &&
+    typeof candidate.totalQuestions === "number" &&
+    typeof candidate.attemptedCount === "number" &&
+    typeof candidate.correctCount === "number" &&
+    typeof candidate.incorrectCount === "number"
+  );
+}
+
+function isValidAttemptTopicSummary(raw: unknown): raw is AttemptTopicSummary {
+  if (!raw || typeof raw !== "object") return false;
+  const candidate = raw as Partial<AttemptTopicSummary>;
+  return (
+    typeof candidate.attemptId === "string" &&
+    typeof candidate.timestamp === "string" &&
+    typeof candidate.score === "number" &&
+    typeof candidate.maxScore === "number" &&
+    typeof candidate.accuracy === "number" &&
+    typeof candidate.totalTimeSec === "number" &&
+    Array.isArray(candidate.topics) &&
+    candidate.topics.every(isValidAttemptTopicStat)
+  );
+}
+
+export function readAttemptTopicSummaries(): AttemptTopicSummary[] {
+  if (!isBrowser()) return [];
+  try {
+    const raw = window.localStorage.getItem(TOPIC_PROGRESS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(isValidAttemptTopicSummary)
+      .sort(
+        (a, b) =>
+          new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+      );
+  } catch {
+    return [];
+  }
+}
+
+export function writeAttemptTopicSummaries(
+  summaries: ReadonlyArray<AttemptTopicSummary>
+): AttemptTopicSummary[] {
+  const deduped = new Map<string, AttemptTopicSummary>();
+  for (const item of summaries) {
+    if (item.attemptId && !deduped.has(item.attemptId)) {
+      deduped.set(item.attemptId, item);
+    }
+  }
+  const sorted = Array.from(deduped.values())
+    .sort(
+      (a, b) =>
+        new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+    )
+    .slice(0, MAX_STORED_TOPIC_SUMMARIES);
+
+  if (isBrowser()) {
+    try {
+      window.localStorage.setItem(
+        TOPIC_PROGRESS_STORAGE_KEY,
+        JSON.stringify(sorted)
+      );
+    } catch {
+      // Ignore storage quota or private browsing restrictions gracefully.
+    }
+  }
+  return sorted;
+}
+
+export function recordAttemptTopicSummary(
+  record: QuizAttemptRecord
+): AttemptTopicSummary[] {
+  const summary = buildAttemptTopicSummary(record);
+  const existing = readAttemptTopicSummaries();
+  return writeAttemptTopicSummaries([summary, ...existing]);
+}
+
+export function clearAttemptTopicSummaries(): void {
+  if (!isBrowser()) return;
+  try {
+    window.localStorage.removeItem(TOPIC_PROGRESS_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors safely.
+  }
+}
+
+export function mergeAttemptTopicSummaries(
+  localSummaries: ReadonlyArray<AttemptTopicSummary>,
+  records: ReadonlyArray<QuizAttemptRecord>
+): AttemptTopicSummary[] {
+  const byId = new Map<string, AttemptTopicSummary>();
+
+  for (const record of records) {
+    byId.set(record.id, buildAttemptTopicSummary(record));
+  }
+  for (const summary of localSummaries) {
+    if (!byId.has(summary.attemptId)) {
+      byId.set(summary.attemptId, summary);
+    }
+  }
+
+  return Array.from(byId.values()).sort(
+    (a, b) =>
+      new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+  );
+}
+
+export function classifyHeatmapBand(
+  accuracyPct: number | null,
+  attemptedCount: number
+): HeatmapBand {
+  if (attemptedCount === 0 || accuracyPct === null) return "unattempted";
+  if (accuracyPct >= 75) return "strong";
+  if (accuracyPct >= 50) return "moderate";
+  return "weak";
+}
+
+export function aggregateTopicHeatmap(
+  summaries: ReadonlyArray<AttemptTopicSummary>,
+  canonicalCatalog: ReadonlyArray<{
+    subject: string;
+    topic: string;
+    questionCount: number;
+  }>
+): TopicHeatmapOverview {
+  const cellMap = new Map<string, AggregatedTopicCell>();
+
+  for (const item of canonicalCatalog) {
+    const key = `${item.subject}::${item.topic}`;
+    cellMap.set(key, {
+      subject: item.subject,
+      topic: item.topic,
+      questionCountInBank: item.questionCount,
+      totalSeen: 0,
+      attemptedCount: 0,
+      correctCount: 0,
+      incorrectCount: 0,
+      accuracyPct: null,
+      band: "unattempted",
+    });
+  }
+
+  let totalAttemptedQuestions = 0;
+  let totalCorrectQuestions = 0;
+
+  for (const summary of summaries) {
+    for (const stat of summary.topics) {
+      const key = `${stat.subject}::${stat.topic}`;
+      const existing = cellMap.get(key) ?? {
+        subject: stat.subject,
+        topic: stat.topic,
+        questionCountInBank: 0,
+        totalSeen: 0,
+        attemptedCount: 0,
+        correctCount: 0,
+        incorrectCount: 0,
+        accuracyPct: null,
+        band: "unattempted",
+      };
+
+      existing.totalSeen += stat.totalQuestions;
+      existing.attemptedCount += stat.attemptedCount;
+      existing.correctCount += stat.correctCount;
+      existing.incorrectCount += stat.incorrectCount;
+
+      totalAttemptedQuestions += stat.attemptedCount;
+      totalCorrectQuestions += stat.correctCount;
+
+      cellMap.set(key, existing);
+    }
+  }
+
+  const cells = Array.from(cellMap.values()).map((cell) => {
+    const accuracyPct =
+      cell.attemptedCount > 0
+        ? Math.round((cell.correctCount / cell.attemptedCount) * 100)
+        : null;
+    return {
+      ...cell,
+      accuracyPct,
+      band: classifyHeatmapBand(accuracyPct, cell.attemptedCount),
+    };
+  });
+
+  const attemptedCells = cells.filter((c) => c.attemptedCount > 0 && c.accuracyPct !== null);
+
+  const strongestTopic =
+    attemptedCells.length > 0
+      ? [...attemptedCells].sort((a, b) => {
+          const accDiff = (b.accuracyPct ?? 0) - (a.accuracyPct ?? 0);
+          if (accDiff !== 0) return accDiff;
+          const corrDiff = b.correctCount - a.correctCount;
+          if (corrDiff !== 0) return corrDiff;
+          return b.attemptedCount - a.attemptedCount;
+        })[0]
+      : null;
+
+  const weakestTopic =
+    attemptedCells.length > 0
+      ? [...attemptedCells].sort((a, b) => {
+          const accDiff = (a.accuracyPct ?? 0) - (b.accuracyPct ?? 0);
+          if (accDiff !== 0) return accDiff;
+          const incDiff = b.incorrectCount - a.incorrectCount;
+          if (incDiff !== 0) return incDiff;
+          return b.attemptedCount - a.attemptedCount;
+        })[0]
+      : null;
+
+  const overallAccuracyPct =
+    totalAttemptedQuestions > 0
+      ? Math.round((totalCorrectQuestions / totalAttemptedQuestions) * 100)
+      : 0;
+
+  return {
+    totalAttempts: summaries.length,
+    overallAccuracyPct,
+    totalAttemptedQuestions,
+    totalCorrectQuestions,
+    strongestTopic,
+    weakestTopic,
+    cells,
+  };
 }

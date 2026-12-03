@@ -3,8 +3,10 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import AdSlot from "@/components/AdSlot";
 import MathText from "@/components/MathText";
+import ExamScratchpad from "@/components/practice/ExamScratchpad";
 import QuestionDiagram from "@/components/practice/QuestionDiagram";
 import ScientificCalculator from "@/components/ScientificCalculator";
+import { getQuestionHint } from "@/lib/questionHints";
 import {
   formatCorrectAnswerDisplay,
   formatDuration,
@@ -146,7 +148,12 @@ export default function PracticeExamView({
   const [revealedAnswers, setRevealedAnswers] = useState<
     Record<string, boolean>
   >({});
+  const [revealedHints, setRevealedHints] = useState<Record<string, boolean>>(
+    {}
+  );
   const [calculatorOpen, setCalculatorOpen] = useState<boolean>(false);
+  const [scratchpadOpen, setScratchpadOpen] = useState<boolean>(false);
+  const [scratchpadNotes, setScratchpadNotes] = useState<string>("");
   const [mobilePaletteOpen, setMobilePaletteOpen] = useState<boolean>(false);
   const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
   const [exitModalOpen, setExitModalOpen] = useState<boolean>(false);
@@ -410,6 +417,7 @@ export default function PracticeExamView({
       closeOverlays: () => {
         setShortcutsOpen(false);
         setMobilePaletteOpen(false);
+        setScratchpadOpen(false);
       },
     };
   });
@@ -427,7 +435,10 @@ export default function PracticeExamView({
       ) {
         return true;
       }
-      return Boolean(el.closest('[data-calculator-dialog="true"]'));
+      return (
+        Boolean(el.closest('[data-calculator-dialog="true"]')) ||
+        Boolean(el.closest('[data-scratchpad-dialog="true"]'))
+      );
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -920,13 +931,33 @@ export default function PracticeExamView({
               aria-expanded={calculatorOpen}
               className={`cursor-pointer rounded px-2.5 py-1.5 text-xs font-semibold ${
                 isTcs
-                  ? "border border-white/30 bg-white/15 text-white hover:bg-white/25"
+                  ? calculatorOpen
+                    ? "border border-white bg-white text-[#1e4064]"
+                    : "border border-white/30 bg-white/15 text-white hover:bg-white/25"
                   : calculatorOpen
                   ? "border border-[var(--color-accent)] bg-[var(--color-accent)] text-white"
                   : "border border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-primary)] hover:border-[var(--color-accent)]"
               }`}
             >
               Sci Calc
+            </button>
+
+            {/* Digital Scratchpad Toggle */}
+            <button
+              type="button"
+              onClick={() => setScratchpadOpen((v) => !v)}
+              aria-expanded={scratchpadOpen}
+              className={`cursor-pointer rounded px-2.5 py-1.5 text-xs font-semibold ${
+                isTcs
+                  ? scratchpadOpen
+                    ? "border border-white bg-white text-[#1e4064]"
+                    : "border border-white/30 bg-white/15 text-white hover:bg-white/25"
+                  : scratchpadOpen
+                  ? "border border-[var(--color-accent)] bg-[var(--color-accent)] text-white"
+                  : "border border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-primary)] hover:border-[var(--color-accent)]"
+              }`}
+            >
+              Scratchpad
             </button>
 
             {/* Fullscreen Toggle (gracefully hidden if unsupported) */}
@@ -1053,8 +1084,8 @@ export default function PracticeExamView({
                     </div>
                   </dl>
                   <p className="mt-2.5 mb-0 border-t border-[var(--color-border)] pt-2 text-[0.68rem] leading-snug text-[var(--color-text-muted)]">
-                    Paused automatically while typing in NAT fields or using Sci
-                    Calc.
+                    Paused automatically while typing in NAT fields, Scratchpad,
+                    or using Sci Calc.
                   </p>
                 </div>
               )}
@@ -1446,6 +1477,52 @@ export default function PracticeExamView({
                 </div>
               )}
 
+              {/* Practice Mode Conceptual Hint (Strictly Practice Mode Only) */}
+              {config.mode === "practice" && (
+                <div className="mt-3.5">
+                  <button
+                    type="button"
+                    aria-expanded={Boolean(revealedHints[activeQuestion.id])}
+                    onClick={() =>
+                      setRevealedHints((prev) => ({
+                        ...prev,
+                        [activeQuestion.id]: !prev[activeQuestion.id],
+                      }))
+                    }
+                    className={`inline-flex cursor-pointer items-center gap-1.5 px-2.5 py-1 text-xs font-semibold transition-colors ${
+                      isTcs
+                        ? "rounded border border-[#cbd5e1] bg-[#f8fafc] text-[#1e3a8a] hover:bg-[#e2e8f0]"
+                        : "rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]/60 hover:text-[var(--color-accent)]"
+                    }`}
+                  >
+                    <span>
+                      {revealedHints[activeQuestion.id]
+                        ? "Hide Hint"
+                        : "Show Hint"}
+                    </span>
+                  </button>
+
+                  {revealedHints[activeQuestion.id] && (
+                    <div
+                      className={`mt-2 rounded-lg border px-3.5 py-2.5 text-xs ${
+                        isTcs
+                          ? "border-[#bfdbfe] bg-[#eff6ff] text-[#1e3a8a]"
+                          : "border-amber-200 bg-amber-50/75 text-amber-950"
+                      }`}
+                    >
+                      <span className="mr-1.5 font-bold uppercase">
+                        Conceptual Hint:
+                      </span>
+                      <MathText
+                        text={getQuestionHint(activeQuestion)}
+                        inline
+                        className="leading-relaxed"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Practice Mode Inline Answer & Explanation */}
               {isAnswerRevealed && livePreviewScore && (
                 <div
@@ -1694,6 +1771,16 @@ export default function PracticeExamView({
         onInsertValue={(val) => {
           handleNatInputChange(val);
         }}
+      />
+
+      {/* Digital Scratchpad Panel */}
+      <ExamScratchpad
+        isOpen={scratchpadOpen}
+        notes={scratchpadNotes}
+        theme={uiTheme}
+        onChangeNotes={setScratchpadNotes}
+        onClear={() => setScratchpadNotes("")}
+        onClose={() => setScratchpadOpen(false)}
       />
 
       {/* Exit Confirmation Modal */}

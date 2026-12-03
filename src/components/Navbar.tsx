@@ -218,7 +218,9 @@ function NavbarContent({ pathname }: NavbarContentProps) {
   ]);
   const isPyqsActive = isRouteActive(pathname, ["/pyqs"]);
   const isNotesActive = isRouteActive(pathname, ["/resources"]);
+  const isFlashcardsActive = isRouteActive(pathname, ["/flashcards"]);
   const isPracticeActive = isRouteActive(pathname, ["/practice"]);
+  const isProgressActive = isRouteActive(pathname, ["/progress"]);
   const isToolsActive = isRouteActive(pathname, ["/tools"]);
 
   const userInfo = user ? getUserDisplayInfo(user) : null;
@@ -247,7 +249,7 @@ function NavbarContent({ pathname }: NavbarContentProps) {
             {/* Desktop nav with smooth hover/focus dropdown trays */}
             <nav
               aria-label="Main navigation"
-              className="hidden items-center gap-0.5 sm:flex md:gap-1"
+              className="hidden items-center gap-0.5 md:flex lg:gap-1"
             >
               <Link
                 href="/"
@@ -290,7 +292,7 @@ function NavbarContent({ pathname }: NavbarContentProps) {
               <Link
                 href="/resources"
                 onClick={handleNavigate}
-                className={`rounded-[var(--radius-md)] px-2.5 py-1.5 text-[0.9rem] font-medium no-underline transition-colors duration-150 md:px-3 ${
+                className={`rounded-[var(--radius-md)] px-2 py-1.5 text-[0.875rem] font-medium no-underline transition-colors duration-150 lg:px-2.5 ${
                   isNotesActive
                     ? "bg-[var(--color-bg-muted)] text-[var(--color-text-primary)]"
                     : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]"
@@ -300,16 +302,42 @@ function NavbarContent({ pathname }: NavbarContentProps) {
               </Link>
 
               <Link
+                href="/flashcards"
+                onClick={handleNavigate}
+                title="Formula Flashcards"
+                className={`rounded-[var(--radius-md)] px-2 py-1.5 text-[0.875rem] font-medium whitespace-nowrap no-underline transition-colors duration-150 lg:px-2.5 ${
+                  isFlashcardsActive
+                    ? "bg-[var(--color-bg-muted)] text-[var(--color-text-primary)]"
+                    : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]"
+                }`}
+              >
+                Flashcards
+              </Link>
+
+              <Link
                 href="/practice"
                 onClick={handleNavigate}
                 title="Practice / Quiz Prep"
-                className={`rounded-[var(--radius-md)] px-2.5 py-1.5 text-[0.9rem] font-medium whitespace-nowrap no-underline transition-colors duration-150 md:px-3 ${
+                className={`rounded-[var(--radius-md)] px-2 py-1.5 text-[0.875rem] font-medium whitespace-nowrap no-underline transition-colors duration-150 lg:px-2.5 ${
                   isPracticeActive
                     ? "bg-[var(--color-bg-muted)] text-[var(--color-text-primary)]"
                     : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]"
                 }`}
               >
                 Practice
+              </Link>
+
+              <Link
+                href="/progress"
+                onClick={handleNavigate}
+                title="Topic-Wise Weakness Heatmap"
+                className={`rounded-[var(--radius-md)] px-2 py-1.5 text-[0.875rem] font-medium whitespace-nowrap no-underline transition-colors duration-150 lg:px-2.5 ${
+                  isProgressActive
+                    ? "bg-[var(--color-bg-muted)] text-[var(--color-text-primary)]"
+                    : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]"
+                }`}
+              >
+                Progress
               </Link>
 
               <NavDropdownTray
@@ -410,7 +438,23 @@ function NavbarContent({ pathname }: NavbarContentProps) {
                           onClick={handleNavigate}
                           className="block rounded-lg px-3 py-2 text-xs font-medium text-[var(--color-text-secondary)] no-underline transition-colors hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]"
                         >
-                          Practice &amp; Progress
+                          Practice Simulator
+                        </Link>
+                        <Link
+                          href="/progress"
+                          role="menuitem"
+                          onClick={handleNavigate}
+                          className="block rounded-lg px-3 py-2 text-xs font-medium text-[var(--color-text-secondary)] no-underline transition-colors hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]"
+                        >
+                          Topic Progress Heatmap
+                        </Link>
+                        <Link
+                          href="/flashcards"
+                          role="menuitem"
+                          onClick={handleNavigate}
+                          className="block rounded-lg px-3 py-2 text-xs font-medium text-[var(--color-text-secondary)] no-underline transition-colors hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]"
+                        >
+                          Formula Flashcards
                         </Link>
                       </div>
 
@@ -448,7 +492,7 @@ function NavbarContent({ pathname }: NavbarContentProps) {
               aria-expanded={menuOpen}
               aria-controls="mobile-nav-drawer"
               onClick={() => setMenuOpen((v) => !v)}
-              className="flex cursor-pointer items-center justify-center rounded-[var(--radius-md)] border-0 bg-transparent p-1.5 text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] sm:hidden"
+              className="flex cursor-pointer items-center justify-center rounded-[var(--radius-md)] border-0 bg-transparent p-1.5 text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] md:hidden"
             >
               <svg
                 width="22"
@@ -493,7 +537,7 @@ function NavbarContent({ pathname }: NavbarContentProps) {
         {menuOpen && (
           <div
             id="mobile-nav-drawer"
-            className="relative z-20 max-h-[calc(100dvh-3.5rem)] overflow-y-auto border-t border-[var(--color-border)] bg-[var(--color-bg-surface)]/95 px-4 pt-3 pb-5 shadow-[var(--shadow-tray)] backdrop-blur-md sm:hidden"
+            className="relative z-20 max-h-[calc(100dvh-3.5rem)] overflow-y-auto border-t border-[var(--color-border)] bg-[var(--color-bg-surface)]/95 px-4 pt-3 pb-5 shadow-[var(--shadow-tray)] backdrop-blur-md md:hidden"
           >
             <div className="space-y-1">
               <Link
@@ -518,11 +562,25 @@ function NavbarContent({ pathname }: NavbarContentProps) {
                 Subject Notes
               </Link>
               <Link
+                href="/flashcards"
+                onClick={handleNavigate}
+                className="block rounded-[var(--radius-md)] px-2.5 py-2 text-[0.95rem] font-medium text-[var(--color-text-primary)] no-underline hover:bg-[var(--color-bg-muted)]"
+              >
+                Formula Flashcards
+              </Link>
+              <Link
                 href="/practice"
                 onClick={handleNavigate}
                 className="block rounded-[var(--radius-md)] px-2.5 py-2 text-[0.95rem] font-medium text-[var(--color-text-primary)] no-underline hover:bg-[var(--color-bg-muted)]"
               >
                 Practice / Quiz Prep
+              </Link>
+              <Link
+                href="/progress"
+                onClick={handleNavigate}
+                className="block rounded-[var(--radius-md)] px-2.5 py-2 text-[0.95rem] font-medium text-[var(--color-text-primary)] no-underline hover:bg-[var(--color-bg-muted)]"
+              >
+                Progress Heatmap
               </Link>
             </div>
 
