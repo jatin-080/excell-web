@@ -6,6 +6,7 @@ import Footer from "@/components/Footer";
 import SubjectDetailView from "@/components/SubjectDetailView";
 import { resolveCategoryBySlug } from "@/data/categories";
 import { SUBJECTS, StreamSlug, getSubjectBySlug } from "@/data/subjects";
+import { buildPageMetadata } from "@/lib/siteConfig";
 
 export function generateStaticParams() {
   const entries: { stream: string; subject: string }[] = [];
@@ -34,10 +35,11 @@ export async function generateMetadata({
   if (!subject) {
     return { title: `${category.name} | EXCELL` };
   }
-  return {
+  return buildPageMetadata({
     title: `${subject.code} ${subject.name} — PYQs & Notes | EXCELL`,
     description: subject.overview,
-  };
+    path: `/streams/${category.slug}/${subject.slug}`,
+  });
 }
 
 async function SubjectContent({

@@ -1,7 +1,9 @@
 "use client";
 
+import { LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import { useState } from "react";
 import AdSlot from "@/components/AdSlot";
+import { EXEC_SPRING } from "@/components/MotionPrimitives";
 import { formatDuration } from "@/services/quizService";
 import type {
   QuestionType,
@@ -78,6 +80,7 @@ export default function PracticeSetupView({
   onInspectAttempt,
   onClearHistory,
 }: PracticeSetupViewProps) {
+  const shouldReduce = useReducedMotion();
   const [confirmClear, setConfirmClear] = useState(false);
   const [desiredCustomCount, setDesiredCustomCount] = useState<number>(10);
   const [customMinutes, setCustomMinutes] = useState<number>(25);
@@ -245,34 +248,52 @@ export default function PracticeSetupView({
           <span className="mb-1 block text-[0.7rem] font-semibold tracking-wider text-[var(--color-text-muted)] uppercase">
             Default CBT Interface
           </span>
-          <div
-            role="group"
-            aria-label="Select exam interface theme"
-            className="inline-flex rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-0.5 shadow-[var(--shadow-card)]"
-          >
-            <button
-              type="button"
-              onClick={() => onChangeUiTheme("excell")}
-              className={`cursor-pointer rounded-md border-0 px-3 py-1.5 text-xs font-semibold transition-colors ${
-                uiTheme === "excell"
-                  ? "bg-[var(--color-accent)] text-white"
-                  : "bg-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
-              }`}
+          <LayoutGroup id="practice-setup-theme">
+            <div
+              role="group"
+              aria-label="Select exam interface theme"
+              className="inline-flex rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-0.5 shadow-[var(--shadow-card)]"
             >
-              EXCELL UI
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeUiTheme("tcs")}
-              className={`cursor-pointer rounded-md border-0 px-3 py-1.5 text-xs font-semibold transition-colors ${
-                uiTheme === "tcs"
-                  ? "bg-[#2c5b8c] text-white"
-                  : "bg-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
-              }`}
-            >
-              TCS iON Classic UI
-            </button>
-          </div>
+              <button
+                type="button"
+                onClick={() => onChangeUiTheme("excell")}
+                className={`relative cursor-pointer rounded-md border-0 px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  uiTheme === "excell"
+                    ? "text-white"
+                    : "bg-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+                }`}
+              >
+                {uiTheme === "excell" && (
+                  <motion.span
+                    layoutId="practice-setup-theme-pill"
+                    transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-md bg-[var(--color-accent)]"
+                  />
+                )}
+                <span className="relative z-10">EXCELL UI</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeUiTheme("tcs")}
+                className={`relative cursor-pointer rounded-md border-0 px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  uiTheme === "tcs"
+                    ? "text-white"
+                    : "bg-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+                }`}
+              >
+                {uiTheme === "tcs" && (
+                  <motion.span
+                    layoutId="practice-setup-theme-pill"
+                    transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-md bg-[#2c5b8c]"
+                  />
+                )}
+                <span className="relative z-10">TCS iON Classic UI</span>
+              </button>
+            </div>
+          </LayoutGroup>
         </div>
       </div>
 
@@ -290,38 +311,60 @@ export default function PracticeSetupView({
                 1. Configure Your Session
               </h2>
 
-              <div
-                role="tablist"
-                aria-label="Session builder mode"
-                className="inline-flex self-start rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] p-0.5 sm:self-auto"
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={setupMode === "standard"}
-                  onClick={() => onChangeSetupMode("standard")}
-                  className={`cursor-pointer rounded-md border-0 px-3 py-1.5 text-xs font-semibold transition-colors ${
-                    setupMode === "standard"
-                      ? "bg-[var(--color-accent)] text-white"
-                      : "bg-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
-                  }`}
+              <LayoutGroup id="practice-setup-mode">
+                <div
+                  role="tablist"
+                  aria-label="Session builder mode"
+                  className="inline-flex self-start rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] p-0.5 sm:self-auto"
                 >
-                  Standard
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={setupMode === "custom"}
-                  onClick={() => onChangeSetupMode("custom")}
-                  className={`cursor-pointer rounded-md border-0 px-3 py-1.5 text-xs font-semibold transition-colors ${
-                    setupMode === "custom"
-                      ? "bg-[var(--color-accent)] text-white"
-                      : "bg-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
-                  }`}
-                >
-                  Custom Mock Builder
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={setupMode === "standard"}
+                    onClick={() => onChangeSetupMode("standard")}
+                    className={`relative cursor-pointer rounded-md border-0 px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      setupMode === "standard"
+                        ? "text-white"
+                        : "bg-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+                    }`}
+                  >
+                    {setupMode === "standard" && (
+                      <motion.span
+                        layoutId="practice-setup-mode-pill"
+                        transition={
+                          shouldReduce ? { duration: 0 } : EXEC_SPRING
+                        }
+                        aria-hidden="true"
+                        className="absolute inset-0 rounded-md bg-[var(--color-accent)]"
+                      />
+                    )}
+                    <span className="relative z-10">Standard</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={setupMode === "custom"}
+                    onClick={() => onChangeSetupMode("custom")}
+                    className={`relative cursor-pointer rounded-md border-0 px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      setupMode === "custom"
+                        ? "text-white"
+                        : "bg-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+                    }`}
+                  >
+                    {setupMode === "custom" && (
+                      <motion.span
+                        layoutId="practice-setup-mode-pill"
+                        transition={
+                          shouldReduce ? { duration: 0 } : EXEC_SPRING
+                        }
+                        aria-hidden="true"
+                        className="absolute inset-0 rounded-md bg-[var(--color-accent)]"
+                      />
+                    )}
+                    <span className="relative z-10">Custom Mock Builder</span>
+                  </button>
+                </div>
+              </LayoutGroup>
             </div>
 
             {/* Active Topic Drill Banner (from /progress -> Drill Weakest Topic) */}

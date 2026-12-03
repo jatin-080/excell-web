@@ -3,8 +3,15 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
+import NotesReaderView from "@/components/readers/NotesReaderView";
+import PyqReaderView from "@/components/readers/PyqReaderView";
 import { CATEGORIES } from "@/data/categories";
-import { SUBJECTS, StreamSlug } from "@/data/subjects";
+import {
+  SUBJECTS,
+  findPyqPaperById,
+  findSubjectNoteById,
+  type StreamSlug,
+} from "@/data/subjects";
 
 type ResourceKindFilter = "all" | "pyqs" | "notes";
 type StreamFilter = "all" | StreamSlug;
@@ -69,6 +76,26 @@ function BrowserInner({
 
   return (
     <div className="mx-auto w-full max-w-[1800px] px-4 py-8 sm:px-6 sm:py-10 lg:px-10 xl:px-12">
+      {mode === "notes" && (
+        <div className="mb-6 flex flex-col gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)] sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <span className="text-[0.68rem] font-semibold tracking-wider text-[var(--color-accent)] uppercase">
+              Quick-Recall Mode
+            </span>
+            <p className="mt-0.5 mb-0 text-sm text-[var(--color-text-secondary)]">
+              Review 30 high-yield engineering formulas and rules with
+              interactive flip-cards.
+            </p>
+          </div>
+          <Link
+            href="/flashcards"
+            className="inline-flex shrink-0 items-center justify-center rounded-lg border border-[var(--color-accent)] bg-[var(--color-accent-light)] px-4 py-2 text-xs font-semibold text-[var(--color-accent)] no-underline hover:bg-[var(--color-accent)] hover:text-white"
+          >
+            Open Formula Flashcards →
+          </Link>
+        </div>
+      )}
+
       {/* Page Header + Subtle Summary Stat */}
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
@@ -219,10 +246,24 @@ function BrowserInner({
             const showPyqs = kindFilter !== "notes" && subject.pyqs.length > 0;
             const showNotes = kindFilter !== "pyqs" && subject.notes.length > 0;
 
+            const primaryHref =
+              mode === "pyqs" && subject.pyqs[0]
+                ? `/pyqs?paper=${encodeURIComponent(subject.pyqs[0].id)}`
+                : mode === "notes" && subject.notes[0]
+                ? `/resources?note=${encodeURIComponent(subject.notes[0].id)}`
+                : `/streams/${subject.streamSlug}/${subject.slug}`;
+
+            const primaryCtaLabel =
+              mode === "pyqs"
+                ? "Open PYQ Reader →"
+                : mode === "notes"
+                ? "Open Unit Notes →"
+                : "Open subject →";
+
             return (
               <article
                 key={subject.slug}
-                className="flex h-full flex-col justify-between rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 shadow-[var(--shadow-card)] transition-[border-color,box-shadow,transform] duration-150 ease-out hover:-translate-y-0.5 hover:border-[var(--color-accent)]/60 hover:shadow-[var(--shadow-card-hover)] sm:p-6"
+                className="relative flex h-full flex-col justify-between rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 shadow-[var(--shadow-card)] transition-[border-color,box-shadow,transform] duration-150 ease-out hover:-translate-y-0.5 hover:border-[var(--color-accent)]/60 hover:shadow-[var(--shadow-card-hover)] sm:p-6"
               >
                 <div>
                   {/* Card Meta Header */}
@@ -243,7 +284,7 @@ function BrowserInner({
                   {/* Subject Title & Overview */}
                   <h2 className="mt-3 mb-1.5 text-[1.0625rem] leading-snug font-semibold text-[var(--color-text-primary)]">
                     <Link
-                      href={`/streams/${subject.streamSlug}/${subject.slug}`}
+                      href={primaryHref}
                       className="text-inherit no-underline transition-colors duration-150 hover:text-[var(--color-accent)]"
                     >
                       {subject.name}
@@ -265,14 +306,14 @@ function BrowserInner({
                       {subject.pyqs.map((pyq) => (
                         <Link
                           key={pyq.id}
-                          href={`/streams/${subject.streamSlug}/${subject.slug}?tab=pyqs`}
+                          href={`/pyqs?paper=${encodeURIComponent(pyq.id)}`}
                           className="group flex flex-col gap-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] px-3.5 py-2.5 text-sm no-underline transition-colors duration-150 hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-surface)] sm:flex-row sm:items-center sm:justify-between sm:gap-3"
                         >
                           <span className="min-w-0 font-medium leading-snug break-words text-[var(--color-text-primary)] group-hover:text-[var(--color-accent)]">
                             {pyq.title}
                           </span>
                           <span className="shrink-0 text-xs font-medium whitespace-nowrap text-[var(--color-accent)]">
-                            {pyq.year} · {pyq.examType} →
+                            {pyq.year} · {pyq.sampleQuestions.length} Qs →
                           </span>
                         </Link>
                       ))}
@@ -290,7 +331,7 @@ function BrowserInner({
                       {subject.notes.map((note) => (
                         <Link
                           key={note.id}
-                          href={`/streams/${subject.streamSlug}/${subject.slug}?tab=notes`}
+                          href={`/resources?note=${encodeURIComponent(note.id)}`}
                           className="group flex flex-col gap-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-muted)]/55 px-3.5 py-2.5 text-sm no-underline transition-colors duration-150 hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-surface)] sm:flex-row sm:items-center sm:justify-between sm:gap-3"
                         >
                           <span className="min-w-0 font-medium leading-snug break-words text-[var(--color-text-primary)] group-hover:text-[var(--color-accent)]">
@@ -320,10 +361,10 @@ function BrowserInner({
                     {subject.notes.length === 1 ? "Note" : "Notes"}
                   </span>
                   <Link
-                    href={`/streams/${subject.streamSlug}/${subject.slug}`}
-                    className="font-medium text-[var(--color-accent)] no-underline hover:text-[var(--color-accent-hover)]"
+                    href={primaryHref}
+                    className="font-semibold text-[var(--color-accent)] no-underline hover:text-[var(--color-accent-hover)]"
                   >
-                    Open subject →
+                    {primaryCtaLabel}
                   </Link>
                 </div>
               </article>
@@ -338,6 +379,62 @@ function BrowserInner({
 function BrowserWithQuery(props: ResourceBrowserClientProps) {
   const searchParams = useSearchParams();
   const q = searchParams.get("q") ?? "";
+  const paperParam = searchParams.get("paper") ?? "";
+  const noteParam = searchParams.get("note") ?? "";
+  const subjectParam = searchParams.get("subject") ?? "";
+
+  if (props.mode === "pyqs") {
+    const paperMatch = paperParam
+      ? findPyqPaperById(paperParam)
+      : subjectParam
+      ? (() => {
+          const s = SUBJECTS.find(
+            (item) =>
+              item.slug === subjectParam ||
+              item.code.toLowerCase() === subjectParam.toLowerCase()
+          );
+          return s && s.pyqs[0] ? { subject: s, paper: s.pyqs[0] } : undefined;
+        })()
+      : undefined;
+
+    if (paperMatch) {
+      return (
+        <PyqReaderView
+          key={paperMatch.paper.id}
+          subject={paperMatch.subject}
+          activePaper={paperMatch.paper}
+        />
+      );
+    }
+  }
+
+  if (props.mode === "notes") {
+    const noteMatch = noteParam
+      ? findSubjectNoteById(noteParam)
+      : subjectParam
+      ? (() => {
+          const s = SUBJECTS.find(
+            (item) =>
+              item.slug === subjectParam ||
+              item.code.toLowerCase() === subjectParam.toLowerCase()
+          );
+          return s && s.notes[0]
+            ? { subject: s, note: s.notes[0] }
+            : undefined;
+        })()
+      : undefined;
+
+    if (noteMatch) {
+      return (
+        <NotesReaderView
+          key={noteMatch.note.id}
+          subject={noteMatch.subject}
+          activeNote={noteMatch.note}
+        />
+      );
+    }
+  }
+
   return <BrowserInner key={q} {...props} initialQuery={q} />;
 }
 

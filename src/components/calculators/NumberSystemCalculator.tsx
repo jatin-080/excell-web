@@ -1,7 +1,9 @@
 "use client";
 
+import { LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import { useMemo, useState } from "react";
 import MathText from "@/components/MathText";
+import { EXEC_EASE, EXEC_SPRING } from "@/components/MotionPrimitives";
 import {
   bitsToTwosComplementValue,
   computeTwosComplement,
@@ -22,6 +24,7 @@ const PRESETS = [
 ];
 
 export default function NumberSystemCalculator() {
+  const shouldReduce = useReducedMotion();
   const [bitWidth, setBitWidth] = useState<BitWidth>(8);
   const [numericValue, setNumericValue] = useState<number>(-13);
   const [activeEditBase, setActiveEditBase] = useState<NumberBase | null>(null);
@@ -225,27 +228,42 @@ export default function NumberSystemCalculator() {
             <span className="text-sm font-semibold text-[var(--color-text-primary)]">
               Signed Two&apos;s Complement Width
             </span>
-            <div
-              role="group"
-              aria-label="Select two's complement bit width"
-              className="inline-flex rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] p-0.5"
-            >
-              {BIT_WIDTHS.map((bw) => (
-                <button
-                  key={bw}
-                  type="button"
-                  aria-pressed={bitWidth === bw}
-                  onClick={() => setBitWidth(bw)}
-                  className={`cursor-pointer rounded-md border-0 px-3 py-1 text-xs font-semibold ${
-                    bitWidth === bw
-                      ? "bg-[var(--color-accent)] text-white"
-                      : "bg-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
-                  }`}
-                >
-                  {bw}-bit
-                </button>
-              ))}
-            </div>
+            <LayoutGroup id="ns-bitwidth-group">
+              <div
+                role="group"
+                aria-label="Select two's complement bit width"
+                className="inline-flex rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] p-0.5"
+              >
+                {BIT_WIDTHS.map((bw) => {
+                  const active = bitWidth === bw;
+                  return (
+                    <button
+                      key={bw}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setBitWidth(bw)}
+                      className={`relative cursor-pointer rounded-md border-0 px-3 py-1 text-xs font-semibold ${
+                        active
+                          ? "text-white"
+                          : "bg-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="ns-bitwidth-pill"
+                          transition={
+                            shouldReduce ? { duration: 0 } : EXEC_SPRING
+                          }
+                          aria-hidden="true"
+                          className="absolute inset-0 rounded-md bg-[var(--color-accent)]"
+                        />
+                      )}
+                      <span className="relative z-10">{bw}-bit</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </LayoutGroup>
           </div>
 
           <p className="mt-0 mb-2 text-xs text-[var(--color-text-secondary)]">
@@ -264,11 +282,13 @@ export default function NumberSystemCalculator() {
               const bitPos = bitWidth - 1 - idx;
               const isMsb = idx === 0;
               return (
-                <button
+                <motion.button
                   key={`${bitWidth}-${bitPos}`}
                   type="button"
                   onClick={() => handleToggleBit(idx)}
                   aria-label={`Bit ${bitPos}${isMsb ? " (sign bit)" : ""}: ${bit}`}
+                  whileTap={shouldReduce ? undefined : { scale: 0.92 }}
+                  transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
                   className={`flex cursor-pointer flex-col items-center rounded-lg border py-1.5 transition-colors ${
                     isMsb
                       ? bit === "1"
@@ -283,7 +303,7 @@ export default function NumberSystemCalculator() {
                   <span className="text-[0.62rem] font-medium opacity-75">
                     {isMsb ? `b${bitPos} (S)` : `b${bitPos}`}
                   </span>
-                </button>
+                </motion.button>
               );
             })}
           </div>
@@ -325,7 +345,17 @@ export default function NumberSystemCalculator() {
         )}
 
         {/* Primary Metric Grid */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <motion.div
+          key={`${bitWidth}-${twos.twosComplementBits}`}
+          initial={shouldReduce ? false : { opacity: 0.6, y: 2 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={
+            shouldReduce
+              ? { duration: 0 }
+              : { duration: 0.16, ease: EXEC_EASE }
+          }
+          className="grid grid-cols-1 gap-3 sm:grid-cols-2"
+        >
           <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] p-3.5">
             <div className="text-[0.7rem] font-semibold tracking-wider text-[var(--color-text-muted)] uppercase">
               Two&apos;s Complement ({bitWidth}-bit)
@@ -374,7 +404,7 @@ export default function NumberSystemCalculator() {
               Signed range: [{twos.minSigned}, +{twos.maxSigned}]
             </div>
           </div>
-        </div>
+        </motion.div>
 
         {/* Formulas with KaTeX */}
         <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-muted)]/60 p-3.5">

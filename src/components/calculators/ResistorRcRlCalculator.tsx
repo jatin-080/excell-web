@@ -1,7 +1,9 @@
 "use client";
 
+import { LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import { useMemo, useState } from "react";
 import MathText from "@/components/MathText";
+import { EXEC_EASE, EXEC_SPRING } from "@/components/MotionPrimitives";
 import {
   RESISTOR_COLORS,
   calculateRcMetrics,
@@ -38,6 +40,7 @@ const L_UNITS = [
 ] as const;
 
 export default function ResistorRcRlCalculator() {
+  const shouldReduce = useReducedMotion();
   // Resistor state (default 4.7 kΩ ±5%)
   const [bandCount, setBandCount] = useState<4 | 5>(4);
   const [band1, setBand1] = useState<ResistorColorKey>("yellow");
@@ -132,27 +135,42 @@ export default function ResistorRcRlCalculator() {
             </p>
           </div>
 
-          <div
-            role="group"
-            aria-label="Select resistor band count"
-            className="inline-flex rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] p-0.5"
-          >
-            {([4, 5] as const).map((cnt) => (
-              <button
-                key={cnt}
-                type="button"
-                aria-pressed={bandCount === cnt}
-                onClick={() => setBandCount(cnt)}
-                className={`cursor-pointer rounded-md border-0 px-3 py-1 text-xs font-semibold ${
-                  bandCount === cnt
-                    ? "bg-[var(--color-accent)] text-white"
-                    : "bg-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
-                }`}
-              >
-                {cnt}-Band
-              </button>
-            ))}
-          </div>
+          <LayoutGroup id="resistor-band-count">
+            <div
+              role="group"
+              aria-label="Select resistor band count"
+              className="inline-flex rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] p-0.5"
+            >
+              {([4, 5] as const).map((cnt) => {
+                const active = bandCount === cnt;
+                return (
+                  <button
+                    key={cnt}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setBandCount(cnt)}
+                    className={`relative cursor-pointer rounded-md border-0 px-3 py-1 text-xs font-semibold ${
+                      active
+                        ? "text-white"
+                        : "bg-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="resistor-band-count-pill"
+                        transition={
+                          shouldReduce ? { duration: 0 } : EXEC_SPRING
+                        }
+                        aria-hidden="true"
+                        className="absolute inset-0 rounded-md bg-[var(--color-accent)]"
+                      />
+                    )}
+                    <span className="relative z-10">{cnt}-Band</span>
+                  </button>
+                );
+              })}
+            </div>
+          </LayoutGroup>
         </div>
 
         {/* Crisp SVG Axial Resistor Diagram */}
@@ -182,23 +200,35 @@ export default function ResistorRcRlCalculator() {
               strokeWidth="6"
               strokeLinecap="round"
             />
-            {/* Ceramic Body */}
-            <path
+            {/* Ceramic Body with smooth color transition */}
+            <motion.path
               d="M84,26 C94,20 112,20 120,26 L240,26 C248,20 266,20 276,26 C282,36 282,74 276,84 C266,90 248,90 240,84 L120,84 C112,90 94,90 84,84 C78,74 78,36 84,26 Z"
-              fill={bandCount === 5 ? "#dbeafe" : "#f3e5c8"}
-              stroke={bandCount === 5 ? "#60a5fa" : "#bfa378"}
+              animate={{
+                fill: bandCount === 5 ? "#dbeafe" : "#f3e5c8",
+                stroke: bandCount === 5 ? "#60a5fa" : "#bfa378",
+              }}
+              transition={
+                shouldReduce
+                  ? { duration: 0 }
+                  : { duration: 0.22, ease: EXEC_EASE }
+              }
               strokeWidth="2"
             />
-            {/* Color Bands */}
+            {/* Smooth Resistor Color Band Transitions */}
             {bandColorsSvg.map((hex, idx) => (
-              <rect
-                key={idx}
+              <motion.rect
+                key={`${bandCount}-${idx}`}
                 x={bandXPositions[idx]}
                 y="26"
                 width="14"
                 height="58"
                 rx="2"
-                fill={hex}
+                animate={{ fill: hex }}
+                transition={
+                  shouldReduce
+                    ? { duration: 0 }
+                    : { duration: 0.22, ease: EXEC_EASE }
+                }
                 stroke="#1e293b"
                 strokeOpacity="0.22"
                 strokeWidth="1"
@@ -206,14 +236,24 @@ export default function ResistorRcRlCalculator() {
             ))}
           </svg>
 
-          <div className="mt-2 flex flex-wrap items-baseline justify-center gap-2">
+          <motion.div
+            key={`${resistor.formatted}-${resistor.tolerancePct}`}
+            initial={shouldReduce ? false : { opacity: 0.5, y: 2 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={
+              shouldReduce
+                ? { duration: 0 }
+                : { duration: 0.16, ease: EXEC_EASE }
+            }
+            className="mt-2 flex flex-wrap items-baseline justify-center gap-2"
+          >
             <span className="font-mono text-2xl font-bold text-[var(--color-text-primary)]">
               {resistor.formatted}
             </span>
             <span className="rounded bg-[var(--color-accent-light)] px-2 py-0.5 font-mono text-xs font-semibold text-[var(--color-accent)]">
               ±{resistor.tolerancePct}%
             </span>
-          </div>
+          </motion.div>
           <p className="mt-1 mb-0 text-xs text-[var(--color-text-secondary)]">
             Tolerance range:{" "}
             <span className="font-mono font-semibold">
@@ -367,27 +407,42 @@ export default function ResistorRcRlCalculator() {
             </p>
           </div>
 
-          <div
-            role="group"
-            aria-label="Select RC or RL transient mode"
-            className="inline-flex rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] p-0.5"
-          >
-            {(["RC", "RL"] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                aria-pressed={transientMode === m}
-                onClick={() => setTransientMode(m)}
-                className={`cursor-pointer rounded-md border-0 px-3 py-1 text-xs font-semibold ${
-                  transientMode === m
-                    ? "bg-[var(--color-accent)] text-white"
-                    : "bg-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
-                }`}
-              >
-                {m} Network
-              </button>
-            ))}
-          </div>
+          <LayoutGroup id="transient-mode-toggle">
+            <div
+              role="group"
+              aria-label="Select RC or RL transient mode"
+              className="inline-flex rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] p-0.5"
+            >
+              {(["RC", "RL"] as const).map((m) => {
+                const active = transientMode === m;
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setTransientMode(m)}
+                    className={`relative cursor-pointer rounded-md border-0 px-3 py-1 text-xs font-semibold ${
+                      active
+                        ? "text-white"
+                        : "bg-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="transient-mode-pill"
+                        transition={
+                          shouldReduce ? { duration: 0 } : EXEC_SPRING
+                        }
+                        aria-hidden="true"
+                        className="absolute inset-0 rounded-md bg-[var(--color-accent)]"
+                      />
+                    )}
+                    <span className="relative z-10">{m} Network</span>
+                  </button>
+                );
+              })}
+            </div>
+          </LayoutGroup>
         </div>
 
         {/* Inputs */}
@@ -498,7 +553,17 @@ export default function ResistorRcRlCalculator() {
             {transientMode === "RC" ? "C" : "L"} to compute transient metrics.
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <motion.div
+            key={`${transientMode}-${activeMetrics.tauSec}-${activeMetrics.fcHz}`}
+            initial={shouldReduce ? false : { opacity: 0.55, y: 2 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={
+              shouldReduce
+                ? { duration: 0 }
+                : { duration: 0.16, ease: EXEC_EASE }
+            }
+            className="grid grid-cols-1 gap-3 sm:grid-cols-3"
+          >
             <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] p-3.5">
               <div className="text-[0.7rem] font-semibold tracking-wider text-[var(--color-text-muted)] uppercase">
                 Time Constant (τ)
@@ -534,7 +599,7 @@ export default function ResistorRcRlCalculator() {
                 99.3% steady state
               </div>
             </div>
-          </div>
+          </motion.div>
         )}
 
         {/* Step Response Milestones + KaTeX */}

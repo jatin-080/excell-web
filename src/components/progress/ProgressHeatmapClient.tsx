@@ -1,7 +1,15 @@
 "use client";
 
+import { LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import {
+  AnimatedNumber,
+  EXEC_SPRING,
+  StaggerContainer,
+  StaggerItem,
+  TactileCard,
+} from "@/components/MotionPrimitives";
 import {
   aggregateTopicHeatmap,
   mergeAttemptTopicSummaries,
@@ -70,7 +78,9 @@ function getBandLabel(band: HeatmapBand): string {
   }
 }
 
-function buildDrillHref(cell: Pick<AggregatedTopicCell, "subject" | "topic">): string {
+function buildDrillHref(
+  cell: Pick<AggregatedTopicCell, "subject" | "topic">
+): string {
   const params = new URLSearchParams({
     subject: cell.subject,
     topic: cell.topic,
@@ -79,6 +89,7 @@ function buildDrillHref(cell: Pick<AggregatedTopicCell, "subject" | "topic">): s
 }
 
 export default function ProgressHeatmapClient() {
+  const shouldReduce = useReducedMotion();
   const [summaries, setSummaries] = useState<AttemptTopicSummary[]>([]);
   const [dataMode, setDataMode] = useState<"local" | "supabase">("local");
   const [isLoaded, setIsLoaded] = useState<boolean>(false);
@@ -261,7 +272,7 @@ export default function ProgressHeatmapClient() {
                 Total Attempts
               </div>
               <div className="mt-1.5 text-2xl font-bold tabular-nums text-[var(--color-text-primary)]">
-                {overview.totalAttempts}
+                <AnimatedNumber value={overview.totalAttempts} />
               </div>
               <div className="mt-1 text-xs text-[var(--color-text-secondary)]">
                 {overview.totalAttemptedQuestions} total questions attempted
@@ -273,7 +284,7 @@ export default function ProgressHeatmapClient() {
                 Overall Accuracy
               </div>
               <div className="mt-1.5 text-2xl font-bold tabular-nums text-[var(--color-accent)]">
-                {overview.overallAccuracyPct}%
+                <AnimatedNumber value={overview.overallAccuracyPct} suffix="%" />
               </div>
               <div className="mt-1 text-xs text-[var(--color-text-secondary)]">
                 {overview.totalCorrectQuestions} /{" "}
@@ -346,117 +357,154 @@ export default function ProgressHeatmapClient() {
           >
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
               {/* Subject Pills */}
-              <div className="flex flex-wrap items-center gap-1.5">
-                {CANONICAL_SUBJECTS.map((subj) => {
-                  const active = subjectFilter === subj;
-                  return (
-                    <button
-                      key={subj}
-                      type="button"
-                      onClick={() => setSubjectFilter(subj)}
-                      className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                        active
-                          ? "border-[var(--color-accent)] bg-[var(--color-accent)] text-white"
-                          : "border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
-                      }`}
-                    >
-                      {subj}
-                    </button>
-                  );
-                })}
-              </div>
+              <LayoutGroup id="progress-subject-filters">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {CANONICAL_SUBJECTS.map((subj) => {
+                    const active = subjectFilter === subj;
+                    return (
+                      <button
+                        key={subj}
+                        type="button"
+                        onClick={() => setSubjectFilter(subj)}
+                        className={`relative cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                          active
+                            ? "border-[var(--color-accent)] text-white"
+                            : "border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+                        }`}
+                      >
+                        {active && (
+                          <motion.span
+                            layoutId="progress-subject-pill"
+                            transition={
+                              shouldReduce ? { duration: 0 } : EXEC_SPRING
+                            }
+                            aria-hidden="true"
+                            className="absolute inset-0 rounded-[7px] bg-[var(--color-accent)]"
+                          />
+                        )}
+                        <span className="relative z-10">{subj}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </LayoutGroup>
 
               {/* Band Filter / Legend */}
-              <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                {(
-                  [
-                    { id: "all", label: "All Topics", dot: "bg-slate-400" },
-                    { id: "strong", label: "≥ 75%", dot: "bg-emerald-500" },
-                    { id: "moderate", label: "50–74%", dot: "bg-amber-500" },
-                    { id: "weak", label: "< 50%", dot: "bg-rose-500" },
-                    {
-                      id: "unattempted",
-                      label: "Unattempted",
-                      dot: "bg-slate-300",
-                    },
-                  ] as const
-                ).map((item) => {
-                  const active = bandFilter === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setBandFilter(item.id)}
-                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium ${
-                        active
-                          ? "border-[var(--color-accent)] bg-[var(--color-accent-light)] text-[var(--color-accent)]"
-                          : "border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)]"
-                      }`}
-                    >
-                      <span
-                        aria-hidden="true"
-                        className={`h-2 w-2 rounded-full ${item.dot}`}
-                      />
-                      <span>{item.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
+              <LayoutGroup id="progress-band-filters">
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  {(
+                    [
+                      { id: "all", label: "All Topics", dot: "bg-slate-400" },
+                      { id: "strong", label: "≥ 75%", dot: "bg-emerald-500" },
+                      { id: "moderate", label: "50–74%", dot: "bg-amber-500" },
+                      { id: "weak", label: "< 50%", dot: "bg-rose-500" },
+                      {
+                        id: "unattempted",
+                        label: "Unattempted",
+                        dot: "bg-slate-300",
+                      },
+                    ] as const
+                  ).map((item) => {
+                    const active = bandFilter === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setBandFilter(item.id)}
+                        className={`relative inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium ${
+                          active
+                            ? "border-[var(--color-accent)] text-[var(--color-accent)]"
+                            : "border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)]"
+                        }`}
+                      >
+                        {active && (
+                          <motion.span
+                            layoutId="progress-band-pill"
+                            transition={
+                              shouldReduce ? { duration: 0 } : EXEC_SPRING
+                            }
+                            aria-hidden="true"
+                            className="absolute inset-0 rounded-[7px] bg-[var(--color-accent-light)]"
+                          />
+                        )}
+                        <span
+                          aria-hidden="true"
+                          className={`relative z-10 h-2 w-2 rounded-full ${item.dot}`}
+                        />
+                        <span className="relative z-10">{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </LayoutGroup>
             </div>
 
-            {/* Color-Coded Topic Heatmap Grid */}
+            {/* Color-Coded Topic Heatmap Grid with Staggered Entrance */}
             {filteredCells.length === 0 ? (
               <div className="mt-5 rounded-lg border border-dashed border-[var(--color-border)] bg-[var(--color-bg-base)] p-6 text-center text-sm text-[var(--color-text-secondary)]">
                 No topics match the selected subject and accuracy band filter.
               </div>
             ) : (
-              <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              <StaggerContainer
+                key={`${subjectFilter}::${bandFilter}`}
+                immediate
+                staggerDelay={0.03}
+                className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+              >
                 {filteredCells.map((cell) => (
-                  <Link
+                  <StaggerItem
                     key={`${cell.subject}::${cell.topic}`}
-                    href={buildDrillHref(cell)}
-                    className={`group flex flex-col justify-between rounded-xl border p-4 no-underline transition-colors ${getBandTileClasses(
-                      cell.band
-                    )}`}
+                    className="h-full"
                   >
-                    <div>
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="text-[0.68rem] font-semibold tracking-wide uppercase opacity-75">
-                          {cell.subject}
-                        </span>
-                        <span
-                          className={`shrink-0 rounded px-2 py-0.5 text-[0.66rem] font-bold ${getBandBadgeClasses(
-                            cell.band
-                          )}`}
-                        >
-                          {cell.accuracyPct !== null
-                            ? `${cell.accuracyPct}%`
-                            : "Unattempted"}
-                        </span>
-                      </div>
+                    <TactileCard className="h-full">
+                      <Link
+                        href={buildDrillHref(cell)}
+                        className={`group flex h-full flex-col justify-between rounded-xl border p-4 no-underline transition-colors ${getBandTileClasses(
+                          cell.band
+                        )}`}
+                      >
+                        <div>
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="text-[0.68rem] font-semibold tracking-wide uppercase opacity-75">
+                              {cell.subject}
+                            </span>
+                            <span
+                              className={`shrink-0 rounded px-2 py-0.5 text-[0.66rem] font-bold ${getBandBadgeClasses(
+                                cell.band
+                              )}`}
+                            >
+                              {cell.accuracyPct !== null
+                                ? `${cell.accuracyPct}%`
+                                : "Unattempted"}
+                            </span>
+                          </div>
 
-                      <h3 className="mt-1.5 mb-1 text-sm font-bold leading-snug text-inherit">
-                        {cell.topic}
-                      </h3>
-                    </div>
+                          <h3 className="mt-1.5 mb-1 text-sm font-bold leading-snug text-inherit">
+                            {cell.topic}
+                          </h3>
+                        </div>
 
-                    <div className="mt-3 flex items-center justify-between border-t border-current/10 pt-2.5 text-xs opacity-85">
-                      <span>
-                        {cell.attemptedCount > 0
-                          ? `${cell.correctCount}/${cell.attemptedCount} correct`
-                          : `${cell.questionCountInBank} ${
-                              cell.questionCountInBank === 1 ? "question" : "questions"
-                            } in bank`}
-                      </span>
-                      <span className="font-semibold group-hover:underline">
-                        {getBandLabel(cell.band) === "Unattempted"
-                          ? "Practice →"
-                          : "Drill →"}
-                      </span>
-                    </div>
-                  </Link>
+                        <div className="mt-3 flex items-center justify-between border-t border-current/10 pt-2.5 text-xs opacity-85">
+                          <span>
+                            {cell.attemptedCount > 0
+                              ? `${cell.correctCount}/${cell.attemptedCount} correct`
+                              : `${cell.questionCountInBank} ${
+                                  cell.questionCountInBank === 1
+                                    ? "question"
+                                    : "questions"
+                                } in bank`}
+                          </span>
+                          <span className="font-semibold group-hover:underline">
+                            {getBandLabel(cell.band) === "Unattempted"
+                              ? "Practice →"
+                              : "Drill →"}
+                          </span>
+                        </div>
+                      </Link>
+                    </TactileCard>
+                  </StaggerItem>
                 ))}
-              </div>
+              </StaggerContainer>
             )}
           </section>
         </div>

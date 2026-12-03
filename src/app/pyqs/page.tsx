@@ -2,12 +2,14 @@ import type { Metadata } from "next";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import ResourceBrowserClient from "@/components/ResourceBrowserClient";
+import { buildPageMetadata } from "@/lib/siteConfig";
 
-export const metadata: Metadata = {
-  title: "PYQ Browser — Practice Question Sets | EXCELL",
+export const metadata: Metadata = buildPageMetadata({
+  title: "PYQ Reader & Practice Question Sets | EXCELL",
   description:
-    "Browse original and modified engineering previous year practice question sets across Electronics and Electrical Engineering.",
-};
+    "Browse original engineering previous year practice question sets with KaTeX math, step-by-step derivations, and timed practice tests.",
+  path: "/pyqs",
+});
 
 export default function PyqsPage() {
   return (

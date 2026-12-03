@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "katex/dist/katex.min.css";
+import AppShellProviders from "@/components/AppShellProviders";
 import PwaRegister from "@/components/PwaRegister";
+import { DEFAULT_OG_IMAGE, SITE_NAME, SITE_URL } from "@/lib/siteConfig";
 import "./globals.css";
 
 const inter = Inter({
@@ -15,9 +17,10 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: "EXCELL — Engineering Study Resources for Indian Students",
   description:
-    "Free PYQs, notes, and tools for Electronics and Electrical Engineering students in India. Structured, clean, and mobile-first.",
+    "Free PYQs, notes, formula flashcards, and interactive calculators for Electronics and Electrical Engineering students in India. Structured, clean, and mobile-first.",
   manifest: "/manifest.webmanifest",
   icons: {
     icon: [
@@ -32,7 +35,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "EXCELL",
+    title: SITE_NAME,
   },
   keywords: [
     "engineering PYQs",
@@ -41,13 +44,36 @@ export const metadata: Metadata = {
     "India engineering study material",
     "EXCELL education",
   ],
+  alternates: {
+    canonical: SITE_URL,
+  },
+  robots: {
+    index: true,
+    follow: true,
+  },
   openGraph: {
     title: "EXCELL — Engineering Study Resources",
-    description: "PYQs, notes, and tools for Engineering students in India.",
-    url: "https://excell.in",
-    siteName: "EXCELL",
+    description:
+      "PYQs, notes, formula flashcards, practice tests, and engineering calculators for students in India.",
+    url: SITE_URL,
+    siteName: SITE_NAME,
     locale: "en_IN",
     type: "website",
+    images: [
+      {
+        url: DEFAULT_OG_IMAGE,
+        width: 512,
+        height: 512,
+        alt: "EXCELL — Engineering Study Resources",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary",
+    title: "EXCELL — Engineering Study Resources",
+    description:
+      "PYQs, notes, formula flashcards, practice tests, and engineering calculators for students in India.",
+    images: [DEFAULT_OG_IMAGE],
   },
 };
 
@@ -59,8 +85,10 @@ export default function RootLayout({
   return (
     <html lang="en" className={inter.variable} data-scroll-behavior="smooth">
       <body>
-        {children}
-        <PwaRegister />
+        <AppShellProviders>
+          {children}
+          <PwaRegister />
+        </AppShellProviders>
       </body>
     </html>
   );

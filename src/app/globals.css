@@ -126,3 +126,52 @@ button {
     rgba(0, 0, 0, 0) 100%
   );
 }
+
+/* =====================================================
+   Print Safety — Unit Notes, Formula Sheets & Scorecards
+   Disables transitions/transforms and forces opacity: 1
+   so animated sections never appear blank in PDFs.
+   ===================================================== */
+@page {
+  margin: 14mm;
+}
+
+@media print {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+    min-height: auto !important;
+  }
+
+  main,
+  section,
+  article,
+  div,
+  p,
+  span,
+  h1,
+  h2,
+  h3,
+  li {
+    opacity: 1 !important;
+    transform: none !important;
+    box-shadow: none !important;
+  }
+
+  header:not([data-print-keep="true"]),
+  footer,
+  [data-print-hide="true"],
+  .no-print,
+  [data-ad-slot],
+  [aria-label="Advertisement slot"] {
+    display: none !important;
+  }
+}

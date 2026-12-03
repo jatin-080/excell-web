@@ -1,6 +1,14 @@
 "use client";
 
 import {
+  AnimatePresence,
+  LayoutGroup,
+  motion,
+  useReducedMotion,
+} from "framer-motion";
+import { useSearchParams } from "next/navigation";
+import {
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -8,6 +16,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import MathText from "@/components/MathText";
+import { EXEC_EASE, EXEC_SPRING } from "@/components/MotionPrimitives";
 import {
   FLASHCARD_SUBJECTS,
   FLASHCARDS,
@@ -39,11 +48,37 @@ function shuffleArray<T>(items: ReadonlyArray<T>): T[] {
   return copy;
 }
 
-export default function FlashcardsClient() {
-  const [subjectFilter, setSubjectFilter] = useState<SubjectFilter>("All");
+const SLIDE_VARIANTS = {
+  enter: (direction: number) => ({
+    opacity: 0,
+    x: direction >= 0 ? 40 : -40,
+  }),
+  center: {
+    opacity: 1,
+    x: 0,
+    transition: {
+      duration: 0.24,
+      ease: EXEC_EASE,
+    },
+  },
+  exit: (direction: number) => ({
+    opacity: 0,
+    x: direction >= 0 ? -40 : 40,
+    transition: {
+      duration: 0.18,
+      ease: EXEC_EASE,
+    },
+  }),
+};
+
+function FlashcardsInner({ initialSubject }: { initialSubject: SubjectFilter }) {
+  const shouldReduce = useReducedMotion();
+  const [subjectFilter, setSubjectFilter] =
+    useState<SubjectFilter>(initialSubject);
   const [shuffleOn, setShuffleOn] = useState<boolean>(false);
   const [shuffleSeed, setShuffleSeed] = useState<number>(0);
   const [currentIndex, setCurrentIndex] = useState<number>(0);
+  const [slideDirection, setSlideDirection] = useState<number>(1);
   const [isFlipped, setIsFlipped] = useState<boolean>(false);
 
   const isLoaded = useSyncExternalStore(
@@ -92,6 +127,7 @@ export default function FlashcardsClient() {
 
   const goToPrev = useCallback(() => {
     if (filteredDeck.length === 0) return;
+    setSlideDirection(-1);
     setCurrentIndex((idx) =>
       idx <= 0 ? filteredDeck.length - 1 : idx - 1
     );
@@ -100,6 +136,7 @@ export default function FlashcardsClient() {
 
   const goToNext = useCallback(() => {
     if (filteredDeck.length === 0) return;
+    setSlideDirection(1);
     setCurrentIndex((idx) =>
       idx >= filteredDeck.length - 1 ? 0 : idx + 1
     );
@@ -165,6 +202,7 @@ export default function FlashcardsClient() {
 
   function handleSelectFilter(filter: SubjectFilter) {
     setSubjectFilter(filter);
+    setSlideDirection(1);
     setCurrentIndex(0);
     setIsFlipped(false);
   }
@@ -176,6 +214,7 @@ export default function FlashcardsClient() {
     } else {
       setShuffleOn(false);
     }
+    setSlideDirection(1);
     setCurrentIndex(0);
     setIsFlipped(false);
   }
@@ -189,6 +228,7 @@ export default function FlashcardsClient() {
     writeFlashcardMastery(nextMap);
 
     if (filteredDeck.length > 1) {
+      setSlideDirection(1);
       setCurrentIndex((idx) =>
         idx >= filteredDeck.length - 1 ? 0 : idx + 1
       );
@@ -201,6 +241,7 @@ export default function FlashcardsClient() {
     if (subjectFilter === "Review Queue") {
       setSubjectFilter("All");
     }
+    setSlideDirection(-1);
     setCurrentIndex(0);
     setIsFlipped(false);
   }
@@ -245,9 +286,12 @@ export default function FlashcardsClient() {
             aria-valuemax={100}
             className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[var(--color-bg-muted)]"
           >
-            <div
-              className="h-full rounded-full bg-[var(--color-accent)] transition-[width] duration-200"
-              style={{ width: `${isLoaded ? masteryPct : 0}%` }}
+            <motion.div
+              className="h-full w-full rounded-full bg-[var(--color-accent)]"
+              style={{ transformOrigin: "left center" }}
+              initial={{ scaleX: 0 }}
+              animate={{ scaleX: isLoaded ? masteryPct / 100 : 0 }}
+              transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
             />
           </div>
           <div className="mt-2 flex items-center justify-between text-[0.7rem] text-[var(--color-text-muted)]">
@@ -267,49 +311,77 @@ export default function FlashcardsClient() {
 
       {/* Filter Bar & Shuffle Toggle */}
       <div className="mb-6 flex flex-col gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3.5 shadow-[var(--shadow-card)] lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => handleSelectFilter("All")}
-            className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
-              subjectFilter === "All"
-                ? "border-[var(--color-accent)] bg-[var(--color-accent)] text-white"
-                : "border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
-            }`}
-          >
-            All ({FLASHCARDS.length})
-          </button>
+        <LayoutGroup id="flashcard-subject-filters">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => handleSelectFilter("All")}
+              className={`relative cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                subjectFilter === "All"
+                  ? "border-[var(--color-accent)] text-white"
+                  : "border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+              }`}
+            >
+              {subjectFilter === "All" && (
+                <motion.span
+                  layoutId="flashcard-subject-pill"
+                  transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
+                  aria-hidden="true"
+                  className="absolute inset-0 rounded-[7px] bg-[var(--color-accent)]"
+                />
+              )}
+              <span className="relative z-10">All ({FLASHCARDS.length})</span>
+            </button>
 
-          {FLASHCARD_SUBJECTS.map((subj) => {
-            const active = subjectFilter === subj;
-            return (
-              <button
-                key={subj}
-                type="button"
-                onClick={() => handleSelectFilter(subj)}
-                className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                  active
-                    ? "border-[var(--color-accent)] bg-[var(--color-accent)] text-white"
-                    : "border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
-                }`}
-              >
-                {subj}
-              </button>
-            );
-          })}
+            {FLASHCARD_SUBJECTS.map((subj) => {
+              const active = subjectFilter === subj;
+              return (
+                <button
+                  key={subj}
+                  type="button"
+                  onClick={() => handleSelectFilter(subj)}
+                  className={`relative cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    active
+                      ? "border-[var(--color-accent)] text-white"
+                      : "border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="flashcard-subject-pill"
+                      transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-[7px] bg-[var(--color-accent)]"
+                    />
+                  )}
+                  <span className="relative z-10">{subj}</span>
+                </button>
+              );
+            })}
 
-          <button
-            type="button"
-            onClick={() => handleSelectFilter("Review Queue")}
-            className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
-              subjectFilter === "Review Queue"
-                ? "border-amber-600 bg-amber-600 text-white"
-                : "border-amber-200 bg-amber-50 text-amber-800 hover:border-amber-300"
-            }`}
-          >
-            Review Again ({isLoaded ? reviewAgainCount : 0})
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={() => handleSelectFilter("Review Queue")}
+              className={`relative cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                subjectFilter === "Review Queue"
+                  ? "border-amber-600 text-white"
+                  : "border-amber-200 bg-amber-50 text-amber-800 hover:border-amber-300"
+              }`}
+            >
+              {subjectFilter === "Review Queue" && (
+                <motion.span
+                  layoutId="flashcard-subject-pill"
+                  transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
+                  aria-hidden="true"
+                  className="absolute inset-0 rounded-[7px] bg-amber-600"
+                />
+              )}
+              <span className="relative z-10">
+                Review Again ({isLoaded ? reviewAgainCount : 0})
+              </span>
+            </button>
+          </div>
+        </LayoutGroup>
 
         <div className="flex items-center justify-between gap-2 lg:justify-end">
           <button
@@ -330,6 +402,7 @@ export default function FlashcardsClient() {
               type="button"
               onClick={() => {
                 setShuffleSeed((s) => s + 1);
+                setSlideDirection(1);
                 setCurrentIndex(0);
                 setIsFlipped(false);
               }}
@@ -395,79 +468,133 @@ export default function FlashcardsClient() {
             </span>
           </div>
 
-          {/* Interactive Flip Card */}
-          <button
-            type="button"
-            onClick={toggleFlip}
-            aria-pressed={isFlipped}
-            aria-label={
-              isFlipped
-                ? `Flashcard answer: ${activeCard.topic}. Click or press Space to see prompt.`
-                : `Flashcard prompt: ${activeCard.topic}. Click or press Space to reveal formula.`
-            }
-            className={`group flex min-h-[280px] w-full cursor-pointer flex-col justify-between rounded-2xl border p-6 text-left shadow-[var(--shadow-card)] transition-colors duration-150 sm:min-h-[320px] sm:p-8 ${
-              isFlipped
-                ? "border-[var(--color-accent)] bg-[var(--color-bg-surface)]"
-                : "border-[var(--color-border)] bg-[var(--color-bg-surface)] hover:border-[var(--color-accent)]/60"
-            }`}
-          >
-            {/* Card Top Bar */}
-            <div className="flex w-full flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] pb-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded bg-[var(--color-accent-light)] px-2.5 py-0.5 text-[0.7rem] font-semibold text-[var(--color-accent)]">
-                  {activeCard.subject}
-                </span>
-                <span className="text-xs font-semibold text-[var(--color-text-secondary)]">
-                  {activeCard.topic}
-                </span>
-              </div>
-
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-[0.68rem] font-bold tracking-wider uppercase ${
-                  isFlipped
-                    ? "bg-emerald-100 text-emerald-800"
-                    : "bg-[var(--color-bg-muted)] text-[var(--color-text-secondary)]"
-                }`}
+          {/* 3D Perspective Flashcard Stage with Directional Slide Transition */}
+          <div style={{ perspective: 1200 }}>
+            <AnimatePresence mode="wait" custom={slideDirection} initial={false}>
+              <motion.div
+                key={activeCard.id}
+                custom={slideDirection}
+                variants={shouldReduce ? undefined : SLIDE_VARIANTS}
+                initial={shouldReduce ? false : "enter"}
+                animate={shouldReduce ? { opacity: 1 } : "center"}
+                exit={shouldReduce ? { opacity: 0 } : "exit"}
               >
-                {isFlipped ? "Formula / Key Rule" : "Prompt / Concept"}
-              </span>
-            </div>
+                <button
+                  type="button"
+                  onClick={toggleFlip}
+                  aria-pressed={isFlipped}
+                  aria-label={
+                    isFlipped
+                      ? `Flashcard answer: ${activeCard.topic}. Click or press Space to see prompt.`
+                      : `Flashcard prompt: ${activeCard.topic}. Click or press Space to reveal formula.`
+                  }
+                  className="block w-full cursor-pointer border-0 bg-transparent p-0 text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--color-accent)]"
+                >
+                  <motion.div
+                    className="grid w-full grid-cols-1 grid-rows-1"
+                    style={{ transformStyle: "preserve-3d" }}
+                    animate={
+                      shouldReduce
+                        ? { rotateY: 0 }
+                        : { rotateY: isFlipped ? 180 : 0 }
+                    }
+                    transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
+                  >
+                    {/* Front Face: Prompt / Concept */}
+                    <div
+                      aria-hidden={isFlipped}
+                      style={{
+                        backfaceVisibility: "hidden",
+                        WebkitBackfaceVisibility: "hidden",
+                      }}
+                      className={`col-start-1 row-start-1 flex min-h-[290px] w-full flex-col justify-between rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-6 shadow-[var(--shadow-card)] transition-colors duration-150 hover:border-[var(--color-accent)]/60 sm:min-h-[330px] sm:p-8 ${
+                        shouldReduce && isFlipped ? "hidden" : ""
+                      }`}
+                    >
+                      <div className="flex w-full flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] pb-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded bg-[var(--color-accent-light)] px-2.5 py-0.5 text-[0.7rem] font-semibold text-[var(--color-accent)]">
+                            {activeCard.subject}
+                          </span>
+                          <span className="text-xs font-semibold text-[var(--color-text-secondary)]">
+                            {activeCard.topic}
+                          </span>
+                        </div>
+                        <span className="rounded-full bg-[var(--color-bg-muted)] px-2.5 py-0.5 text-[0.68rem] font-bold tracking-wider text-[var(--color-text-secondary)] uppercase">
+                          Prompt / Concept
+                        </span>
+                      </div>
 
-            {/* Card Content */}
-            <div className="my-auto py-5">
-              {!isFlipped ? (
-                <MathText
-                  text={activeCard.concept}
-                  className="text-base font-medium leading-relaxed text-[var(--color-text-primary)] sm:text-lg"
-                />
-              ) : (
-                <div className="space-y-3">
-                  <MathText
-                    text={activeCard.formulaRule}
-                    className="text-sm font-medium leading-relaxed text-[var(--color-text-primary)] sm:text-base"
-                  />
-                  <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--color-text-secondary)]">
-                    <strong className="text-[var(--color-text-primary)]">
-                      Key Note:
-                    </strong>{" "}
-                    <MathText text={activeCard.quickNote} inline />
-                  </div>
-                </div>
-              )}
-            </div>
+                      <div className="my-auto py-5">
+                        <MathText
+                          text={activeCard.concept}
+                          className="text-base font-medium leading-relaxed text-[var(--color-text-primary)] sm:text-lg"
+                        />
+                      </div>
 
-            {/* Card Bottom Hint */}
-            <div className="flex items-center justify-between border-t border-[var(--color-border)] pt-3 text-xs text-[var(--color-text-muted)]">
-              <span>
-                {isFlipped
-                  ? "Tap card or press Space to flip back"
-                  : "Tap card or press Space to reveal formula"}
-              </span>
-              <span className="font-semibold text-[var(--color-accent)]">
-                {isFlipped ? "Show Concept ↺" : "Flip Card ↻"}
-              </span>
-            </div>
-          </button>
+                      <div className="flex items-center justify-between border-t border-[var(--color-border)] pt-3 text-xs text-[var(--color-text-muted)]">
+                        <span>Tap card or press Space to reveal formula</span>
+                        <span className="font-semibold text-[var(--color-accent)]">
+                          Flip Card ↻
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Back Face: Formula / Key Rule */}
+                    <div
+                      aria-hidden={!isFlipped}
+                      style={
+                        shouldReduce
+                          ? undefined
+                          : {
+                              backfaceVisibility: "hidden",
+                              WebkitBackfaceVisibility: "hidden",
+                              transform: "rotateY(180deg)",
+                            }
+                      }
+                      className={`col-start-1 row-start-1 flex min-h-[290px] w-full flex-col justify-between rounded-2xl border border-[var(--color-accent)] bg-[var(--color-bg-surface)] p-6 shadow-[var(--shadow-card)] sm:min-h-[330px] sm:p-8 ${
+                        shouldReduce && !isFlipped ? "hidden" : ""
+                      }`}
+                    >
+                      <div className="flex w-full flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] pb-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded bg-[var(--color-accent-light)] px-2.5 py-0.5 text-[0.7rem] font-semibold text-[var(--color-accent)]">
+                            {activeCard.subject}
+                          </span>
+                          <span className="text-xs font-semibold text-[var(--color-text-secondary)]">
+                            {activeCard.topic}
+                          </span>
+                        </div>
+                        <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[0.68rem] font-bold tracking-wider text-emerald-800 uppercase">
+                          Formula / Key Rule
+                        </span>
+                      </div>
+
+                      <div className="my-auto space-y-3 py-5">
+                        <MathText
+                          text={activeCard.formulaRule}
+                          className="text-sm font-medium leading-relaxed text-[var(--color-text-primary)] sm:text-base"
+                        />
+                        <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--color-text-secondary)]">
+                          <strong className="text-[var(--color-text-primary)]">
+                            Key Note:
+                          </strong>{" "}
+                          <MathText text={activeCard.quickNote} inline />
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between border-t border-[var(--color-border)] pt-3 text-xs text-[var(--color-text-muted)]">
+                        <span>Tap card or press Space to flip back</span>
+                        <span className="font-semibold text-[var(--color-accent)]">
+                          Show Concept ↺
+                        </span>
+                      </div>
+                    </div>
+                  </motion.div>
+                </button>
+              </motion.div>
+            </AnimatePresence>
+          </div>
 
           {/* Controls: Prev / Mastery Buttons / Next */}
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -516,5 +643,27 @@ export default function FlashcardsClient() {
         </div>
       )}
     </div>
+  );
+}
+
+function resolveInitialSubject(raw: string | null): SubjectFilter {
+  if (!raw) return "All";
+  const matched = FLASHCARD_SUBJECTS.find(
+    (s) => s.toLowerCase() === raw.trim().toLowerCase()
+  );
+  return matched ?? "All";
+}
+
+function FlashcardsWithParams() {
+  const searchParams = useSearchParams();
+  const initialSubject = resolveInitialSubject(searchParams.get("subject"));
+  return <FlashcardsInner key={initialSubject} initialSubject={initialSubject} />;
+}
+
+export default function FlashcardsClient() {
+  return (
+    <Suspense fallback={<FlashcardsInner initialSubject="All" />}>
+      <FlashcardsWithParams />
+    </Suspense>
   );
 }

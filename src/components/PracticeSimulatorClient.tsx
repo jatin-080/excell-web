@@ -58,6 +58,8 @@ export interface PracticeSimulatorClientProps {
 interface PracticeSimulatorInnerProps extends PracticeSimulatorClientProps {
   initialSubjectParam: string | null;
   initialTopicParam: string | null;
+  initialModeParam: string | null;
+  initialTitleParam: string | null;
 }
 
 const DEFAULT_FILTERS: QuizFilterOptions = {
@@ -88,12 +90,16 @@ const DEFAULT_CONFIG: QuizSessionConfig = {
 
 function buildInitialConfig(
   subjectParam: string | null,
-  topicParam: string | null
+  topicParam: string | null,
+  modeParam: string | null,
+  titleParam: string | null
 ): QuizSessionConfig {
   const trimmedSubject = subjectParam?.trim() ?? "";
   const trimmedTopic = topicParam?.trim() ?? "";
+  const resolvedMode = modeParam?.trim().toLowerCase() === "exam" ? "exam" : "practice";
+  const trimmedTitle = titleParam?.trim() ?? "";
 
-  if (!trimmedSubject && !trimmedTopic) {
+  if (!trimmedSubject && !trimmedTopic && resolvedMode === "practice") {
     return DEFAULT_CONFIG;
   }
 
@@ -103,12 +109,18 @@ function buildInitialConfig(
 
   return {
     level: "All Levels",
-    examType: "Custom Practice",
+    examType: trimmedTopic ? "Custom Practice" : "Engineering Mock",
     subjects: matchedSubject ? [matchedSubject] : DEFAULT_FILTERS.subjects,
     topics: trimmedTopic ? [trimmedTopic] : undefined,
-    mode: "practice",
-    durationSec: 25 * 60,
-    title: trimmedTopic ? `Topic Drill: ${trimmedTopic}` : undefined,
+    mode: resolvedMode,
+    durationSec: resolvedMode === "exam" ? 30 * 60 : 25 * 60,
+    title:
+      trimmedTitle ||
+      (trimmedTopic
+        ? `Topic Drill: ${trimmedTopic}`
+        : matchedSubject && resolvedMode === "exam"
+        ? `Timed Test: ${matchedSubject}`
+        : undefined),
   };
 }
 
@@ -130,10 +142,23 @@ function PracticeSimulatorInner({
   footer,
   initialSubjectParam,
   initialTopicParam,
+  initialModeParam,
+  initialTitleParam,
 }: PracticeSimulatorInnerProps) {
   const initialConfig = useMemo(
-    () => buildInitialConfig(initialSubjectParam, initialTopicParam),
-    [initialSubjectParam, initialTopicParam]
+    () =>
+      buildInitialConfig(
+        initialSubjectParam,
+        initialTopicParam,
+        initialModeParam,
+        initialTitleParam
+      ),
+    [
+      initialSubjectParam,
+      initialTopicParam,
+      initialModeParam,
+      initialTitleParam,
+    ]
   );
 
   const [stage, setStage] = useState<SimulatorStage>("setup");
@@ -595,12 +620,16 @@ function PracticeSimulatorWithSearchParams(props: PracticeSimulatorClientProps) 
   const searchParams = useSearchParams();
   const subjectParam = searchParams.get("subject");
   const topicParam = searchParams.get("topic");
+  const modeParam = searchParams.get("mode");
+  const titleParam = searchParams.get("title");
   return (
     <PracticeSimulatorInner
-      key={`${subjectParam ?? ""}|${topicParam ?? ""}`}
+      key={`${subjectParam ?? ""}|${topicParam ?? ""}|${modeParam ?? ""}|${titleParam ?? ""}`}
       {...props}
       initialSubjectParam={subjectParam}
       initialTopicParam={topicParam}
+      initialModeParam={modeParam}
+      initialTitleParam={titleParam}
     />
   );
 }
@@ -615,6 +644,8 @@ export default function PracticeSimulatorClient(
           {...props}
           initialSubjectParam={null}
           initialTopicParam={null}
+          initialModeParam={null}
+          initialTitleParam={null}
         />
       }
     >

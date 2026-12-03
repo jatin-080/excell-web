@@ -1,6 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import {
+  AnimatePresence,
+  LayoutGroup,
+  motion,
+  useReducedMotion,
+} from "framer-motion";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
+import { EXEC_EASE, EXEC_SPRING } from "@/components/MotionPrimitives";
 import KMapSimplifierCalculator from "@/components/calculators/KMapSimplifierCalculator";
 import NumberSystemCalculator from "@/components/calculators/NumberSystemCalculator";
 import OpAmpGainCalculator from "@/components/calculators/OpAmpGainCalculator";
@@ -35,8 +43,13 @@ const UTILITY_TABS: Array<{
   },
 ];
 
-export default function EngineeringCalculatorsClient() {
-  const [activeTab, setActiveTab] = useState<UtilityTab>("number-system");
+function EngineeringCalculatorsInner({
+  initialTab,
+}: {
+  initialTab: UtilityTab;
+}) {
+  const shouldReduce = useReducedMotion();
+  const [activeTab, setActiveTab] = useState<UtilityTab>(initialTab);
 
   return (
     <div className="mx-auto w-full max-w-[1800px] px-4 py-8 sm:px-6 sm:py-10 lg:px-10 xl:px-12">
@@ -61,51 +74,97 @@ export default function EngineeringCalculatorsClient() {
         </div>
       </div>
 
-      {/* Sub-Switcher */}
-      <div
-        role="tablist"
-        aria-label="Select engineering utility"
-        className="mb-6 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4"
-      >
-        {UTILITY_TABS.map((tab) => {
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={isActive}
-              onClick={() => setActiveTab(tab.id)}
-              className={`cursor-pointer rounded-xl border p-3.5 text-left transition-colors duration-150 ${
-                isActive
-                  ? "border-[var(--color-accent)] bg-[var(--color-accent-light)]/75 shadow-[var(--shadow-card)]"
-                  : "border-[var(--color-border)] bg-[var(--color-bg-surface)] hover:border-[var(--color-accent)]/40"
-              }`}
-            >
-              <div
-                className={`text-sm font-semibold ${
+      {/* Sub-Switcher with shared layoutId indicator */}
+      <LayoutGroup id="calc-utility-tabs">
+        <div
+          role="tablist"
+          aria-label="Select engineering utility"
+          className="mb-6 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4"
+        >
+          {UTILITY_TABS.map((tab) => {
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => setActiveTab(tab.id)}
+                className={`relative cursor-pointer rounded-xl border p-3.5 text-left transition-colors duration-150 ${
                   isActive
-                    ? "text-[var(--color-accent)]"
-                    : "text-[var(--color-text-primary)]"
+                    ? "border-[var(--color-accent)] shadow-[var(--shadow-card)]"
+                    : "border-[var(--color-border)] bg-[var(--color-bg-surface)] hover:border-[var(--color-accent)]/40"
                 }`}
               >
-                {tab.label}
-              </div>
-              <div className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
-                {tab.subtitle}
-              </div>
-            </button>
-          );
-        })}
-      </div>
+                {isActive && (
+                  <motion.span
+                    layoutId="calc-subtab-pill"
+                    transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-[11px] bg-[var(--color-accent-light)]/75"
+                  />
+                )}
+                <div
+                  className={`relative z-10 text-sm font-semibold ${
+                    isActive
+                      ? "text-[var(--color-accent)]"
+                      : "text-[var(--color-text-primary)]"
+                  }`}
+                >
+                  {tab.label}
+                </div>
+                <div className="relative z-10 mt-0.5 text-xs text-[var(--color-text-secondary)]">
+                  {tab.subtitle}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </LayoutGroup>
 
       {/* Active Utility Panel */}
-      <div>
-        {activeTab === "number-system" && <NumberSystemCalculator />}
-        {activeTab === "kmap" && <KMapSimplifierCalculator />}
-        {activeTab === "resistor-rc-rl" && <ResistorRcRlCalculator />}
-        {activeTab === "opamp" && <OpAmpGainCalculator />}
-      </div>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={activeTab}
+          initial={shouldReduce ? { opacity: 1 } : { opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={shouldReduce ? { opacity: 0 } : { opacity: 0, y: -4 }}
+          transition={
+            shouldReduce
+              ? { duration: 0 }
+              : { duration: 0.18, ease: EXEC_EASE }
+          }
+        >
+          {activeTab === "number-system" && <NumberSystemCalculator />}
+          {activeTab === "kmap" && <KMapSimplifierCalculator />}
+          {activeTab === "resistor-rc-rl" && <ResistorRcRlCalculator />}
+          {activeTab === "opamp" && <OpAmpGainCalculator />}
+        </motion.div>
+      </AnimatePresence>
     </div>
+  );
+}
+
+function resolveInitialTab(raw: string | null): UtilityTab {
+  if (!raw) return "number-system";
+  const matched = UTILITY_TABS.find((t) => t.id === raw.trim());
+  return matched ? matched.id : "number-system";
+}
+
+function EngineeringCalculatorsWithParams() {
+  const searchParams = useSearchParams();
+  const initialTab = resolveInitialTab(searchParams.get("tab"));
+  return (
+    <EngineeringCalculatorsInner key={initialTab} initialTab={initialTab} />
+  );
+}
+
+export default function EngineeringCalculatorsClient() {
+  return (
+    <Suspense
+      fallback={<EngineeringCalculatorsInner initialTab="number-system" />}
+    >
+      <EngineeringCalculatorsWithParams />
+    </Suspense>
   );
 }

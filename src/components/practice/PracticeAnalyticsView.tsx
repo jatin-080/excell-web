@@ -1,9 +1,22 @@
 "use client";
 
+import {
+  AnimatePresence,
+  LayoutGroup,
+  motion,
+  useReducedMotion,
+} from "framer-motion";
 import { useMemo, useState } from "react";
 import AdSlot from "@/components/AdSlot";
+import FeedbackModal from "@/components/FeedbackModal";
 import MathText from "@/components/MathText";
+import {
+  AnimatedNumber,
+  EXEC_EASE,
+  EXEC_SPRING,
+} from "@/components/MotionPrimitives";
 import QuestionDiagram from "@/components/practice/QuestionDiagram";
+import { SITE_URL } from "@/lib/siteConfig";
 import {
   computeQuizAnalytics,
   formatCorrectAnswerDisplay,
@@ -63,6 +76,36 @@ function getBarColorHex(band: PerformanceBand): string {
   }
 }
 
+async function copyScorecardText(text: string): Promise<boolean> {
+  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fallback below
+    }
+  }
+
+  if (typeof document !== "undefined") {
+    try {
+      const textarea = document.createElement("textarea");
+      textarea.value = text;
+      textarea.setAttribute("readonly", "");
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      const copied = document.execCommand("copy");
+      document.body.removeChild(textarea);
+      return copied;
+    } catch {
+      return false;
+    }
+  }
+
+  return false;
+}
+
 export default function PracticeAnalyticsView({
   record,
   questions,
@@ -74,6 +117,7 @@ export default function PracticeAnalyticsView({
   onRetakeIncorrectOnly,
   onSelectPastAttempt,
 }: PracticeAnalyticsViewProps) {
+  const shouldReduce = useReducedMotion();
   const [activeOutcome, setActiveOutcome] = useState<OutcomeSegmentKey | null>(
     null
   );
@@ -85,6 +129,12 @@ export default function PracticeAnalyticsView({
   );
   const [selectedAttemptId, setSelectedAttemptId] = useState<string>(record.id);
   const [reviewFilter, setReviewFilter] = useState<ReviewFilter>("all");
+  const [copiedSummary, setCopiedSummary] = useState<boolean>(false);
+  const [reportedQuestion, setReportedQuestion] = useState<{
+    id: string;
+    subject: string;
+    topic: string;
+  } | null>(null);
 
   const analytics = useMemo(
     () => computeQuizAnalytics(record, questions),
@@ -326,10 +376,44 @@ export default function PracticeAnalyticsView({
       },
     ];
 
+  async function handleCopyResultSummary() {
+    const title =
+      record.config.title ||
+      `${record.config.examType} — ${record.config.level}`;
+    const modeLabel = record.config.mode === "exam" ? "Exam" : "Practice";
+    const attemptedTotal = analytics.correctCount + analytics.incorrectCount;
+    const subjectLines =
+      analytics.subjectBreakdown.length > 0
+        ? analytics.subjectBreakdown.map(
+            (s) =>
+              `- ${s.subject}: ${s.score}/${s.maxScore} marks (${s.accuracyPct}% acc, ${s.correctCount}/${s.totalQuestions} correct)`
+          )
+        : ["- No subject breakdown available"];
+
+    const summaryText = [
+      "EXCELL — Performance Scorecard",
+      `Test: ${title} (${modeLabel} Mode)`,
+      `Score: ${analytics.score}/${analytics.maxScore} (${analytics.percentage}%)`,
+      `Accuracy: ${analytics.accuracy}% (${analytics.correctCount}/${attemptedTotal} attempted)`,
+      `Time Spent: ${formatDuration(analytics.totalTimeSec)}`,
+      "",
+      "Subject Breakdown:",
+      ...subjectLines,
+      "",
+      `Practice & Review: ${SITE_URL}/practice`,
+    ].join("\n");
+
+    const ok = await copyScorecardText(summaryText);
+    if (ok) {
+      setCopiedSummary(true);
+      window.setTimeout(() => setCopiedSummary(false), 2200);
+    }
+  }
+
   return (
     <div className="mx-auto w-full max-w-[1800px] px-4 py-8 sm:px-6 sm:py-10 lg:px-10 xl:px-12">
       {/* Header & Top Action Bar */}
-      <div className="mb-6 flex flex-col gap-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 shadow-[var(--shadow-card)] sm:flex-row sm:items-center sm:justify-between">
+      <div className="mb-6 flex flex-col gap-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 shadow-[var(--shadow-card)] lg:flex-row lg:items-center lg:justify-between">
         <div>
           <div className="mb-1.5 flex flex-wrap items-center gap-2">
             <span className="rounded-full bg-[var(--color-accent-light)] px-2.5 py-0.5 text-xs font-semibold text-[var(--color-accent)]">
@@ -363,12 +447,102 @@ export default function PracticeAnalyticsView({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 print:hidden">
+          <button
+            type="button"
+            id="analytics-copy-summary-btn"
+            onClick={handleCopyResultSummary}
+            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${
+              copiedSummary
+                ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                : "border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-primary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
+            }`}
+          >
+            <AnimatePresence mode="wait" initial={false}>
+              {copiedSummary ? (
+                <motion.span
+                  key="copied-icon"
+                  initial={
+                    shouldReduce ? { opacity: 1 } : { scale: 0.6, opacity: 0 }
+                  }
+                  animate={{ scale: 1, opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
+                  className="inline-flex items-center gap-1.5"
+                >
+                  <svg
+                    width="14"
+                    height="14"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.1"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <polyline points="3 8.5 6.5 12 13 4.5" />
+                  </svg>
+                  <span>Copied</span>
+                </motion.span>
+              ) : (
+                <motion.span
+                  key="copy-icon"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.12 }}
+                  className="inline-flex items-center gap-1.5"
+                >
+                  <svg
+                    width="14"
+                    height="14"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect x="5" y="5" width="9" height="9" rx="1.5" />
+                    <path d="M11 3.5V3a1.5 1.5 0 0 0-1.5-1.5H3A1.5 1.5 0 0 0 1.5 3v6.5A1.5 1.5 0 0 0 3 11h.5" />
+                  </svg>
+                  <span>Copy Result Summary</span>
+                </motion.span>
+              )}
+            </AnimatePresence>
+          </button>
+
+          <button
+            type="button"
+            id="analytics-print-report-btn"
+            onClick={() => window.print()}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] px-3 py-2 text-xs font-semibold text-[var(--color-text-primary)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <polyline points="4 6 4 2 12 2 12 6" />
+              <path d="M4 12H2.5A1.5 1.5 0 0 1 1 10.5v-3A1.5 1.5 0 0 1 2.5 6h11A1.5 1.5 0 0 1 15 7.5v3a1.5 1.5 0 0 1-1.5 1.5H12" />
+              <rect x="4" y="9.5" width="8" height="4.5" />
+            </svg>
+            <span>Print / Save Report (PDF)</span>
+          </button>
+
           <button
             type="button"
             disabled={incorrectQuestionIds.length === 0}
             onClick={() => onRetakeIncorrectOnly(incorrectQuestionIds)}
-            className="cursor-pointer rounded-lg border border-[var(--color-accent)] bg-white px-4 py-2 text-sm font-semibold text-[var(--color-accent)] hover:bg-[var(--color-accent-light)] disabled:cursor-not-allowed disabled:border-[var(--color-border)] disabled:text-[var(--color-text-muted)] disabled:hover:bg-white"
+            className="cursor-pointer rounded-lg border border-[var(--color-accent)] bg-white px-3.5 py-2 text-xs font-semibold text-[var(--color-accent)] hover:bg-[var(--color-accent-light)] disabled:cursor-not-allowed disabled:border-[var(--color-border)] disabled:text-[var(--color-text-muted)] disabled:hover:bg-white sm:text-sm"
           >
             {incorrectQuestionIds.length > 0
               ? `Retake Incorrect Only (${incorrectQuestionIds.length})`
@@ -378,7 +552,7 @@ export default function PracticeAnalyticsView({
           <button
             type="button"
             onClick={onStartNewTest}
-            className="cursor-pointer rounded-lg border-0 bg-[var(--color-accent)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--color-accent-hover)]"
+            className="cursor-pointer rounded-lg border-0 bg-[var(--color-accent)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--color-accent-hover)] sm:text-sm"
           >
             Start New Test
           </button>
@@ -390,29 +564,32 @@ export default function PracticeAnalyticsView({
         aria-label="Key performance indicators"
         className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5"
       >
-        <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)]">
+        <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)] print:break-inside-avoid">
           <div className="text-xs font-medium text-[var(--color-text-muted)]">
             Total Score
           </div>
           <div className="mt-1 flex items-baseline gap-1.5">
             <span className="text-2xl font-bold text-[var(--color-text-primary)]">
-              {analytics.score}
+              <AnimatedNumber
+                value={analytics.score}
+                decimals={Number.isInteger(analytics.score) ? 0 : 2}
+              />
             </span>
             <span className="text-sm font-medium text-[var(--color-text-muted)]">
               / {analytics.maxScore}
             </span>
           </div>
           <div className="mt-1 text-xs font-semibold text-[var(--color-accent)]">
-            {analytics.percentage}% score
+            <AnimatedNumber value={analytics.percentage} suffix="% score" />
           </div>
         </div>
 
-        <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)]">
+        <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)] print:break-inside-avoid">
           <div className="text-xs font-medium text-[var(--color-text-muted)]">
             Accuracy
           </div>
           <div className="mt-1 text-2xl font-bold text-emerald-700">
-            {analytics.accuracy}%
+            <AnimatedNumber value={analytics.accuracy} suffix="%" />
           </div>
           <div className="mt-1 text-xs text-[var(--color-text-secondary)]">
             {analytics.correctCount} /{" "}
@@ -420,7 +597,7 @@ export default function PracticeAnalyticsView({
           </div>
         </div>
 
-        <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)]">
+        <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)] print:break-inside-avoid">
           <div className="text-xs font-medium text-[var(--color-text-muted)]">
             Total Time Spent
           </div>
@@ -432,42 +609,57 @@ export default function PracticeAnalyticsView({
           </div>
         </div>
 
-        <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)]">
+        <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)] print:break-inside-avoid">
           <div className="text-xs font-medium text-[var(--color-text-muted)]">
             Avg Time / Question
           </div>
           <div className="mt-1 font-mono text-2xl font-bold text-[var(--color-text-primary)]">
-            {analytics.avgTimePerQuestionSec}s
+            <AnimatedNumber value={analytics.avgTimePerQuestionSec} suffix="s" />
           </div>
           <div className="mt-1 text-xs text-[var(--color-text-secondary)]">
             Mean question dwell
           </div>
         </div>
 
-        <div className="col-span-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)] sm:col-span-1">
+        <div className="col-span-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)] sm:col-span-1 print:break-inside-avoid">
           <div className="text-xs font-medium text-[var(--color-text-muted)]">
             Gained vs Negative Lost
           </div>
           <div className="mt-1 flex items-baseline justify-between gap-2 text-sm font-bold">
-            <span className="text-emerald-700">+{analytics.marksGained}</span>
+            <span className="text-emerald-700">
+              +
+              <AnimatedNumber
+                value={analytics.marksGained}
+                decimals={Number.isInteger(analytics.marksGained) ? 0 : 2}
+              />
+            </span>
             <span className="text-rose-700">
-              -{analytics.negativeMarksLost}
+              -
+              <AnimatedNumber
+                value={analytics.negativeMarksLost}
+                decimals={
+                  Number.isInteger(analytics.negativeMarksLost) ? 0 : 2
+                }
+              />
             </span>
           </div>
-          <svg
-            viewBox="0 0 100 8"
-            preserveAspectRatio="none"
+          <div
+            role="img"
+            aria-label={`Marks gained proportion ${Math.round(gainedBarPct)}%`}
             className="mt-2 h-2 w-full overflow-hidden rounded-full bg-rose-100"
-            aria-hidden="true"
           >
-            <rect
-              x="0"
-              y="0"
-              width={gainedBarPct}
-              height="8"
-              fill="#16a34a"
+            <motion.div
+              className="h-full w-full rounded-full bg-[#16a34a]"
+              style={{ transformOrigin: "left center" }}
+              initial={shouldReduce ? { scaleX: gainedBarPct / 100 } : { scaleX: 0 }}
+              animate={{ scaleX: gainedBarPct / 100 }}
+              transition={
+                shouldReduce
+                  ? { duration: 0 }
+                  : { duration: 0.55, ease: EXEC_EASE }
+              }
             />
-          </svg>
+          </div>
           <div className="mt-1 text-[0.7rem] text-[var(--color-text-muted)]">
             Net marks: {analytics.score}
           </div>
@@ -631,30 +823,42 @@ export default function PracticeAnalyticsView({
               </p>
             </div>
 
-            <div className="inline-flex rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] p-0.5">
-              <button
-                type="button"
-                onClick={() => setBreakdownView("subject")}
-                className={`cursor-pointer rounded-md border-0 px-2.5 py-1 text-xs font-semibold ${
-                  breakdownView === "subject"
-                    ? "bg-[var(--color-accent)] text-white"
-                    : "bg-transparent text-[var(--color-text-secondary)]"
-                }`}
-              >
-                By Subject
-              </button>
-              <button
-                type="button"
-                onClick={() => setBreakdownView("topic")}
-                className={`cursor-pointer rounded-md border-0 px-2.5 py-1 text-xs font-semibold ${
-                  breakdownView === "topic"
-                    ? "bg-[var(--color-accent)] text-white"
-                    : "bg-transparent text-[var(--color-text-secondary)]"
-                }`}
-              >
-                By Topic
-              </button>
-            </div>
+            <LayoutGroup id="analytics-breakdown-toggle">
+              <div className="inline-flex rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] p-0.5 print:hidden">
+                {(
+                  [
+                    { id: "subject", label: "By Subject" },
+                    { id: "topic", label: "By Topic" },
+                  ] as const
+                ).map((tab) => {
+                  const active = breakdownView === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setBreakdownView(tab.id)}
+                      className={`relative cursor-pointer rounded-md border-0 px-2.5 py-1 text-xs font-semibold ${
+                        active
+                          ? "text-white"
+                          : "bg-transparent text-[var(--color-text-secondary)]"
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="analytics-breakdown-pill"
+                          transition={
+                            shouldReduce ? { duration: 0 } : EXEC_SPRING
+                          }
+                          aria-hidden="true"
+                          className="absolute inset-0 rounded-md bg-[var(--color-accent)]"
+                        />
+                      )}
+                      <span className="relative z-10">{tab.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </LayoutGroup>
           </div>
 
           {/* Strong vs Needs Revision summary pills */}
@@ -673,7 +877,7 @@ export default function PracticeAnalyticsView({
             </div>
           </div>
 
-          <div className="max-h-[250px] space-y-3 overflow-y-auto pr-1">
+          <div className="max-h-[250px] space-y-3 overflow-y-auto pr-1 print:max-h-none print:overflow-visible">
             {activeBreakdownItems.map((item) => {
               const title = item.title;
               const subtitle = item.subtitle;
@@ -707,21 +911,32 @@ export default function PracticeAnalyticsView({
                     </div>
                   </div>
 
-                  <svg
-                    viewBox="0 0 100 8"
-                    preserveAspectRatio="none"
-                    className="h-2 w-full overflow-hidden rounded-full bg-slate-200"
+                  <div
                     role="img"
                     aria-label={`${title} accuracy ${item.accuracyPct}%`}
+                    className="h-2 w-full overflow-hidden rounded-full bg-slate-200"
                   >
-                    <rect
-                      x="0"
-                      y="0"
-                      width={Math.max(2, item.accuracyPct)}
-                      height="8"
-                      fill={getBarColorHex(item.band)}
+                    <motion.div
+                      className="h-full w-full rounded-full"
+                      style={{
+                        backgroundColor: getBarColorHex(item.band),
+                        transformOrigin: "left center",
+                      }}
+                      initial={
+                        shouldReduce
+                          ? { scaleX: Math.max(2, item.accuracyPct) / 100 }
+                          : { scaleX: 0 }
+                      }
+                      animate={{
+                        scaleX: Math.max(2, item.accuracyPct) / 100,
+                      }}
+                      transition={
+                        shouldReduce
+                          ? { duration: 0 }
+                          : { duration: 0.45, ease: EXEC_EASE }
+                      }
                     />
-                  </svg>
+                  </div>
 
                   <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[0.72rem] text-[var(--color-text-secondary)]">
                     <span>
@@ -854,22 +1069,37 @@ export default function PracticeAnalyticsView({
               </p>
             </div>
 
-            <div className="inline-flex rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] p-0.5">
-              {(["both", "score", "accuracy"] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setTrendMetric(m)}
-                  className={`cursor-pointer rounded-md border-0 px-2.5 py-1 text-xs font-semibold capitalize ${
-                    trendMetric === m
-                      ? "bg-[var(--color-accent)] text-white"
-                      : "bg-transparent text-[var(--color-text-secondary)]"
-                  }`}
-                >
-                  {m}
-                </button>
-              ))}
-            </div>
+            <LayoutGroup id="analytics-trend-toggle">
+              <div className="inline-flex rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] p-0.5 print:hidden">
+                {(["both", "score", "accuracy"] as const).map((m) => {
+                  const active = trendMetric === m;
+                  return (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setTrendMetric(m)}
+                      className={`relative cursor-pointer rounded-md border-0 px-2.5 py-1 text-xs font-semibold capitalize ${
+                        active
+                          ? "text-white"
+                          : "bg-transparent text-[var(--color-text-secondary)]"
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="analytics-trend-pill"
+                          transition={
+                            shouldReduce ? { duration: 0 } : EXEC_SPRING
+                          }
+                          aria-hidden="true"
+                          className="absolute inset-0 rounded-md bg-[var(--color-accent)]"
+                        />
+                      )}
+                      <span className="relative z-10">{m}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </LayoutGroup>
           </div>
 
           {/* SVG Line Trend Chart */}
@@ -1007,7 +1237,7 @@ export default function PracticeAnalyticsView({
 
           {/* Saved Attempts Selector List */}
           {chronologicalHistory.length > 0 && (
-            <div className="mt-3 max-h-[120px] space-y-1.5 overflow-y-auto pr-1">
+            <div className="mt-3 max-h-[120px] space-y-1.5 overflow-y-auto pr-1 print:max-h-none print:overflow-visible">
               {[...chronologicalHistory].reverse().map((att) => {
                 const isCurrent = att.id === record.id;
                 const pct =
@@ -1057,7 +1287,7 @@ export default function PracticeAnalyticsView({
       <AdSlot
         variant="result-card"
         slotId="practice-analytics-result-card"
-        className="mb-6"
+        className="mb-6 print:hidden"
       />
 
       {/* 6. Filterable Question-by-Question Review */}
@@ -1076,25 +1306,39 @@ export default function PracticeAnalyticsView({
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-1.5">
-            {filterPills.map((pill) => {
-              const active = reviewFilter === pill.key;
-              return (
-                <button
-                  key={pill.key}
-                  type="button"
-                  onClick={() => setReviewFilter(pill.key)}
-                  className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
-                    active
-                      ? "border-[var(--color-accent)] bg-[var(--color-accent)] text-white"
-                      : "border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
-                  }`}
-                >
-                  {pill.label} ({pill.count})
-                </button>
-              );
-            })}
-          </div>
+          <LayoutGroup id="analytics-review-filters">
+            <div className="flex flex-wrap gap-1.5 print:hidden">
+              {filterPills.map((pill) => {
+                const active = reviewFilter === pill.key;
+                return (
+                  <button
+                    key={pill.key}
+                    type="button"
+                    onClick={() => setReviewFilter(pill.key)}
+                    className={`relative cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                      active
+                        ? "border-[var(--color-accent)] text-white"
+                        : "border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="analytics-review-pill"
+                        transition={
+                          shouldReduce ? { duration: 0 } : EXEC_SPRING
+                        }
+                        aria-hidden="true"
+                        className="absolute inset-0 rounded-full bg-[var(--color-accent)]"
+                      />
+                    )}
+                    <span className="relative z-10">
+                      {pill.label} ({pill.count})
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </LayoutGroup>
         </div>
 
         {filteredDetails.length === 0 ? (
@@ -1114,12 +1358,32 @@ export default function PracticeAnalyticsView({
                   questionNumber={index + 1}
                   isBookmarked={bookmarkedIds.includes(detail.questionId)}
                   onToggleBookmark={onToggleBookmark}
+                  onReportQuestion={(q) =>
+                    setReportedQuestion({
+                      id: q.id,
+                      subject: q.subject,
+                      topic: q.topic,
+                    })
+                  }
                 />
               );
             })}
           </div>
         )}
       </section>
+
+      <FeedbackModal
+        isOpen={reportedQuestion !== null}
+        onClose={() => setReportedQuestion(null)}
+        initialType="question-issue"
+        initialQuestionId={reportedQuestion?.id ?? ""}
+        initialSubject={
+          reportedQuestion
+            ? `${reportedQuestion.subject} — ${reportedQuestion.topic}`
+            : ""
+        }
+        sourceContext="Practice Analytics Review"
+      />
     </div>
   );
 }
@@ -1130,12 +1394,14 @@ function ReviewQuestionCard({
   questionNumber,
   isBookmarked,
   onToggleBookmark,
+  onReportQuestion,
 }: {
   question: QuizQuestion;
   detail: QuestionAttemptDetail;
   questionNumber: number;
   isBookmarked: boolean;
   onToggleBookmark: (questionId: string) => void;
+  onReportQuestion: (question: QuizQuestion) => void;
 }) {
   const outcomeLabel = !detail.isAttempted
     ? "Unattempted"
@@ -1156,7 +1422,7 @@ function ReviewQuestionCard({
   const resolvedExplanation = resolvedQuestion.explanation ?? detail.explanation;
 
   return (
-    <article className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-base)] p-4 sm:p-5">
+    <article className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-base)] p-4 sm:p-5 print:break-inside-avoid">
       {/* Meta header */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
@@ -1189,7 +1455,7 @@ function ReviewQuestionCard({
                 : `Bookmark question ${questionNumber}`
             }
             onClick={() => onToggleBookmark(resolvedQuestion.id)}
-            className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 text-[0.7rem] font-semibold transition-colors ${
+            className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 text-[0.7rem] font-semibold transition-colors print:hidden ${
               isBookmarked
                 ? "border-[var(--color-accent)] bg-[var(--color-accent-light)] text-[var(--color-accent)]"
                 : "border-[var(--color-border)] bg-white text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]/60 hover:text-[var(--color-text-primary)]"
@@ -1209,6 +1475,30 @@ function ReviewQuestionCard({
               <path d="M4 2.5h8a.5.5 0 0 1 .5.5v10.5l-4.5-3-4.5 3V3a.5.5 0 0 1 .5-.5z" />
             </svg>
             <span>{isBookmarked ? "Bookmarked" : "Bookmark"}</span>
+          </button>
+
+          <button
+            type="button"
+            aria-label={`Report issue for question ${resolvedQuestion.id}`}
+            title="Report Question"
+            onClick={() => onReportQuestion(resolvedQuestion)}
+            className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[var(--color-border)] bg-white px-2 py-0.5 text-[0.7rem] font-semibold text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-accent)]/60 hover:text-[var(--color-text-primary)] print:hidden"
+          >
+            <svg
+              width="12"
+              height="12"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 2v12" />
+              <path d="M3 3h8l-1.5 3L11 9H3" />
+            </svg>
+            <span>Report</span>
           </button>
           <span className="font-mono text-[var(--color-text-secondary)]">
             Time: {formatDuration(detail.timeSpentSec)}

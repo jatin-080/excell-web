@@ -1,7 +1,9 @@
 "use client";
 
+import { LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import { useMemo, useState } from "react";
 import MathText from "@/components/MathText";
+import { EXEC_EASE, EXEC_SPRING } from "@/components/MotionPrimitives";
 import {
   calculateOpAmp,
   type OpAmpTopology,
@@ -14,6 +16,7 @@ const TOPOLOGIES: Array<{ id: OpAmpTopology; label: string }> = [
 ];
 
 export default function OpAmpGainCalculator() {
+  const shouldReduce = useReducedMotion();
   const [topology, setTopology] = useState<OpAmpTopology>("inverting");
   const [r1KOhm, setR1KOhm] = useState<string>("2");
   const [rfKOhm, setRfKOhm] = useState<string>("10");
@@ -68,30 +71,40 @@ export default function OpAmpGainCalculator() {
         </div>
 
         {/* Topology Switcher */}
-        <div
-          role="group"
-          aria-label="Select op-amp topology"
-          className="grid grid-cols-3 gap-2"
-        >
-          {TOPOLOGIES.map((t) => {
-            const active = topology === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setTopology(t.id)}
-                className={`cursor-pointer rounded-lg border px-2.5 py-2 text-xs font-semibold transition-colors sm:text-sm ${
-                  active
-                    ? "border-[var(--color-accent)] bg-[var(--color-accent)] text-white"
-                    : "border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]/40 hover:text-[var(--color-text-primary)]"
-                }`}
-              >
-                {t.label}
-              </button>
-            );
-          })}
-        </div>
+        <LayoutGroup id="opamp-topology-tabs">
+          <div
+            role="group"
+            aria-label="Select op-amp topology"
+            className="grid grid-cols-3 gap-2"
+          >
+            {TOPOLOGIES.map((t) => {
+              const active = topology === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setTopology(t.id)}
+                  className={`relative cursor-pointer rounded-lg border px-2.5 py-2 text-xs font-semibold transition-colors sm:text-sm ${
+                    active
+                      ? "border-[var(--color-accent)] text-white"
+                      : "border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]/40 hover:text-[var(--color-text-primary)]"
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="opamp-topology-pill"
+                      transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-[7px] bg-[var(--color-accent)]"
+                    />
+                  )}
+                  <span className="relative z-10">{t.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </LayoutGroup>
 
         {/* Resistor & Voltage Inputs */}
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
@@ -302,7 +315,17 @@ export default function OpAmpGainCalculator() {
               </div>
             )}
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <motion.div
+              key={`${topology}-${result.gainAv.toFixed(4)}-${result.vOutClamped.toFixed(4)}`}
+              initial={shouldReduce ? false : { opacity: 0.55, y: 2 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={
+                shouldReduce
+                  ? { duration: 0 }
+                  : { duration: 0.16, ease: EXEC_EASE }
+              }
+              className="grid grid-cols-1 gap-3 sm:grid-cols-3"
+            >
               <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] p-3.5">
                 <div className="text-[0.7rem] font-semibold tracking-wider text-[var(--color-text-muted)] uppercase">
                   Voltage Gain (A<sub>v</sub>)
@@ -348,7 +371,7 @@ export default function OpAmpGainCalculator() {
                     : `Rail: ±${Number(vRail).toFixed(1)} V`}
                 </div>
               </div>
-            </div>
+            </motion.div>
           </>
         )}
 

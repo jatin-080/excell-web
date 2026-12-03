@@ -1,7 +1,9 @@
 "use client";
 
+import { LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import { useMemo, useState } from "react";
 import MathText from "@/components/MathText";
+import { EXEC_EASE, EXEC_SPRING } from "@/components/MotionPrimitives";
 import {
   getKMapLayout,
   simplifyKMap,
@@ -52,6 +54,7 @@ function getCellClasses(val: KMapCellValue): string {
 }
 
 export default function KMapSimplifierCalculator() {
+  const shouldReduce = useReducedMotion();
   const [varCount, setVarCount] = useState<KMapVarCount>(4);
   const [truthTable, setTruthTable] = useState<KMapCellValue[]>(() =>
     createDefaultTruthTable(4)
@@ -111,27 +114,42 @@ export default function KMapSimplifierCalculator() {
             </p>
           </div>
 
-          <div
-            role="group"
-            aria-label="Select number of variables"
-            className="inline-flex rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] p-0.5"
-          >
-            {VAR_COUNTS.map((n) => (
-              <button
-                key={n}
-                type="button"
-                aria-pressed={varCount === n}
-                onClick={() => handleVarCountChange(n)}
-                className={`cursor-pointer rounded-md border-0 px-3 py-1 text-xs font-semibold ${
-                  varCount === n
-                    ? "bg-[var(--color-accent)] text-white"
-                    : "bg-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
-                }`}
-              >
-                {n} Vars
-              </button>
-            ))}
-          </div>
+          <LayoutGroup id="kmap-var-count">
+            <div
+              role="group"
+              aria-label="Select number of variables"
+              className="inline-flex rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] p-0.5"
+            >
+              {VAR_COUNTS.map((n) => {
+                const active = varCount === n;
+                return (
+                  <button
+                    key={n}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => handleVarCountChange(n)}
+                    className={`relative cursor-pointer rounded-md border-0 px-3 py-1 text-xs font-semibold ${
+                      active
+                        ? "text-white"
+                        : "bg-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="kmap-var-count-pill"
+                        transition={
+                          shouldReduce ? { duration: 0 } : EXEC_SPRING
+                        }
+                        aria-hidden="true"
+                        className="absolute inset-0 rounded-md bg-[var(--color-accent)]"
+                      />
+                    )}
+                    <span className="relative z-10">{n} Vars</span>
+                  </button>
+                );
+              })}
+            </div>
+          </LayoutGroup>
         </div>
 
         {/* Quick Actions */}
@@ -202,19 +220,42 @@ export default function KMapSimplifierCalculator() {
                       const val = truthTable[minterm] ?? 0;
                       return (
                         <td key={minterm} className="p-1">
-                          <button
+                          <motion.button
                             type="button"
                             onClick={() => handleToggleMinterm(minterm)}
                             aria-label={`Minterm m${minterm}, current value ${val}`}
+                            whileHover={
+                              shouldReduce ? undefined : { scale: 1.03 }
+                            }
+                            whileTap={
+                              shouldReduce ? undefined : { scale: 0.91 }
+                            }
+                            transition={
+                              shouldReduce ? { duration: 0 } : EXEC_SPRING
+                            }
                             className={`relative flex h-14 w-full min-w-[54px] cursor-pointer items-center justify-center rounded-lg border text-base transition-colors hover:border-[var(--color-accent)] sm:h-16 ${getCellClasses(
                               val
                             )}`}
                           >
-                            <span className="font-mono">{val}</span>
+                            <motion.span
+                              key={String(val)}
+                              initial={
+                                shouldReduce
+                                  ? false
+                                  : { scale: 0.72, opacity: 0 }
+                              }
+                              animate={{ scale: 1, opacity: 1 }}
+                              transition={
+                                shouldReduce ? { duration: 0 } : EXEC_SPRING
+                              }
+                              className="font-mono"
+                            >
+                              {val}
+                            </motion.span>
                             <span className="absolute right-1.5 bottom-1 font-mono text-[0.62rem] font-normal opacity-65">
                               m{minterm}
                             </span>
-                          </button>
+                          </motion.button>
                         </td>
                       );
                     })}
@@ -237,12 +278,22 @@ export default function KMapSimplifierCalculator() {
             </span>
           </div>
 
-          <div className="mt-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-4 py-3">
+          <motion.div
+            key={`${varCount}-${result.sopText}`}
+            initial={shouldReduce ? false : { opacity: 0.5, y: 3 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={
+              shouldReduce
+                ? { duration: 0 }
+                : { duration: 0.18, ease: EXEC_EASE }
+            }
+            className="mt-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-4 py-3"
+          >
             <MathText
               text={`$$F(${varListLabel}) = ${result.sopLatex}$$`}
               className="text-base text-[var(--color-text-primary)]"
             />
-          </div>
+          </motion.div>
 
           <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--color-text-secondary)]">
             <span>

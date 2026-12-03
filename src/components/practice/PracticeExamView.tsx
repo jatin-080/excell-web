@@ -1,8 +1,11 @@
 "use client";
 
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import AdSlot from "@/components/AdSlot";
+import FeedbackModal from "@/components/FeedbackModal";
 import MathText from "@/components/MathText";
+import { EXEC_EASE } from "@/components/MotionPrimitives";
 import ExamScratchpad from "@/components/practice/ExamScratchpad";
 import QuestionDiagram from "@/components/practice/QuestionDiagram";
 import ScientificCalculator from "@/components/ScientificCalculator";
@@ -135,6 +138,7 @@ export default function PracticeExamView({
   onExit,
   onSubmit,
 }: PracticeExamViewProps) {
+  const shouldReduce = useReducedMotion();
   const [currentIdx, setCurrentIdx] = useState<number>(0);
   const [answers, setAnswers] = useState<Record<string, UserAnswer>>({});
   const [natDraftMap, setNatDraftMap] = useState<Record<string, string>>({});
@@ -158,6 +162,7 @@ export default function PracticeExamView({
   const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
   const [exitModalOpen, setExitModalOpen] = useState<boolean>(false);
   const [submitModalOpen, setSubmitModalOpen] = useState<boolean>(false);
+  const [feedbackModalOpen, setFeedbackModalOpen] = useState<boolean>(false);
 
   const fullscreenSupported = useSyncExternalStore(
     emptySubscribe,
@@ -418,6 +423,7 @@ export default function PracticeExamView({
         setShortcutsOpen(false);
         setMobilePaletteOpen(false);
         setScratchpadOpen(false);
+        setFeedbackModalOpen(false);
       },
     };
   });
@@ -449,7 +455,7 @@ export default function PracticeExamView({
         return;
       }
 
-      if (calculatorOpen || exitModalOpen || submitModalOpen) return;
+      if (calculatorOpen || exitModalOpen || submitModalOpen || feedbackModalOpen) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 
       const targetEl = e.target instanceof HTMLElement ? e.target : null;
@@ -502,7 +508,7 @@ export default function PracticeExamView({
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [calculatorOpen, exitModalOpen, submitModalOpen]);
+  }, [calculatorOpen, exitModalOpen, submitModalOpen, feedbackModalOpen]);
 
   if (!activeQuestion) {
     return null;
@@ -838,6 +844,7 @@ export default function PracticeExamView({
 
   return (
     <div
+      data-active-timed-exam={config.mode === "exam" ? "true" : undefined}
       className={`flex min-h-dvh flex-col overflow-x-hidden lg:h-dvh lg:overflow-hidden ${
         isTcs
           ? "bg-[#f1f5f9] text-[#111827]"
@@ -1276,7 +1283,7 @@ export default function PracticeExamView({
                       : "border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]/60 hover:text-[var(--color-text-primary)]"
                   }`}
                 >
-                  <svg
+                  <motion.svg
                     width="12"
                     height="12"
                     viewBox="0 0 16 16"
@@ -1286,10 +1293,45 @@ export default function PracticeExamView({
                     strokeLinecap="round"
                     strokeLinejoin="round"
                     aria-hidden="true"
+                    animate={
+                      shouldReduce
+                        ? undefined
+                        : { scale: isBookmarked ? [1, 1.24, 1] : 1 }
+                    }
+                    transition={{ duration: 0.18, ease: EXEC_EASE }}
                   >
                     <path d="M4 2.5h8a.5.5 0 0 1 .5.5v10.5l-4.5-3-4.5 3V3a.5.5 0 0 1 .5-.5z" />
-                  </svg>
+                  </motion.svg>
                   <span>{isBookmarked ? "Bookmarked" : "Bookmark"}</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Report issue for question ${activeQuestion.id}`}
+                  title="Report Question"
+                  onClick={() => setFeedbackModalOpen(true)}
+                  className={`inline-flex cursor-pointer items-center gap-1 px-2 py-0.5 text-[0.7rem] font-semibold transition-colors ${
+                    isTcs ? "rounded border" : "rounded-md border"
+                  } ${
+                    isTcs
+                      ? "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                      : "border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]/60 hover:text-[var(--color-text-primary)]"
+                  }`}
+                >
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M3 2v12" />
+                    <path d="M3 3h8l-1.5 3L11 9H3" />
+                  </svg>
+                  <span className="hidden sm:inline">Report</span>
                 </button>
                 <span className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-800">
                   +{activeQuestion.marks}
@@ -1340,7 +1382,7 @@ export default function PracticeExamView({
                       return (
                         <label
                           key={optId}
-                          className={`flex cursor-pointer items-start gap-2.5 border p-3 text-sm leading-snug transition-colors lg:px-3.5 lg:py-2.5 ${
+                          className={`flex cursor-pointer items-start gap-2.5 border p-3 text-sm leading-snug transition-colors duration-[120ms] lg:px-3.5 lg:py-2.5 ${
                             isTcs ? "rounded" : "rounded-lg"
                           } ${
                             selected
@@ -1387,7 +1429,7 @@ export default function PracticeExamView({
                       return (
                         <label
                           key={optId}
-                          className={`flex cursor-pointer items-start gap-2.5 border p-3 text-sm leading-snug transition-colors lg:px-3.5 lg:py-2.5 ${
+                          className={`flex cursor-pointer items-start gap-2.5 border p-3 text-sm leading-snug transition-colors duration-[120ms] lg:px-3.5 lg:py-2.5 ${
                             isTcs ? "rounded" : "rounded-lg"
                           } ${
                             selected
@@ -1594,17 +1636,50 @@ export default function PracticeExamView({
                 Previous
               </button>
 
-              <button
+              <motion.button
                 type="button"
+                whileTap={shouldReduce ? undefined : { scale: 0.97 }}
+                transition={{ duration: 0.1 }}
                 onClick={handleMarkForReviewAndNext}
-                className={`cursor-pointer px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap lg:px-2 lg:text-[0.72rem] xl:px-2.5 xl:text-xs ${
+                className={`inline-flex cursor-pointer items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap lg:px-2 lg:text-[0.72rem] xl:px-2.5 xl:text-xs ${
                   isTcs
                     ? "rounded border border-[#6a1b9a] bg-white text-[#6a1b9a] hover:bg-purple-50"
                     : "rounded-lg border border-violet-300 bg-violet-50 text-violet-800 hover:bg-violet-100"
                 }`}
               >
-                Mark for Review &amp; Next
-              </button>
+                <motion.svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 16 16"
+                  fill={
+                    statusMap[activeQuestion.id] === "marked_review" ||
+                    statusMap[activeQuestion.id] === "answered_marked"
+                      ? "currentColor"
+                      : "none"
+                  }
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                  animate={
+                    shouldReduce
+                      ? undefined
+                      : {
+                          scale:
+                            statusMap[activeQuestion.id] === "marked_review" ||
+                            statusMap[activeQuestion.id] === "answered_marked"
+                              ? [1, 1.22, 1]
+                              : 1,
+                        }
+                  }
+                  transition={{ duration: 0.16, ease: EXEC_EASE }}
+                >
+                  <circle cx="8" cy="8" r="5.5" />
+                  <circle cx="8" cy="8" r="1.5" fill="currentColor" />
+                </motion.svg>
+                <span>Mark for Review &amp; Next</span>
+              </motion.button>
 
               <button
                 type="button"
@@ -1703,64 +1778,79 @@ export default function PracticeExamView({
       </main>
 
       {/* GPU-Accelerated Mobile Slide-Over Question Palette Drawer (< lg) */}
-      <div
-        id="mobile-palette-drawer"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Question palette drawer"
-        aria-hidden={!mobilePaletteOpen}
-        className={`fixed inset-0 z-[70] lg:hidden ${
-          mobilePaletteOpen ? "pointer-events-auto visible" : "pointer-events-none invisible"
-        }`}
-      >
-        <div
-          onClick={() => setMobilePaletteOpen(false)}
-          className={`absolute inset-0 bg-slate-950/35 backdrop-blur-[2px] transition-opacity duration-200 ease-out motion-reduce:transition-none ${
-            mobilePaletteOpen ? "opacity-100" : "opacity-0"
-          }`}
-        />
-
-        <div
-          className={`absolute top-0 right-0 flex h-dvh w-[min(88vw,360px)] max-w-full flex-col overflow-y-auto shadow-2xl transition-transform duration-200 ease-out will-change-transform motion-reduce:transition-none ${
-            isTcs
-              ? "border-l border-[#94a3b8] bg-[#f1f5f9]"
-              : "border-l border-[var(--color-border)] bg-[var(--color-bg-base)]"
-          } ${mobilePaletteOpen ? "translate-x-0" : "translate-x-full"}`}
-        >
-          <div
-            className={`flex items-center justify-between px-4 py-3 ${
-              isTcs
-                ? "border-b border-[#1e4064] bg-[#2c5b8c] text-white"
-                : "border-b border-[var(--color-border)] bg-[var(--color-bg-surface)] text-[var(--color-text-primary)]"
-            }`}
+      <AnimatePresence>
+        {mobilePaletteOpen && (
+          <motion.div
+            id="mobile-palette-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Question palette drawer"
+            initial={shouldReduce ? { opacity: 1 } : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={
+              shouldReduce
+                ? { duration: 0 }
+                : { duration: 0.18, ease: EXEC_EASE }
+            }
+            className="fixed inset-0 z-[70] lg:hidden"
           >
-            <div>
-              <p className="m-0 text-sm font-bold">Exam Question Palette</p>
-              <p
-                className={`m-0 text-[0.7rem] ${
-                  isTcs ? "text-blue-100" : "text-[var(--color-text-muted)]"
-                }`}
-              >
-                Tap any question to jump directly
-              </p>
-            </div>
-            <button
-              type="button"
-              aria-label="Close question palette"
+            <div
               onClick={() => setMobilePaletteOpen(false)}
-              className={`cursor-pointer rounded px-2.5 py-1 text-xs font-semibold ${
+              className="absolute inset-0 bg-slate-950/35 backdrop-blur-[2px]"
+            />
+
+            <motion.div
+              initial={shouldReduce ? { x: 0 } : { x: "100%" }}
+              animate={{ x: 0 }}
+              exit={shouldReduce ? { x: 0 } : { x: "100%" }}
+              transition={
+                shouldReduce
+                  ? { duration: 0 }
+                  : { duration: 0.2, ease: EXEC_EASE }
+              }
+              className={`absolute top-0 right-0 flex h-dvh w-[min(88vw,360px)] max-w-full flex-col overflow-y-auto shadow-2xl ${
                 isTcs
-                  ? "border border-white/30 bg-white/15 text-white hover:bg-white/25"
-                  : "border border-[var(--color-border)] bg-[var(--color-bg-muted)] text-[var(--color-text-primary)]"
+                  ? "border-l border-[#94a3b8] bg-[#f1f5f9]"
+                  : "border-l border-[var(--color-border)] bg-[var(--color-bg-base)]"
               }`}
             >
-              ✕ Close
-            </button>
-          </div>
+              <div
+                className={`flex items-center justify-between px-4 py-3 ${
+                  isTcs
+                    ? "border-b border-[#1e4064] bg-[#2c5b8c] text-white"
+                    : "border-b border-[var(--color-border)] bg-[var(--color-bg-surface)] text-[var(--color-text-primary)]"
+                }`}
+              >
+                <div>
+                  <p className="m-0 text-sm font-bold">Exam Question Palette</p>
+                  <p
+                    className={`m-0 text-[0.7rem] ${
+                      isTcs ? "text-blue-100" : "text-[var(--color-text-muted)]"
+                    }`}
+                  >
+                    Tap any question to jump directly
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Close question palette"
+                  onClick={() => setMobilePaletteOpen(false)}
+                  className={`cursor-pointer rounded px-2.5 py-1 text-xs font-semibold ${
+                    isTcs
+                      ? "border border-white/30 bg-white/15 text-white hover:bg-white/25"
+                      : "border border-[var(--color-border)] bg-[var(--color-bg-muted)] text-[var(--color-text-primary)]"
+                  }`}
+                >
+                  ✕ Close
+                </button>
+              </div>
 
-          <div className="p-3">{paletteContent}</div>
-        </div>
-      </div>
+              <div className="p-3">{paletteContent}</div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Scientific Calculator Popup */}
       <ScientificCalculator
@@ -1904,6 +1994,16 @@ export default function PracticeExamView({
           </div>
         </div>
       )}
+
+      {/* Report Question Modal */}
+      <FeedbackModal
+        isOpen={feedbackModalOpen}
+        onClose={() => setFeedbackModalOpen(false)}
+        initialType="question-issue"
+        initialQuestionId={activeQuestion.id}
+        initialSubject={`${activeQuestion.subject} — ${activeQuestion.topic}`}
+        sourceContext={`Practice Simulator (${config.mode} mode)`}
+      />
     </div>
   );
 }

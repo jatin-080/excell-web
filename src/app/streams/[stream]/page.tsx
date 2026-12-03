@@ -6,6 +6,7 @@ import Footer from "@/components/Footer";
 import StreamDirectoryView from "@/components/StreamDirectoryView";
 import { CATEGORIES, resolveCategoryBySlug } from "@/data/categories";
 import { StreamSlug, getSubjectsByStream } from "@/data/subjects";
+import { buildPageMetadata } from "@/lib/siteConfig";
 
 export function generateStaticParams() {
   return [
@@ -25,10 +26,11 @@ export async function generateMetadata({
   if (!category) {
     return { title: "Stream Not Found | EXCELL" };
   }
-  return {
+  return buildPageMetadata({
     title: `${category.name} — Subjects, PYQs & Notes | EXCELL`,
     description: category.description,
-  };
+    path: `/streams/${category.slug}`,
+  });
 }
 
 async function StreamContent({

@@ -1,10 +1,18 @@
 "use client";
 
 import type { User } from "@supabase/supabase-js";
+import {
+  AnimatePresence,
+  LayoutGroup,
+  motion,
+  useReducedMotion,
+} from "framer-motion";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import AuthSignInCard from "@/components/AuthSignInCard";
+import { useCommandSearch } from "@/components/CommandSearch";
+import { EXEC_EASE, EXEC_SPRING } from "@/components/MotionPrimitives";
 import NavDropdownTray from "@/components/NavDropdownTray";
 import {
   STREAMS_TRAY_FOOTER,
@@ -66,6 +74,8 @@ function getUserDisplayInfo(user: User): {
 }
 
 function NavbarContent({ pathname }: NavbarContentProps) {
+  const { openSearch } = useCommandSearch();
+  const shouldReduce = useReducedMotion();
   const [menuOpen, setMenuOpen] = useState(false);
   const [openTray, setOpenTray] = useState<TrayKey>(null);
   const [signInModalOpen, setSignInModalOpen] = useState(false);
@@ -232,7 +242,7 @@ function NavbarContent({ pathname }: NavbarContentProps) {
 
   return (
     <>
-      <header className="sticky top-0 z-50">
+      <header data-print-hide="true" className="sticky top-0 z-50 print:hidden">
         {/* Main translucent sticky bar */}
         <div className="relative z-20 border-b border-[var(--color-border)]/85 bg-white/82 backdrop-blur-md">
           <div className="mx-auto flex h-14 w-full max-w-[1800px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-10 xl:px-12">
@@ -246,113 +256,191 @@ function NavbarContent({ pathname }: NavbarContentProps) {
               EXCELL
             </Link>
 
-            {/* Desktop nav with smooth hover/focus dropdown trays */}
-            <nav
-              aria-label="Main navigation"
-              className="hidden items-center gap-0.5 md:flex lg:gap-1"
-            >
-              <Link
-                href="/"
-                onClick={handleNavigate}
-                className={`rounded-[var(--radius-md)] px-2.5 py-1.5 text-[0.9rem] font-medium no-underline transition-colors duration-150 md:px-3 ${
-                  isHomeActive
-                    ? "bg-[var(--color-bg-muted)] text-[var(--color-text-primary)]"
-                    : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]"
-                }`}
+            {/* Desktop nav with shared-element sliding indicator + smooth dropdown trays */}
+            <LayoutGroup id="navbar-primary-nav">
+              <nav
+                aria-label="Main navigation"
+                className="hidden items-center gap-0.5 md:flex lg:gap-1"
               >
-                Home
-              </Link>
+                <Link
+                  href="/"
+                  onClick={handleNavigate}
+                  className={`relative rounded-[var(--radius-md)] px-2.5 py-1.5 text-[0.9rem] font-medium no-underline transition-colors duration-150 md:px-3 ${
+                    isHomeActive
+                      ? "text-[var(--color-text-primary)]"
+                      : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]/70 hover:text-[var(--color-text-primary)]"
+                  }`}
+                >
+                  {isHomeActive && (
+                    <motion.span
+                      layoutId="navbar-active-pill"
+                      transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-[var(--radius-md)] bg-[var(--color-bg-muted)]"
+                    />
+                  )}
+                  <span className="relative z-10">Home</span>
+                </Link>
 
-              <NavDropdownTray
-                id="nav-tray-streams"
-                label="Streams"
-                href="/streams"
-                isOpen={openTray === "streams"}
-                isActiveRoute={isStreamsActive}
-                align="left"
-                items={STREAMS_TRAY_ITEMS}
-                footerLink={STREAMS_TRAY_FOOTER}
-                onOpen={() => handleOpenTray("streams")}
-                onClose={handleCloseTray}
-                onNavigate={handleNavigate}
-              />
+                <NavDropdownTray
+                  id="nav-tray-streams"
+                  label="Streams"
+                  href="/streams"
+                  isOpen={openTray === "streams"}
+                  isActiveRoute={isStreamsActive}
+                  align="left"
+                  items={STREAMS_TRAY_ITEMS}
+                  footerLink={STREAMS_TRAY_FOOTER}
+                  onOpen={() => handleOpenTray("streams")}
+                  onClose={handleCloseTray}
+                  onNavigate={handleNavigate}
+                />
 
-              <Link
-                href="/pyqs"
-                onClick={handleNavigate}
-                className={`rounded-[var(--radius-md)] px-2.5 py-1.5 text-[0.9rem] font-medium no-underline transition-colors duration-150 md:px-3 ${
-                  isPyqsActive
-                    ? "bg-[var(--color-bg-muted)] text-[var(--color-text-primary)]"
-                    : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]"
-                }`}
+                <Link
+                  href="/pyqs"
+                  onClick={handleNavigate}
+                  className={`relative rounded-[var(--radius-md)] px-2.5 py-1.5 text-[0.9rem] font-medium no-underline transition-colors duration-150 md:px-3 ${
+                    isPyqsActive
+                      ? "text-[var(--color-text-primary)]"
+                      : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]/70 hover:text-[var(--color-text-primary)]"
+                  }`}
+                >
+                  {isPyqsActive && (
+                    <motion.span
+                      layoutId="navbar-active-pill"
+                      transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-[var(--radius-md)] bg-[var(--color-bg-muted)]"
+                    />
+                  )}
+                  <span className="relative z-10">PYQs</span>
+                </Link>
+
+                <Link
+                  href="/resources"
+                  onClick={handleNavigate}
+                  className={`relative rounded-[var(--radius-md)] px-2 py-1.5 text-[0.875rem] font-medium no-underline transition-colors duration-150 lg:px-2.5 ${
+                    isNotesActive
+                      ? "text-[var(--color-text-primary)]"
+                      : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]/70 hover:text-[var(--color-text-primary)]"
+                  }`}
+                >
+                  {isNotesActive && (
+                    <motion.span
+                      layoutId="navbar-active-pill"
+                      transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-[var(--radius-md)] bg-[var(--color-bg-muted)]"
+                    />
+                  )}
+                  <span className="relative z-10">Notes</span>
+                </Link>
+
+                <Link
+                  href="/flashcards"
+                  onClick={handleNavigate}
+                  title="Formula Flashcards"
+                  className={`relative rounded-[var(--radius-md)] px-2 py-1.5 text-[0.875rem] font-medium whitespace-nowrap no-underline transition-colors duration-150 lg:px-2.5 ${
+                    isFlashcardsActive
+                      ? "text-[var(--color-text-primary)]"
+                      : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]/70 hover:text-[var(--color-text-primary)]"
+                  }`}
+                >
+                  {isFlashcardsActive && (
+                    <motion.span
+                      layoutId="navbar-active-pill"
+                      transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-[var(--radius-md)] bg-[var(--color-bg-muted)]"
+                    />
+                  )}
+                  <span className="relative z-10">Flashcards</span>
+                </Link>
+
+                <Link
+                  href="/practice"
+                  onClick={handleNavigate}
+                  title="Practice / Quiz Prep"
+                  className={`relative rounded-[var(--radius-md)] px-2 py-1.5 text-[0.875rem] font-medium whitespace-nowrap no-underline transition-colors duration-150 lg:px-2.5 ${
+                    isPracticeActive
+                      ? "text-[var(--color-text-primary)]"
+                      : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]/70 hover:text-[var(--color-text-primary)]"
+                  }`}
+                >
+                  {isPracticeActive && (
+                    <motion.span
+                      layoutId="navbar-active-pill"
+                      transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-[var(--radius-md)] bg-[var(--color-bg-muted)]"
+                    />
+                  )}
+                  <span className="relative z-10">Practice</span>
+                </Link>
+
+                <Link
+                  href="/progress"
+                  onClick={handleNavigate}
+                  title="Topic-Wise Weakness Heatmap"
+                  className={`relative rounded-[var(--radius-md)] px-2 py-1.5 text-[0.875rem] font-medium whitespace-nowrap no-underline transition-colors duration-150 lg:px-2.5 ${
+                    isProgressActive
+                      ? "text-[var(--color-text-primary)]"
+                      : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]/70 hover:text-[var(--color-text-primary)]"
+                  }`}
+                >
+                  {isProgressActive && (
+                    <motion.span
+                      layoutId="navbar-active-pill"
+                      transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-[var(--radius-md)] bg-[var(--color-bg-muted)]"
+                    />
+                  )}
+                  <span className="relative z-10">Progress</span>
+                </Link>
+
+                <NavDropdownTray
+                  id="nav-tray-tools"
+                  label="Tools"
+                  href="/tools"
+                  isOpen={openTray === "tools"}
+                  isActiveRoute={isToolsActive}
+                  align="right"
+                  items={TOOLS_TRAY_ITEMS}
+                  footerLink={TOOLS_TRAY_FOOTER}
+                  onOpen={() => handleOpenTray("tools")}
+                  onClose={handleCloseTray}
+                  onNavigate={handleNavigate}
+                />
+
+              {/* Compact Command Search Trigger */}
+              <button
+                type="button"
+                id="nav-search-trigger"
+                onClick={openSearch}
+                aria-label="Search study materials (Ctrl+K)"
+                title="Instant Search (Ctrl + K)"
+                className="ml-1 inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-base)] px-2.5 py-1.5 text-xs font-medium text-[var(--color-text-secondary)] transition-colors duration-150 hover:border-[var(--color-accent)]/60 hover:bg-[var(--color-bg-surface)] hover:text-[var(--color-text-primary)]"
               >
-                PYQs
-              </Link>
-
-              <Link
-                href="/resources"
-                onClick={handleNavigate}
-                className={`rounded-[var(--radius-md)] px-2 py-1.5 text-[0.875rem] font-medium no-underline transition-colors duration-150 lg:px-2.5 ${
-                  isNotesActive
-                    ? "bg-[var(--color-bg-muted)] text-[var(--color-text-primary)]"
-                    : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]"
-                }`}
-              >
-                Notes
-              </Link>
-
-              <Link
-                href="/flashcards"
-                onClick={handleNavigate}
-                title="Formula Flashcards"
-                className={`rounded-[var(--radius-md)] px-2 py-1.5 text-[0.875rem] font-medium whitespace-nowrap no-underline transition-colors duration-150 lg:px-2.5 ${
-                  isFlashcardsActive
-                    ? "bg-[var(--color-bg-muted)] text-[var(--color-text-primary)]"
-                    : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]"
-                }`}
-              >
-                Flashcards
-              </Link>
-
-              <Link
-                href="/practice"
-                onClick={handleNavigate}
-                title="Practice / Quiz Prep"
-                className={`rounded-[var(--radius-md)] px-2 py-1.5 text-[0.875rem] font-medium whitespace-nowrap no-underline transition-colors duration-150 lg:px-2.5 ${
-                  isPracticeActive
-                    ? "bg-[var(--color-bg-muted)] text-[var(--color-text-primary)]"
-                    : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]"
-                }`}
-              >
-                Practice
-              </Link>
-
-              <Link
-                href="/progress"
-                onClick={handleNavigate}
-                title="Topic-Wise Weakness Heatmap"
-                className={`rounded-[var(--radius-md)] px-2 py-1.5 text-[0.875rem] font-medium whitespace-nowrap no-underline transition-colors duration-150 lg:px-2.5 ${
-                  isProgressActive
-                    ? "bg-[var(--color-bg-muted)] text-[var(--color-text-primary)]"
-                    : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]"
-                }`}
-              >
-                Progress
-              </Link>
-
-              <NavDropdownTray
-                id="nav-tray-tools"
-                label="Tools"
-                href="/tools"
-                isOpen={openTray === "tools"}
-                isActiveRoute={isToolsActive}
-                align="right"
-                items={TOOLS_TRAY_ITEMS}
-                footerLink={TOOLS_TRAY_FOOTER}
-                onOpen={() => handleOpenTray("tools")}
-                onClose={handleCloseTray}
-                onNavigate={handleNavigate}
-              />
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <circle cx="9" cy="9" r="6" />
+                  <line x1="13.5" y1="13.5" x2="17.5" y2="17.5" />
+                </svg>
+                <span className="hidden lg:inline">Search</span>
+                <kbd className="hidden rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-1 py-0.5 font-mono text-[0.62rem] font-semibold text-[var(--color-text-muted)] xl:inline">
+                  Ctrl K
+                </kbd>
+              </button>
 
               {userInfo ? (
                 <div ref={accountMenuRef} className="relative ml-1.5 md:ml-2">
@@ -406,13 +494,30 @@ function NavbarContent({ pathname }: NavbarContentProps) {
                     </svg>
                   </button>
 
-                  {accountMenuOpen && (
-                    <div
-                      id="nav-account-menu"
-                      role="menu"
-                      aria-label="Account options"
-                      className="absolute top-full right-0 z-50 mt-2 w-64 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-2 shadow-[var(--shadow-tray)]"
-                    >
+                  <AnimatePresence>
+                    {accountMenuOpen && (
+                      <motion.div
+                        id="nav-account-menu"
+                        role="menu"
+                        aria-label="Account options"
+                        initial={
+                          shouldReduce
+                            ? { opacity: 1 }
+                            : { opacity: 0, y: -6, scale: 0.97 }
+                        }
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={
+                          shouldReduce
+                            ? { opacity: 0 }
+                            : { opacity: 0, y: -6, scale: 0.97 }
+                        }
+                        transition={
+                          shouldReduce
+                            ? { duration: 0 }
+                            : { duration: 0.15, ease: EXEC_EASE }
+                        }
+                        className="absolute top-full right-0 z-50 mt-2 w-64 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-2 shadow-[var(--shadow-tray)]"
+                      >
                       <div className="rounded-lg bg-[var(--color-bg-base)] px-3 py-2.5">
                         <p className="m-0 truncate text-sm font-semibold text-[var(--color-text-primary)]">
                           {userInfo.displayName}
@@ -469,8 +574,9 @@ function NavbarContent({ pathname }: NavbarContentProps) {
                           {isSigningOut ? "Signing out..." : "Sign out"}
                         </button>
                       </div>
-                    </div>
-                  )}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </div>
               ) : (
                 <button
@@ -483,17 +589,45 @@ function NavbarContent({ pathname }: NavbarContentProps) {
                 </button>
               )}
             </nav>
+            </LayoutGroup>
 
-            {/* Mobile hamburger */}
-            <button
-              id="mobile-menu-toggle"
-              type="button"
-              aria-label={menuOpen ? "Close menu" : "Open menu"}
-              aria-expanded={menuOpen}
-              aria-controls="mobile-nav-drawer"
-              onClick={() => setMenuOpen((v) => !v)}
-              className="flex cursor-pointer items-center justify-center rounded-[var(--radius-md)] border-0 bg-transparent p-1.5 text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] md:hidden"
-            >
+            {/* Mobile Search + Hamburger */}
+            <div className="flex items-center gap-1 md:hidden">
+              <button
+                type="button"
+                id="mobile-search-trigger"
+                aria-label="Open instant search"
+                onClick={() => {
+                  setMenuOpen(false);
+                  openSearch();
+                }}
+                className="flex cursor-pointer items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-base)] p-1.5 text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]/60 hover:text-[var(--color-text-primary)]"
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <circle cx="9" cy="9" r="6" />
+                  <line x1="13.5" y1="13.5" x2="17.5" y2="17.5" />
+                </svg>
+              </button>
+
+              <button
+                id="mobile-menu-toggle"
+                type="button"
+                aria-label={menuOpen ? "Close menu" : "Open menu"}
+                aria-expanded={menuOpen}
+                aria-controls="mobile-nav-drawer"
+                onClick={() => setMenuOpen((v) => !v)}
+                className="flex cursor-pointer items-center justify-center rounded-[var(--radius-md)] border-0 bg-transparent p-1.5 text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]"
+              >
               <svg
                 width="22"
                 height="22"
@@ -517,7 +651,8 @@ function NavbarContent({ pathname }: NavbarContentProps) {
                   </>
                 )}
               </svg>
-            </button>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -534,11 +669,22 @@ function NavbarContent({ pathname }: NavbarContentProps) {
         />
 
         {/* Mobile navigation drawer */}
-        {menuOpen && (
-          <div
-            id="mobile-nav-drawer"
-            className="relative z-20 max-h-[calc(100dvh-3.5rem)] overflow-y-auto border-t border-[var(--color-border)] bg-[var(--color-bg-surface)]/95 px-4 pt-3 pb-5 shadow-[var(--shadow-tray)] backdrop-blur-md md:hidden"
-          >
+        <AnimatePresence>
+          {menuOpen && (
+            <motion.div
+              id="mobile-nav-drawer"
+              initial={
+                shouldReduce ? { opacity: 1 } : { opacity: 0, y: -8 }
+              }
+              animate={{ opacity: 1, y: 0 }}
+              exit={shouldReduce ? { opacity: 0 } : { opacity: 0, y: -8 }}
+              transition={
+                shouldReduce
+                  ? { duration: 0 }
+                  : { duration: 0.18, ease: EXEC_EASE }
+              }
+              className="relative z-20 max-h-[calc(100dvh-3.5rem)] overflow-y-auto border-t border-[var(--color-border)] bg-[var(--color-bg-surface)]/95 px-4 pt-3 pb-5 shadow-[var(--shadow-tray)] backdrop-blur-md md:hidden"
+            >
             <div className="space-y-1">
               <Link
                 href="/"
@@ -687,28 +833,54 @@ function NavbarContent({ pathname }: NavbarContentProps) {
                 </button>
               )}
             </div>
-          </div>
-        )}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </header>
 
       {/* Understated Sign-In Modal */}
-      {signInModalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="signin-modal-title"
-          onClick={() => setSignInModalOpen(false)}
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-[2px]"
-        >
-          <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md">
-            <AuthSignInCard
-              variant="modal"
-              redirectPath={redirectTarget}
-              onClose={() => setSignInModalOpen(false)}
-            />
-          </div>
-        </div>
-      )}
+      <AnimatePresence>
+        {signInModalOpen && (
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="signin-modal-title"
+            onClick={() => setSignInModalOpen(false)}
+            initial={shouldReduce ? { opacity: 1 } : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={
+              shouldReduce
+                ? { duration: 0 }
+                : { duration: 0.16, ease: EXEC_EASE }
+            }
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-[2px] print:hidden"
+          >
+            <motion.div
+              onClick={(e) => e.stopPropagation()}
+              initial={
+                shouldReduce
+                  ? { opacity: 1 }
+                  : { opacity: 0, scale: 0.96, y: 8 }
+              }
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={
+                shouldReduce
+                  ? { opacity: 0 }
+                  : { opacity: 0, scale: 0.97, y: 6 }
+              }
+              transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
+              className="w-full max-w-md"
+            >
+              <AuthSignInCard
+                variant="modal"
+                redirectPath={redirectTarget}
+                onClose={() => setSignInModalOpen(false)}
+              />
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </>
   );
 }

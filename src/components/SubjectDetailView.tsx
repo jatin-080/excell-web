@@ -1,8 +1,11 @@
 "use client";
 
+import { LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
+import MathText from "@/components/MathText";
+import { EXEC_SPRING } from "@/components/MotionPrimitives";
 import type { Category } from "@/data/categories";
 import type { SubjectRecord } from "@/data/subjects";
 
@@ -20,6 +23,7 @@ function SubjectTabsAndContent({
   subject: SubjectRecord;
   initialTab: ResourceTab;
 }) {
+  const shouldReduce = useReducedMotion();
   const [activeTab, setActiveTab] = useState<ResourceTab>(initialTab);
   const [expandedPyqId, setExpandedPyqId] = useState<string | null>(
     subject.pyqs[0]?.id ?? null
@@ -31,43 +35,61 @@ function SubjectTabsAndContent({
   return (
     <div>
       {/* Tab Controls */}
-      <div
-        role="tablist"
-        aria-label="Subject study materials"
-        className="mb-6 flex flex-wrap gap-2 border-b border-[var(--color-border)] pb-3"
-      >
-        <button
-          id="tab-pyqs"
-          role="tab"
-          type="button"
-          aria-selected={activeTab === "pyqs"}
-          aria-controls="panel-pyqs"
-          onClick={() => setActiveTab("pyqs")}
-          className={`cursor-pointer rounded-lg border px-4 py-2 text-sm font-semibold transition-colors duration-150 ${
-            activeTab === "pyqs"
-              ? "border-[var(--color-accent)] bg-[var(--color-accent)] text-white"
-              : "border-[var(--color-border)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
-          }`}
+      <LayoutGroup id={`subject-detail-tabs-${subject.slug}`}>
+        <div
+          role="tablist"
+          aria-label="Subject study materials"
+          className="mb-6 flex flex-wrap gap-2 border-b border-[var(--color-border)] pb-3"
         >
-          PYQs ({subject.pyqs.length})
-        </button>
+          <button
+            id="tab-pyqs"
+            role="tab"
+            type="button"
+            aria-selected={activeTab === "pyqs"}
+            aria-controls="panel-pyqs"
+            onClick={() => setActiveTab("pyqs")}
+            className={`relative cursor-pointer rounded-lg border px-4 py-2 text-sm font-semibold transition-colors duration-150 ${
+              activeTab === "pyqs"
+                ? "border-[var(--color-accent)] text-white"
+                : "border-[var(--color-border)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+            }`}
+          >
+            {activeTab === "pyqs" && (
+              <motion.span
+                layoutId="subject-detail-tab-pill"
+                transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
+                aria-hidden="true"
+                className="absolute inset-0 rounded-[7px] bg-[var(--color-accent)]"
+              />
+            )}
+            <span className="relative z-10">PYQs ({subject.pyqs.length})</span>
+          </button>
 
-        <button
-          id="tab-notes"
-          role="tab"
-          type="button"
-          aria-selected={activeTab === "notes"}
-          aria-controls="panel-notes"
-          onClick={() => setActiveTab("notes")}
-          className={`cursor-pointer rounded-lg border px-4 py-2 text-sm font-semibold transition-colors duration-150 ${
-            activeTab === "notes"
-              ? "border-[var(--color-accent)] bg-[var(--color-accent)] text-white"
-              : "border-[var(--color-border)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
-          }`}
-        >
-          Notes ({subject.notes.length})
-        </button>
-      </div>
+          <button
+            id="tab-notes"
+            role="tab"
+            type="button"
+            aria-selected={activeTab === "notes"}
+            aria-controls="panel-notes"
+            onClick={() => setActiveTab("notes")}
+            className={`relative cursor-pointer rounded-lg border px-4 py-2 text-sm font-semibold transition-colors duration-150 ${
+              activeTab === "notes"
+                ? "border-[var(--color-accent)] text-white"
+                : "border-[var(--color-border)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+            }`}
+          >
+            {activeTab === "notes" && (
+              <motion.span
+                layoutId="subject-detail-tab-pill"
+                transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
+                aria-hidden="true"
+                className="absolute inset-0 rounded-[7px] bg-[var(--color-accent)]"
+              />
+            )}
+            <span className="relative z-10">Notes ({subject.notes.length})</span>
+          </button>
+        </div>
+      </LayoutGroup>
 
       {/* PYQs Tab Panel */}
       {activeTab === "pyqs" && (
@@ -106,57 +128,65 @@ function SubjectTabsAndContent({
                     </p>
                   </div>
 
-                  <button
-                    type="button"
-                    aria-expanded={isExpanded}
-                    onClick={() =>
-                      setExpandedPyqId(isExpanded ? null : paper.id)
-                    }
-                    className="shrink-0 cursor-pointer rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] px-3.5 py-2 text-xs font-semibold text-[var(--color-text-primary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
-                  >
-                    {isExpanded ? "Hide Questions" : "Preview Questions"}
-                  </button>
-                </div>
-
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {paper.topicsCovered.map((topic) => (
-                    <span
-                      key={topic}
-                      className="rounded bg-[var(--color-bg-muted)] px-2 py-0.5 text-xs text-[var(--color-text-secondary)]"
-                    >
-                      {topic}
-                    </span>
-                  ))}
-                </div>
-
-                {isExpanded && (
-                  <div className="mt-4 space-y-3 border-t border-[var(--color-border)] pt-4">
-                    {paper.sampleQuestions.map((q) => (
-                      <div
-                        key={q.number}
-                        className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] p-4"
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      <Link
+                        href={`/pyqs?paper=${encodeURIComponent(paper.id)}`}
+                        className="rounded-lg bg-[var(--color-accent)] px-3.5 py-2 text-xs font-semibold text-white no-underline hover:bg-[var(--color-accent-hover)]"
                       >
-                        <div className="mb-1.5 flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-[var(--color-accent)]">
-                            Question {q.number}
-                          </span>
-                          <span className="text-xs text-[var(--color-text-muted)]">
-                            {q.marks} marks
-                          </span>
-                        </div>
-                        <p className="mt-0 mb-2.5 text-sm leading-relaxed text-[var(--color-text-primary)]">
-                          {q.prompt}
-                        </p>
-                        <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 py-2 text-xs leading-relaxed text-[var(--color-text-secondary)]">
-                          <strong className="font-semibold text-[var(--color-text-primary)]">
-                            Solution Approach:
-                          </strong>{" "}
-                          {q.approachHint}
-                        </div>
-                      </div>
+                        Open PYQ Reader →
+                      </Link>
+                      <button
+                        type="button"
+                        aria-expanded={isExpanded}
+                        onClick={() =>
+                          setExpandedPyqId(isExpanded ? null : paper.id)
+                        }
+                        className="cursor-pointer rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] px-3.5 py-2 text-xs font-semibold text-[var(--color-text-primary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
+                      >
+                        {isExpanded ? "Hide Questions" : "Preview Questions"}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {paper.topicsCovered.map((topic) => (
+                      <span
+                        key={topic}
+                        className="rounded bg-[var(--color-bg-muted)] px-2 py-0.5 text-xs text-[var(--color-text-secondary)]"
+                      >
+                        {topic}
+                      </span>
                     ))}
                   </div>
-                )}
+
+                  {isExpanded && (
+                    <div className="mt-4 space-y-3 border-t border-[var(--color-border)] pt-4">
+                      {paper.sampleQuestions.map((q) => (
+                        <div
+                          key={q.number}
+                          className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] p-4"
+                        >
+                          <div className="mb-1.5 flex items-center justify-between gap-2">
+                            <span className="text-xs font-semibold text-[var(--color-accent)]">
+                              Question {q.number} · {q.topic}
+                            </span>
+                            <span className="text-xs text-[var(--color-text-muted)]">
+                              {q.marks} marks
+                            </span>
+                          </div>
+                          <div className="mt-0 mb-2.5 text-sm leading-relaxed text-[var(--color-text-primary)]">
+                            <MathText text={q.prompt} />
+                          </div>
+                          <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 py-2 text-xs leading-relaxed text-[var(--color-text-secondary)]">
+                            <strong className="font-semibold text-[var(--color-text-primary)]">
+                              Solution Approach:
+                            </strong>{" "}
+                            <MathText text={q.approachHint} inline />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
               </article>
             );
           })}
@@ -197,16 +227,24 @@ function SubjectTabsAndContent({
                     </p>
                   </div>
 
-                  <button
-                    type="button"
-                    aria-expanded={isExpanded}
-                    onClick={() =>
-                      setExpandedNoteId(isExpanded ? null : note.id)
-                    }
-                    className="shrink-0 cursor-pointer rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] px-3.5 py-2 text-xs font-semibold text-[var(--color-text-primary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
-                  >
-                    {isExpanded ? "Collapse Notes" : "Read Notes"}
-                  </button>
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <Link
+                      href={`/resources?note=${encodeURIComponent(note.id)}`}
+                      className="rounded-lg bg-[var(--color-accent)] px-3.5 py-2 text-xs font-semibold text-white no-underline hover:bg-[var(--color-accent-hover)]"
+                    >
+                      Open Notes Reader →
+                    </Link>
+                    <button
+                      type="button"
+                      aria-expanded={isExpanded}
+                      onClick={() =>
+                        setExpandedNoteId(isExpanded ? null : note.id)
+                      }
+                      className="cursor-pointer rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] px-3.5 py-2 text-xs font-semibold text-[var(--color-text-primary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
+                    >
+                      {isExpanded ? "Collapse Notes" : "Quick Preview"}
+                    </button>
+                  </div>
                 </div>
 
                 {isExpanded && (
@@ -216,9 +254,11 @@ function SubjectTabsAndContent({
                       <p className="mt-0 mb-2 text-xs font-semibold tracking-wider text-[var(--color-text-muted)] uppercase">
                         Key Formulas &amp; Rules
                       </p>
-                      <ul className="m-0 list-disc space-y-1 pl-4 font-mono text-xs text-[var(--color-text-primary)]">
-                        {note.keyFormulas.map((formula) => (
-                          <li key={formula}>{formula}</li>
+                      <ul className="m-0 list-disc space-y-1.5 pl-4 text-xs text-[var(--color-text-primary)]">
+                        {note.keyFormulas.map((formula, idx) => (
+                          <li key={idx}>
+                            <MathText text={formula} inline />
+                          </li>
                         ))}
                       </ul>
                     </div>
@@ -226,13 +266,13 @@ function SubjectTabsAndContent({
                     {/* Note Sections */}
                     <div className="space-y-3">
                       {note.sections.map((section) => (
-                        <div key={section.heading}>
+                        <div key={section.id}>
                           <h3 className="mt-0 mb-1 text-sm font-semibold text-[var(--color-text-primary)]">
                             {section.heading}
                           </h3>
-                          <p className="m-0 text-sm leading-relaxed text-[var(--color-text-secondary)]">
-                            {section.body}
-                          </p>
+                          <div className="m-0 text-sm leading-relaxed text-[var(--color-text-secondary)]">
+                            <MathText text={section.body} />
+                          </div>
                         </div>
                       ))}
                     </div>

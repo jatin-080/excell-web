@@ -4,12 +4,14 @@ import Footer from "@/components/Footer";
 import CategoryCard from "@/components/CategoryCard";
 import { CATEGORIES } from "@/data/categories";
 import { SUBJECTS } from "@/data/subjects";
+import { buildPageMetadata } from "@/lib/siteConfig";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPageMetadata({
   title: "Engineering Streams | EXCELL",
   description:
     "Browse Electronics and Electrical Engineering disciplines to explore subjects, PYQs, and concise unit-wise notes.",
-};
+  path: "/streams",
+});
 
 export default function StreamsIndexPage() {
   const totalPyqs = SUBJECTS.reduce((sum, s) => sum + s.pyqs.length, 0);
