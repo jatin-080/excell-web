@@ -1,10 +1,15 @@
 "use client";
 
-import { LayoutGroup, motion, useReducedMotion } from "framer-motion";
+import {
+  AnimatePresence,
+  LayoutGroup,
+  motion,
+  useReducedMotion,
+} from "framer-motion";
 import { useState, useSyncExternalStore } from "react";
 import AdSlot from "@/components/AdSlot";
 import MathText from "@/components/MathText";
-import { EXEC_SPRING } from "@/components/MotionPrimitives";
+import { EXEC_EASE, EXEC_SPRING } from "@/components/MotionPrimitives";
 import {
   EMPTY_MISTAKE_CAUSES,
   MISTAKE_CAUSE_OPTIONS,
@@ -36,6 +41,7 @@ export interface PracticeSetupViewProps {
   setupMode: PracticeSetupMode;
   matchedCount: number;
   matchedMarks: number;
+  expandTargetSubject?: string | null;
   uiTheme: QuizUiTheme;
   attemptHistory: QuizAttemptRecord[];
   bookmarkedCount: number;
@@ -81,6 +87,7 @@ export default function PracticeSetupView({
   setupMode,
   matchedCount,
   matchedMarks,
+  expandTargetSubject = null,
   uiTheme,
   attemptHistory,
   bookmarkedCount,
@@ -262,6 +269,35 @@ export default function PracticeSetupView({
     });
   }
 
+  function handleExpandTopicToSubjectDrill() {
+    const targetSubject = expandTargetSubject?.trim() || null;
+    const nextSubjects = targetSubject ? [targetSubject] : [...filters.subjects];
+    onChangeConfig({
+      ...config,
+      topics: undefined,
+      questionIds: undefined,
+      subjects: nextSubjects,
+      level: "All Levels",
+      levels:
+        setupMode === "custom"
+          ? matchedCount === 0
+            ? [...DIFFICULTY_LEVELS]
+            : config.levels ?? [...DIFFICULTY_LEVELS]
+          : undefined,
+      questionTypes:
+        setupMode === "custom"
+          ? matchedCount === 0
+            ? ["MCQ", "MSQ", "NAT"]
+            : config.questionTypes ?? ["MCQ", "MSQ", "NAT"]
+          : undefined,
+      examType:
+        setupMode === "custom"
+          ? "Custom Practice"
+          : filters.examTypes[0] ?? "Engineering Mock",
+      title: targetSubject ? `${targetSubject} Drill` : undefined,
+    });
+  }
+
   function handleResetDefaults() {
     onChangeConfig({
       ...config,
@@ -332,10 +368,10 @@ export default function PracticeSetupView({
               <button
                 type="button"
                 onClick={() => onChangeUiTheme("excell")}
-                className={`relative cursor-pointer rounded-md border-0 px-3 py-1.5 text-xs font-semibold transition-colors ${
+                className={`relative cursor-pointer rounded-md border-0 bg-transparent px-3 py-1.5 text-xs font-semibold transition-colors ${
                   uiTheme === "excell"
                     ? "text-white"
-                    : "bg-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+                    : "text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
                 }`}
               >
                 {uiTheme === "excell" && (
@@ -343,7 +379,7 @@ export default function PracticeSetupView({
                     layoutId="practice-setup-theme-pill"
                     transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
                     aria-hidden="true"
-                    className="absolute inset-0 rounded-md bg-[var(--color-accent)]"
+                    className="absolute inset-0 rounded-md bg-[var(--color-accent)] will-change-transform"
                   />
                 )}
                 <span className="relative z-10">EXCELL UI</span>
@@ -351,10 +387,10 @@ export default function PracticeSetupView({
               <button
                 type="button"
                 onClick={() => onChangeUiTheme("tcs")}
-                className={`relative cursor-pointer rounded-md border-0 px-3 py-1.5 text-xs font-semibold transition-colors ${
+                className={`relative cursor-pointer rounded-md border-0 bg-transparent px-3 py-1.5 text-xs font-semibold transition-colors ${
                   uiTheme === "tcs"
                     ? "text-white"
-                    : "bg-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+                    : "text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
                 }`}
               >
                 {uiTheme === "tcs" && (
@@ -362,7 +398,7 @@ export default function PracticeSetupView({
                     layoutId="practice-setup-theme-pill"
                     transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
                     aria-hidden="true"
-                    className="absolute inset-0 rounded-md bg-[#2c5b8c]"
+                    className="absolute inset-0 rounded-md bg-[#2c5b8c] will-change-transform"
                   />
                 )}
                 <span className="relative z-10">TCS iON Classic UI</span>
@@ -471,10 +507,10 @@ export default function PracticeSetupView({
                     role="tab"
                     aria-selected={setupMode === "standard"}
                     onClick={() => onChangeSetupMode("standard")}
-                    className={`relative cursor-pointer rounded-md border-0 px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    className={`relative cursor-pointer rounded-md border-0 bg-transparent px-3 py-1.5 text-xs font-semibold transition-colors ${
                       setupMode === "standard"
                         ? "text-white"
-                        : "bg-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+                        : "text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
                     }`}
                   >
                     {setupMode === "standard" && (
@@ -484,7 +520,7 @@ export default function PracticeSetupView({
                           shouldReduce ? { duration: 0 } : EXEC_SPRING
                         }
                         aria-hidden="true"
-                        className="absolute inset-0 rounded-md bg-[var(--color-accent)]"
+                        className="absolute inset-0 rounded-md bg-[var(--color-accent)] will-change-transform"
                       />
                     )}
                     <span className="relative z-10">Standard</span>
@@ -494,10 +530,10 @@ export default function PracticeSetupView({
                     role="tab"
                     aria-selected={setupMode === "custom"}
                     onClick={() => onChangeSetupMode("custom")}
-                    className={`relative cursor-pointer rounded-md border-0 px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    className={`relative cursor-pointer rounded-md border-0 bg-transparent px-3 py-1.5 text-xs font-semibold transition-colors ${
                       setupMode === "custom"
                         ? "text-white"
-                        : "bg-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+                        : "text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
                     }`}
                   >
                     {setupMode === "custom" && (
@@ -507,7 +543,7 @@ export default function PracticeSetupView({
                           shouldReduce ? { duration: 0 } : EXEC_SPRING
                         }
                         aria-hidden="true"
-                        className="absolute inset-0 rounded-md bg-[var(--color-accent)]"
+                        className="absolute inset-0 rounded-md bg-[var(--color-accent)] will-change-transform"
                       />
                     )}
                     <span className="relative z-10">Custom Mock Builder</span>
@@ -516,24 +552,58 @@ export default function PracticeSetupView({
               </LayoutGroup>
             </div>
 
-            {/* Active Topic Drill Banner (from /progress -> Drill Weakest Topic) */}
-            {config.topics && config.topics.length > 0 && (
-              <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--color-accent)]/40 bg-[var(--color-accent-light)]/75 px-3.5 py-2.5 text-xs">
-                <div className="text-[var(--color-text-primary)]">
-                  <span className="font-semibold text-[var(--color-accent)] uppercase">
-                    Topic Drill:
-                  </span>{" "}
-                  <strong>{config.topics.join(", ")}</strong>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleClearTopicFilter}
-                  className="cursor-pointer rounded border border-[var(--color-accent)]/40 bg-white px-2.5 py-1 text-[0.72rem] font-semibold text-[var(--color-accent)] hover:bg-[var(--color-bg-muted)]"
+            {/* Active Topic Drill Banner + Inline Expansion Pill */}
+            <AnimatePresence initial={false}>
+              {config.topics && config.topics.length > 0 && (
+                <motion.div
+                  key="topic-drill-banner"
+                  initial={
+                    shouldReduce ? { opacity: 1 } : { opacity: 0, y: -6 }
+                  }
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={shouldReduce ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                  transition={
+                    shouldReduce
+                      ? { duration: 0 }
+                      : { duration: 0.18, ease: EXEC_EASE }
+                  }
+                  className="mb-5 rounded-lg border border-[var(--color-accent)]/40 bg-[var(--color-accent-light)]/75 px-3.5 py-2.5 text-xs"
                 >
-                  Clear Topic Filter
-                </button>
-              </div>
-            )}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-[var(--color-text-primary)]">
+                      <span className="font-semibold text-[var(--color-accent)] uppercase">
+                        Topic Drill:
+                      </span>{" "}
+                      <strong>{config.topics.join(", ")}</strong>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleClearTopicFilter}
+                      className="cursor-pointer rounded border border-[var(--color-accent)]/40 bg-white px-2.5 py-1 text-[0.72rem] font-semibold text-[var(--color-accent)] hover:bg-[var(--color-bg-muted)]"
+                    >
+                      Clear Topic Filter
+                    </button>
+                  </div>
+
+                  {!isLoading && matchedCount < 5 && (
+                    <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-[var(--color-accent)]/20 pt-2">
+                      <button
+                        type="button"
+                        data-expand-topic-drill="true"
+                        onClick={handleExpandTopicToSubjectDrill}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--color-accent)]/45 bg-[var(--color-bg-surface)] px-3 py-1 text-xs font-semibold text-[var(--color-accent)] shadow-2xs transition-colors hover:border-[var(--color-accent)] hover:bg-[var(--color-accent)] hover:text-white"
+                      >
+                        <span>
+                          Only {matchedCount}{" "}
+                          {matchedCount === 1 ? "Q" : "Qs"} in this topic ·
+                          Expand to full {expandTargetSubject ?? "Subject"} drill →
+                        </span>
+                      </button>
+                    </div>
+                  )}
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             {setupMode === "standard" ? (
               <>

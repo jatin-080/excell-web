@@ -12,9 +12,12 @@ const MISTAKES_STORAGE_KEY = "excell_practice_mistakes_v1";
 const STUDY_SYNC_USER_KEY = "excell_practice_study_sync_user_v1";
 const STUDY_GUEST_DIRTY_KEY = "excell_practice_study_guest_dirty_v1";
 const TOPIC_PROGRESS_STORAGE_KEY = "excell_practice_topic_progress_v1";
+const ATTEMPT_HISTORY_STORAGE_KEY = "excell_practice_attempt_history_v1";
+export const TOPIC_PROGRESS_EVENT = "excell-topic-progress-change";
 export const IN_PROGRESS_EXAM_STORAGE_KEY = "excell_practice_in_progress_draft_v1";
 export const IN_PROGRESS_EXAM_EVENT = "excell-practice-draft-change";
 const MAX_STORED_TOPIC_SUMMARIES = 100;
+export const EMPTY_ATTEMPT_TOPIC_SUMMARIES: AttemptTopicSummary[] = [];
 
 function isBrowser(): boolean {
   return typeof window !== "undefined";
@@ -302,6 +305,117 @@ function isValidAttemptTopicSummary(raw: unknown): raw is AttemptTopicSummary {
   );
 }
 
+let cachedTopicProgressRaw: string | null | undefined = undefined;
+let cachedAttemptHistoryFallbackRaw: string | null | undefined = undefined;
+let cachedTopicSummaries: AttemptTopicSummary[] = EMPTY_ATTEMPT_TOPIC_SUMMARIES;
+
+function parseAttemptRecordFallback(raw: string): AttemptTopicSummary[] {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return EMPTY_ATTEMPT_TOPIC_SUMMARIES;
+    const summaries: AttemptTopicSummary[] = [];
+    for (const item of parsed) {
+      if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+      const rec = item as Partial<QuizAttemptRecord>;
+      if (
+        typeof rec.id === "string" &&
+        typeof rec.timestamp === "string" &&
+        typeof rec.score === "number" &&
+        typeof rec.maxScore === "number" &&
+        typeof rec.accuracy === "number" &&
+        typeof rec.totalTimeSec === "number" &&
+        Array.isArray(rec.details) &&
+        rec.config &&
+        typeof rec.config === "object"
+      ) {
+        summaries.push(buildAttemptTopicSummary(rec as QuizAttemptRecord));
+      }
+    }
+    return summaries.sort(
+      (a, b) =>
+        new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+    );
+  } catch {
+    return EMPTY_ATTEMPT_TOPIC_SUMMARIES;
+  }
+}
+
+export function subscribeAttemptTopicSummaries(callback: () => void): () => void {
+  if (!isBrowser()) return () => {};
+  const handleStorage = (event: StorageEvent) => {
+    if (
+      event.key === null ||
+      event.key === TOPIC_PROGRESS_STORAGE_KEY ||
+      event.key === ATTEMPT_HISTORY_STORAGE_KEY
+    ) {
+      cachedTopicProgressRaw = undefined;
+      cachedAttemptHistoryFallbackRaw = undefined;
+      callback();
+    }
+  };
+  const handleCustom = () => {
+    cachedTopicProgressRaw = undefined;
+    cachedAttemptHistoryFallbackRaw = undefined;
+    callback();
+  };
+  window.addEventListener("storage", handleStorage);
+  window.addEventListener(TOPIC_PROGRESS_EVENT, handleCustom);
+  return () => {
+    window.removeEventListener("storage", handleStorage);
+    window.removeEventListener(TOPIC_PROGRESS_EVENT, handleCustom);
+  };
+}
+
+export function readAttemptTopicSummariesSnapshot(): AttemptTopicSummary[] {
+  if (!isBrowser()) return EMPTY_ATTEMPT_TOPIC_SUMMARIES;
+  try {
+    const raw = window.localStorage.getItem(TOPIC_PROGRESS_STORAGE_KEY);
+    const historyRaw = raw
+      ? null
+      : window.localStorage.getItem(ATTEMPT_HISTORY_STORAGE_KEY);
+
+    if (
+      raw === cachedTopicProgressRaw &&
+      historyRaw === cachedAttemptHistoryFallbackRaw
+    ) {
+      return cachedTopicSummaries;
+    }
+
+    cachedTopicProgressRaw = raw;
+    cachedAttemptHistoryFallbackRaw = historyRaw;
+
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        const clean = parsed
+          .filter(isValidAttemptTopicSummary)
+          .sort(
+            (a, b) =>
+              new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+          );
+        cachedTopicSummaries =
+          clean.length > 0 ? clean : EMPTY_ATTEMPT_TOPIC_SUMMARIES;
+        return cachedTopicSummaries;
+      }
+    }
+
+    if (historyRaw) {
+      const fallback = parseAttemptRecordFallback(historyRaw);
+      cachedTopicSummaries =
+        fallback.length > 0 ? fallback : EMPTY_ATTEMPT_TOPIC_SUMMARIES;
+      return cachedTopicSummaries;
+    }
+
+    cachedTopicSummaries = EMPTY_ATTEMPT_TOPIC_SUMMARIES;
+    return EMPTY_ATTEMPT_TOPIC_SUMMARIES;
+  } catch {
+    cachedTopicProgressRaw = undefined;
+    cachedAttemptHistoryFallbackRaw = undefined;
+    cachedTopicSummaries = EMPTY_ATTEMPT_TOPIC_SUMMARIES;
+    return EMPTY_ATTEMPT_TOPIC_SUMMARIES;
+  }
+}
+
 export function readAttemptTopicSummaries(): AttemptTopicSummary[] {
   if (!isBrowser()) return [];
   try {
@@ -338,10 +452,12 @@ export function writeAttemptTopicSummaries(
 
   if (isBrowser()) {
     try {
-      window.localStorage.setItem(
-        TOPIC_PROGRESS_STORAGE_KEY,
-        JSON.stringify(sorted)
-      );
+      const serialized = JSON.stringify(sorted);
+      window.localStorage.setItem(TOPIC_PROGRESS_STORAGE_KEY, serialized);
+      cachedTopicProgressRaw = serialized;
+      cachedAttemptHistoryFallbackRaw = null;
+      cachedTopicSummaries = sorted;
+      window.dispatchEvent(new Event(TOPIC_PROGRESS_EVENT));
     } catch {
       // Ignore storage quota or private browsing restrictions gracefully.
     }
@@ -361,6 +477,10 @@ export function clearAttemptTopicSummaries(): void {
   if (!isBrowser()) return;
   try {
     window.localStorage.removeItem(TOPIC_PROGRESS_STORAGE_KEY);
+    cachedTopicProgressRaw = null;
+    cachedAttemptHistoryFallbackRaw = undefined;
+    cachedTopicSummaries = EMPTY_ATTEMPT_TOPIC_SUMMARIES;
+    window.dispatchEvent(new Event(TOPIC_PROGRESS_EVENT));
   } catch {
     // Ignore storage errors safely.
   }

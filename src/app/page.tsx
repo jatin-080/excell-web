@@ -6,11 +6,14 @@ import Footer from "@/components/Footer";
 import HeroSearch from "@/components/HeroSearch";
 import {
   FadeInUp,
+  MaskedHeading,
+  ScrollParallax,
   StaggerContainer,
   StaggerItem,
   TactileCard,
 } from "@/components/MotionPrimitives";
 import Navbar from "@/components/Navbar";
+import ScrollRevealText from "@/components/ScrollRevealText";
 import { CATEGORIES } from "@/data/categories";
 import { TOOLS_TRAY_ITEMS } from "@/data/navigation";
 import { buildPageMetadata } from "@/lib/siteConfig";
@@ -61,40 +64,49 @@ export default function HomePage() {
         {/* Personal Exam Countdown & Today's 20-Min Session Strip */}
         <ExamCountdownStrip />
 
+        {/* Scroll-Scrubbed Editorial Statement Band */}
+        <ScrollRevealText />
+
         {/* Streams section */}
         <section
           aria-labelledby="streams-heading"
           className="mx-auto w-full max-w-[1800px] px-4 pt-10 pb-12 sm:px-6 lg:px-10 xl:px-12"
         >
-          <FadeInUp className="mb-7 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+          <div className="mb-7 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <h2
+              <MaskedHeading
                 id="streams-heading"
                 className="mt-0 mb-1 text-[1.1rem] font-semibold text-[var(--color-text-primary)]"
               >
                 Browse by Stream
-              </h2>
-              <p className="m-0 text-sm text-[var(--color-text-secondary)]">
-                Select your engineering discipline to open syllabus subjects,
-                PYQs, and unit notes.
-              </p>
+              </MaskedHeading>
+              <FadeInUp delay={0.08} distance={8}>
+                <p className="m-0 text-sm text-[var(--color-text-secondary)]">
+                  Select your engineering discipline to open syllabus subjects,
+                  PYQs, and unit notes.
+                </p>
+              </FadeInUp>
             </div>
-            <Link
-              href="/streams"
-              className="text-xs font-medium text-[var(--color-accent)] no-underline hover:text-[var(--color-accent-hover)]"
-            >
-              View all streams →
-            </Link>
-          </FadeInUp>
+            <FadeInUp delay={0.12} distance={8}>
+              <Link
+                href="/streams"
+                className="text-xs font-medium text-[var(--color-accent)] no-underline hover:text-[var(--color-accent-hover)]"
+              >
+                View all streams →
+              </Link>
+            </FadeInUp>
+          </div>
 
           {/* Category cards grid */}
-          <StaggerContainer className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:gap-5">
-            {CATEGORIES.map((category) => (
-              <StaggerItem key={category.slug}>
-                <CategoryCard category={category} />
-              </StaggerItem>
-            ))}
-          </StaggerContainer>
+          <ScrollParallax range={[8, -8]}>
+            <StaggerContainer className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:gap-5">
+              {CATEGORIES.map((category) => (
+                <StaggerItem key={category.slug}>
+                  <CategoryCard category={category} />
+                </StaggerItem>
+              ))}
+            </StaggerContainer>
+          </ScrollParallax>
         </section>
 
         {/* Academic Tools strip */}
@@ -102,26 +114,30 @@ export default function HomePage() {
           aria-labelledby="tools-heading"
           className="mx-auto w-full max-w-[1800px] px-4 pb-12 sm:px-6 lg:px-10 xl:px-12"
         >
-          <FadeInUp className="mb-5 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+          <div className="mb-5 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <h2
+              <MaskedHeading
                 id="tools-heading"
                 className="mt-0 mb-1 text-[1.1rem] font-semibold text-[var(--color-text-primary)]"
               >
                 Academic &amp; Engineering Tools
-              </h2>
-              <p className="m-0 text-sm text-[var(--color-text-secondary)]">
-                Client-side grade planners and interactive ECE/EE solvers ready
-                in your browser.
-              </p>
+              </MaskedHeading>
+              <FadeInUp delay={0.08} distance={8}>
+                <p className="m-0 text-sm text-[var(--color-text-secondary)]">
+                  Client-side grade planners and interactive ECE/EE solvers ready
+                  in your browser.
+                </p>
+              </FadeInUp>
             </div>
-            <Link
-              href="/tools"
-              className="text-xs font-medium text-[var(--color-accent)] no-underline hover:text-[var(--color-accent-hover)]"
-            >
-              Open Grade Calculator →
-            </Link>
-          </FadeInUp>
+            <FadeInUp delay={0.12} distance={8}>
+              <Link
+                href="/tools"
+                className="text-xs font-medium text-[var(--color-accent)] no-underline hover:text-[var(--color-accent-hover)]"
+              >
+                Open Grade Calculator →
+              </Link>
+            </FadeInUp>
+          </div>
 
           <StaggerContainer className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             {TOOLS_TRAY_ITEMS.map((tool) => (
@@ -129,7 +145,7 @@ export default function HomePage() {
                 <TactileCard className="h-full">
                   <Link
                     href={tool.href}
-                    className="group flex h-full flex-col justify-between rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 no-underline shadow-[var(--shadow-card)] transition-colors duration-150 hover:border-[var(--color-accent)]"
+                    className="group flex h-full flex-col justify-between rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 no-underline shadow-[var(--shadow-card)] transition-[border-color,box-shadow] duration-150 hover:border-[var(--color-accent)] hover:shadow-[var(--shadow-card-hover)]"
                   >
                     <div>
                       <div className="mb-2.5 flex items-center justify-between gap-2">
@@ -160,34 +176,39 @@ export default function HomePage() {
           className="border-y border-[var(--color-border)] bg-[var(--color-bg-surface)] py-10"
         >
           <div className="mx-auto w-full max-w-[1800px] px-4 sm:px-6 lg:px-10 xl:px-12">
-            <FadeInUp>
-              <h2
-                id="features-heading"
-                className="mt-0 mb-6 text-[1.1rem] font-semibold text-[var(--color-text-primary)]"
-              >
-                Core Capabilities
-              </h2>
-            </FadeInUp>
-            <StaggerContainer className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {PLATFORM_HIGHLIGHTS.map((feature) => (
-                <StaggerItem key={feature.id} className="h-full">
-                  <TactileCard className="h-full">
-                    <Link
-                      id={feature.id}
-                      href={feature.href}
-                      className="block h-full rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-muted)] p-4 no-underline transition-colors duration-150 hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-surface)]"
-                    >
-                      <h3 className="mt-0 mb-1.5 text-[0.9rem] font-semibold text-[var(--color-text-primary)]">
-                        {feature.title}
-                      </h3>
-                      <p className="m-0 text-[0.835rem] leading-relaxed text-[var(--color-text-secondary)]">
-                        {feature.desc}
-                      </p>
-                    </Link>
-                  </TactileCard>
-                </StaggerItem>
-              ))}
-            </StaggerContainer>
+            <MaskedHeading
+              id="features-heading"
+              className="mt-0 mb-6 text-[1.1rem] font-semibold text-[var(--color-text-primary)]"
+            >
+              Core Capabilities
+            </MaskedHeading>
+            <ScrollParallax range={[8, -8]}>
+              <StaggerContainer className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {PLATFORM_HIGHLIGHTS.map((feature) => (
+                  <StaggerItem key={feature.id} className="h-full">
+                    <TactileCard className="h-full">
+                      <Link
+                        id={feature.id}
+                        href={feature.href}
+                        className="group block h-full rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-muted)] p-4 no-underline shadow-[var(--shadow-card)] transition-[border-color,background-color,box-shadow] duration-150 hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-surface)] hover:shadow-[var(--shadow-card-hover)]"
+                      >
+                        <div className="mb-1.5 flex items-center justify-between gap-2">
+                          <h3 className="m-0 text-[0.9rem] font-semibold text-[var(--color-text-primary)]">
+                            {feature.title}
+                          </h3>
+                          <span className="text-xs text-[var(--color-text-muted)] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[var(--color-accent)]">
+                            →
+                          </span>
+                        </div>
+                        <p className="m-0 text-[0.835rem] leading-relaxed text-[var(--color-text-secondary)]">
+                          {feature.desc}
+                        </p>
+                      </Link>
+                    </TactileCard>
+                  </StaggerItem>
+                ))}
+              </StaggerContainer>
+            </ScrollParallax>
           </div>
         </section>
       </main>

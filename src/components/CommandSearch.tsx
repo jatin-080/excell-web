@@ -13,6 +13,7 @@ import {
   type ReactNode,
 } from "react";
 import { EXEC_EASE, EXEC_SPRING } from "@/components/MotionPrimitives";
+import { triggerRouteProgress } from "@/components/RouteProgressBar";
 import { FLASHCARD_SUBJECTS, FLASHCARDS } from "@/data/flashcards";
 import { TOOLS_TRAY_ITEMS } from "@/data/navigation";
 import { SUBJECTS } from "@/data/subjects";
@@ -511,6 +512,7 @@ export function CommandSearchProvider({ children }: { children: ReactNode }) {
   const navigateToItem = useCallback(
     (item: CommandItem) => {
       setIsOpen(false);
+      triggerRouteProgress();
       if (item.id === "cmd-resume") {
         const hasDraft = Boolean(readInProgressExamDraft());
         router.push(hasDraft ? "/practice?resume=1" : "/practice");

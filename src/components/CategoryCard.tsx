@@ -17,7 +17,7 @@ export default function CategoryCard({ category }: CategoryCardProps) {
         aria-label={`Browse ${category.name}`}
         aria-disabled={!category.active}
         tabIndex={category.active ? 0 : -1}
-        className={`block h-full rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-6 no-underline shadow-[var(--shadow-card)] transition-[border-color,box-shadow] duration-150 ${
+        className={`group block h-full rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-6 no-underline shadow-[var(--shadow-card)] transition-[border-color,box-shadow] duration-150 ${
           category.active
             ? "cursor-pointer opacity-100 hover:border-[var(--color-accent)] hover:shadow-[var(--shadow-card-hover)]"
             : "cursor-default opacity-70"
@@ -57,6 +57,7 @@ export default function CategoryCard({ category }: CategoryCardProps) {
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 aria-hidden="true"
+                className="transition-transform duration-150 group-hover:translate-x-0.5"
               >
                 <line x1="2" y1="7" x2="12" y2="7" />
                 <polyline points="8,3 12,7 8,11" />

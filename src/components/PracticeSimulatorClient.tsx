@@ -32,6 +32,7 @@ import {
   fetchQuizQuestions,
   getAttemptHistory,
   getAvailableFilters,
+  getCanonicalTopicsBySubject,
   getQuizServiceMode,
   readSavedUiTheme,
   saveUiTheme,
@@ -175,11 +176,12 @@ function buildInitialSetupState(props: {
     parsedTimer !== null;
 
   const trimmedTitle = props.titleParam?.trim() ?? "";
+  const normalizedModeParam = props.modeParam?.trim().toLowerCase() ?? "";
+  const isCustomBuilderParam = normalizedModeParam === "custom";
   const resolvedMode =
-    props.modeParam?.trim().toLowerCase() === "exam" || isDrill
-      ? props.modeParam?.trim().toLowerCase() === "practice"
-        ? "practice"
-        : "exam"
+    normalizedModeParam === "exam" ||
+    (isDrill && normalizedModeParam !== "practice")
+      ? "exam"
       : "practice";
 
   if (
@@ -187,6 +189,7 @@ function buildInitialSetupState(props: {
     topicTokens.length === 0 &&
     resolvedMode === "practice" &&
     !hasCustomParams &&
+    !isCustomBuilderParam &&
     !isDrill
   ) {
     return {
@@ -215,7 +218,7 @@ function buildInitialSetupState(props: {
     ? Math.max(1, Math.min(50, parsedCount))
     : undefined;
 
-  const useCustomBuilder = hasCustomParams || isDrill;
+  const useCustomBuilder = hasCustomParams || isDrill || isCustomBuilderParam;
 
   return {
     config: {
@@ -252,7 +255,7 @@ function buildInitialSetupState(props: {
           ? `Timed Test: ${subjects[0]}`
           : undefined),
     },
-    setupMode: hasCustomParams ? "custom" : "standard",
+    setupMode: hasCustomParams || isCustomBuilderParam ? "custom" : "standard",
     isSharedPreset: !isDrill && hasCustomParams,
     autoDrillCount: isDrill ? questionCount ?? 10 : null,
   };
@@ -821,6 +824,31 @@ function PracticeSimulatorInner({
     setAttemptHistory([]);
   }
 
+  const canonicalTopics = useMemo(() => getCanonicalTopicsBySubject(), []);
+
+  const expandTargetSubject = useMemo(() => {
+    if (!config.topics || config.topics.length === 0) return null;
+    const distinctFromMatched = Array.from(
+      new Set(matchedQuestions.map((q) => q.subject))
+    );
+    if (distinctFromMatched.length === 1) {
+      return distinctFromMatched[0];
+    }
+    if (config.subjects.length === 1) {
+      return config.subjects[0];
+    }
+    const primaryTopic = config.topics[0]?.trim().toLowerCase();
+    if (primaryTopic) {
+      const canonicalHit = canonicalTopics.find(
+        (entry) => entry.topic.trim().toLowerCase() === primaryTopic
+      );
+      if (canonicalHit) {
+        return canonicalHit.subject;
+      }
+    }
+    return null;
+  }, [config.topics, config.subjects, matchedQuestions, canonicalTopics]);
+
   if (stage === "exam") {
     return (
       <PracticeExamView
@@ -853,6 +881,7 @@ function PracticeSimulatorInner({
             setupMode={setupMode}
             matchedCount={matchedQuestions.length}
             matchedMarks={matchedMarks}
+            expandTargetSubject={expandTargetSubject}
             uiTheme={uiTheme}
             attemptHistory={attemptHistory}
             bookmarkedCount={bookmarkedIds.length}

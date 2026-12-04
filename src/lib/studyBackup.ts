@@ -147,6 +147,7 @@ export function importStudyBackupJson(rawText: string): {
   window.dispatchEvent(new Event("excell-exam-pinboard-change"));
   window.dispatchEvent(new Event("excell-mistake-causes-change"));
   window.dispatchEvent(new Event("excell-reader-settings-change"));
+  window.dispatchEvent(new Event("excell-topic-progress-change"));
 
   if (restoredKeys === 0) {
     return {

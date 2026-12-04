@@ -2,7 +2,9 @@ import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "katex/dist/katex.min.css";
 import AppShellProviders from "@/components/AppShellProviders";
+import Navbar from "@/components/Navbar";
 import PwaRegister from "@/components/PwaRegister";
+import RouteProgressBar from "@/components/RouteProgressBar";
 import { DEFAULT_OG_IMAGE, SITE_NAME, SITE_URL } from "@/lib/siteConfig";
 import "./globals.css";
 
@@ -92,6 +94,8 @@ export default function RootLayout({
           Skip to main content
         </a>
         <AppShellProviders>
+          <RouteProgressBar />
+          <Navbar hostInstance />
           {children}
           <PwaRegister />
         </AppShellProviders>

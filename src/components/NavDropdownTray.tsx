@@ -73,11 +73,13 @@ export default function NavDropdownTray({
       >
         {isActiveRoute && (
           <motion.span
-            layoutId="navbar-active-pill"
+            layoutId="nav-active-pill"
             transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
             aria-hidden="true"
-            className="absolute inset-0 rounded-[var(--radius-md)] bg-[var(--color-bg-muted)]"
-          />
+            className="pointer-events-none absolute inset-0 rounded-[var(--radius-md)] bg-[var(--color-bg-muted)] will-change-transform"
+          >
+            <span className="absolute inset-x-2 bottom-0.5 h-[2px] rounded-full bg-[var(--color-accent)]" />
+          </motion.span>
         )}
         <span className="relative z-10">{label}</span>
         <svg

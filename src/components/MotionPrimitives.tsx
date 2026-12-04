@@ -1,9 +1,11 @@
 "use client";
 
 import {
-  animate,
   motion,
+  useInView,
   useReducedMotion,
+  useScroll,
+  useTransform,
   type HTMLMotionProps,
   type Transition,
   type Variants,
@@ -25,7 +27,7 @@ export const EXEC_SPRING: Transition = {
 
 export const EXEC_VIEWPORT = {
   once: true,
-  amount: 0.15,
+  amount: 0.1,
 } as const;
 
 const STAGGER_CONTAINER_VARIANTS: Variants = {
@@ -207,17 +209,18 @@ export function AnimatedNumber({
   decimals = 0,
   prefix = "",
   suffix = "",
-  duration = 0.65,
+  duration = 0.8,
   animateFromZero = true,
   className = "",
 }: AnimatedNumberProps) {
   const shouldReduce = useReducedMotion();
   const spanRef = useRef<HTMLSpanElement | null>(null);
   const previousValueRef = useRef<number | null>(null);
+  const isInView = useInView(spanRef, { once: true, amount: 0.2 });
 
   useEffect(() => {
     const node = spanRef.current;
-    if (!node) return;
+    if (!node || !isInView) return;
 
     const startValue =
       previousValueRef.current === null
@@ -232,40 +235,154 @@ export function AnimatedNumber({
       return;
     }
 
-    const controls = animate(startValue, value, {
-      duration,
-      ease: EXEC_EASE,
-      onUpdate: (latest) => {
-        if (spanRef.current) {
-          spanRef.current.textContent = formatNumberDisplay(
-            latest,
-            decimals,
-            prefix,
-            suffix
-          );
-        }
-      },
-      onComplete: () => {
-        if (spanRef.current) {
-          spanRef.current.textContent = formatNumberDisplay(
-            value,
-            decimals,
-            prefix,
-            suffix
-          );
-        }
-      },
-    });
+    const durationMs = Math.max(180, duration * 1000);
+    let startTimestamp: number | null = null;
+    let rafId = 0;
+
+    node.textContent = formatNumberDisplay(startValue, decimals, prefix, suffix);
+
+    const tick = (timestamp: number) => {
+      if (startTimestamp === null) {
+        startTimestamp = timestamp;
+      }
+      const elapsed = timestamp - startTimestamp;
+      const progress = Math.min(1, elapsed / durationMs);
+      // Cubic ease-out timing
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const latest = startValue + (value - startValue) * eased;
+
+      if (spanRef.current) {
+        spanRef.current.textContent = formatNumberDisplay(
+          latest,
+          decimals,
+          prefix,
+          suffix
+        );
+      }
+
+      if (progress < 1) {
+        rafId = window.requestAnimationFrame(tick);
+      } else if (spanRef.current) {
+        spanRef.current.textContent = formatNumberDisplay(
+          value,
+          decimals,
+          prefix,
+          suffix
+        );
+      }
+    };
+
+    rafId = window.requestAnimationFrame(tick);
 
     return () => {
-      controls.stop();
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+      }
     };
-  }, [value, decimals, prefix, suffix, duration, animateFromZero, shouldReduce]);
+  }, [
+    isInView,
+    value,
+    decimals,
+    prefix,
+    suffix,
+    duration,
+    animateFromZero,
+    shouldReduce,
+  ]);
 
   return (
     <span ref={spanRef} className={`tabular-nums ${className}`.trim()}>
       {formatNumberDisplay(value, decimals, prefix, suffix)}
     </span>
+  );
+}
+
+export interface MaskedHeadingProps {
+  children: ReactNode;
+  id?: string;
+  as?: "h1" | "h2" | "h3";
+  delay?: number;
+  className?: string;
+}
+
+const MASKED_HEADING_VARIANTS: Variants = {
+  hidden: {
+    y: "100%",
+    opacity: 0.01,
+  },
+  visible: {
+    y: "0%",
+    opacity: 1,
+  },
+};
+
+export function MaskedHeading({
+  children,
+  id,
+  as = "h2",
+  delay = 0,
+  className = "",
+}: MaskedHeadingProps) {
+  const shouldReduce = useReducedMotion();
+  const HeadingTag = as;
+
+  if (shouldReduce) {
+    return (
+      <HeadingTag id={id} className={className}>
+        {children}
+      </HeadingTag>
+    );
+  }
+
+  return (
+    <HeadingTag id={id} className={className}>
+      <motion.span
+        initial="hidden"
+        whileInView="visible"
+        viewport={{ once: true, amount: 0.3 }}
+        className="-my-[0.06em] block overflow-hidden py-[0.06em]"
+      >
+        <motion.span
+          variants={MASKED_HEADING_VARIANTS}
+          transition={{ duration: 0.52, delay, ease: EXEC_EASE }}
+          className="block will-change-transform"
+        >
+          {children}
+        </motion.span>
+      </motion.span>
+    </HeadingTag>
+  );
+}
+
+export interface ScrollParallaxProps {
+  children: ReactNode;
+  range?: [number, number];
+  className?: string;
+}
+
+export function ScrollParallax({
+  children,
+  range = [10, -10],
+  className = "",
+}: ScrollParallaxProps) {
+  const shouldReduce = useReducedMotion();
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const { scrollYProgress } = useScroll({
+    target: containerRef,
+    offset: ["start end", "end start"],
+  });
+  const y = useTransform(scrollYProgress, [0, 1], range);
+
+  return (
+    <div ref={containerRef} className={className}>
+      {shouldReduce ? (
+        children
+      ) : (
+        <motion.div style={{ y }} className="will-change-transform">
+          {children}
+        </motion.div>
+      )}
+    </div>
   );
 }
 
@@ -317,7 +434,7 @@ export function TactileCard({
     <motion.div
       ref={cardRef}
       onPointerMove={handlePointerMove}
-      whileHover={shouldReduce || disabled ? undefined : { y: -2 }}
+      whileHover={shouldReduce || disabled ? undefined : { y: -3 }}
       whileTap={shouldReduce || disabled ? undefined : { scale: 0.985 }}
       transition={EXEC_SPRING}
       className={`rounded-[var(--radius-lg)] ${

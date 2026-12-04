@@ -10,6 +10,7 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
+import { useNavbarHost } from "@/components/AppShellProviders";
 import AuthSignInCard from "@/components/AuthSignInCard";
 import { useCommandSearch } from "@/components/CommandSearch";
 import { EXEC_EASE, EXEC_SPRING } from "@/components/MotionPrimitives";
@@ -88,7 +89,14 @@ function NavbarContent({ pathname }: NavbarContentProps) {
   const accountMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    const handlePopState = () => {
+      setOpenTray(null);
+      setMenuOpen(false);
+      setAccountMenuOpen(false);
+    };
+    window.addEventListener("popstate", handlePopState);
     return () => {
+      window.removeEventListener("popstate", handlePopState);
       if (closeTimerRef.current) {
         clearTimeout(closeTimerRef.current);
       }
@@ -274,11 +282,13 @@ function NavbarContent({ pathname }: NavbarContentProps) {
                 >
                   {isHomeActive && (
                     <motion.span
-                      layoutId="navbar-active-pill"
+                      layoutId="nav-active-pill"
                       transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
                       aria-hidden="true"
-                      className="absolute inset-0 rounded-[var(--radius-md)] bg-[var(--color-bg-muted)]"
-                    />
+                      className="pointer-events-none absolute inset-0 rounded-[var(--radius-md)] bg-[var(--color-bg-muted)] will-change-transform"
+                    >
+                      <span className="absolute inset-x-2 bottom-0.5 h-[2px] rounded-full bg-[var(--color-accent)]" />
+                    </motion.span>
                   )}
                   <span className="relative z-10">Home</span>
                 </Link>
@@ -308,11 +318,13 @@ function NavbarContent({ pathname }: NavbarContentProps) {
                 >
                   {isPyqsActive && (
                     <motion.span
-                      layoutId="navbar-active-pill"
+                      layoutId="nav-active-pill"
                       transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
                       aria-hidden="true"
-                      className="absolute inset-0 rounded-[var(--radius-md)] bg-[var(--color-bg-muted)]"
-                    />
+                      className="pointer-events-none absolute inset-0 rounded-[var(--radius-md)] bg-[var(--color-bg-muted)] will-change-transform"
+                    >
+                      <span className="absolute inset-x-2 bottom-0.5 h-[2px] rounded-full bg-[var(--color-accent)]" />
+                    </motion.span>
                   )}
                   <span className="relative z-10">PYQs</span>
                 </Link>
@@ -328,11 +340,13 @@ function NavbarContent({ pathname }: NavbarContentProps) {
                 >
                   {isNotesActive && (
                     <motion.span
-                      layoutId="navbar-active-pill"
+                      layoutId="nav-active-pill"
                       transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
                       aria-hidden="true"
-                      className="absolute inset-0 rounded-[var(--radius-md)] bg-[var(--color-bg-muted)]"
-                    />
+                      className="pointer-events-none absolute inset-0 rounded-[var(--radius-md)] bg-[var(--color-bg-muted)] will-change-transform"
+                    >
+                      <span className="absolute inset-x-2 bottom-0.5 h-[2px] rounded-full bg-[var(--color-accent)]" />
+                    </motion.span>
                   )}
                   <span className="relative z-10">Notes</span>
                 </Link>
@@ -349,11 +363,13 @@ function NavbarContent({ pathname }: NavbarContentProps) {
                 >
                   {isFlashcardsActive && (
                     <motion.span
-                      layoutId="navbar-active-pill"
+                      layoutId="nav-active-pill"
                       transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
                       aria-hidden="true"
-                      className="absolute inset-0 rounded-[var(--radius-md)] bg-[var(--color-bg-muted)]"
-                    />
+                      className="pointer-events-none absolute inset-0 rounded-[var(--radius-md)] bg-[var(--color-bg-muted)] will-change-transform"
+                    >
+                      <span className="absolute inset-x-2 bottom-0.5 h-[2px] rounded-full bg-[var(--color-accent)]" />
+                    </motion.span>
                   )}
                   <span className="relative z-10">Flashcards</span>
                 </Link>
@@ -370,11 +386,13 @@ function NavbarContent({ pathname }: NavbarContentProps) {
                 >
                   {isPinboardActive && (
                     <motion.span
-                      layoutId="navbar-active-pill"
+                      layoutId="nav-active-pill"
                       transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
                       aria-hidden="true"
-                      className="absolute inset-0 rounded-[var(--radius-md)] bg-[var(--color-bg-muted)]"
-                    />
+                      className="pointer-events-none absolute inset-0 rounded-[var(--radius-md)] bg-[var(--color-bg-muted)] will-change-transform"
+                    >
+                      <span className="absolute inset-x-2 bottom-0.5 h-[2px] rounded-full bg-[var(--color-accent)]" />
+                    </motion.span>
                   )}
                   <span className="relative z-10">Pinboard</span>
                 </Link>
@@ -391,11 +409,13 @@ function NavbarContent({ pathname }: NavbarContentProps) {
                 >
                   {isPracticeActive && (
                     <motion.span
-                      layoutId="navbar-active-pill"
+                      layoutId="nav-active-pill"
                       transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
                       aria-hidden="true"
-                      className="absolute inset-0 rounded-[var(--radius-md)] bg-[var(--color-bg-muted)]"
-                    />
+                      className="pointer-events-none absolute inset-0 rounded-[var(--radius-md)] bg-[var(--color-bg-muted)] will-change-transform"
+                    >
+                      <span className="absolute inset-x-2 bottom-0.5 h-[2px] rounded-full bg-[var(--color-accent)]" />
+                    </motion.span>
                   )}
                   <span className="relative z-10">Practice</span>
                 </Link>
@@ -412,11 +432,13 @@ function NavbarContent({ pathname }: NavbarContentProps) {
                 >
                   {isProgressActive && (
                     <motion.span
-                      layoutId="navbar-active-pill"
+                      layoutId="nav-active-pill"
                       transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
                       aria-hidden="true"
-                      className="absolute inset-0 rounded-[var(--radius-md)] bg-[var(--color-bg-muted)]"
-                    />
+                      className="pointer-events-none absolute inset-0 rounded-[var(--radius-md)] bg-[var(--color-bg-muted)] will-change-transform"
+                    >
+                      <span className="absolute inset-x-2 bottom-0.5 h-[2px] rounded-full bg-[var(--color-accent)]" />
+                    </motion.span>
                   )}
                   <span className="relative z-10">Progress</span>
                 </Link>
@@ -916,12 +938,26 @@ function NavbarContent({ pathname }: NavbarContentProps) {
   );
 }
 
+export interface NavbarProps {
+  hostInstance?: boolean;
+}
+
 function NavbarWithPathname() {
   const pathname = usePathname();
   return <NavbarContent pathname={pathname} />;
 }
 
-export default function Navbar() {
+export default function Navbar({ hostInstance = false }: NavbarProps = {}) {
+  const { isHosted, isExamHidden } = useNavbarHost();
+
+  if (isHosted && !hostInstance) {
+    return null;
+  }
+
+  if (hostInstance && isExamHidden) {
+    return null;
+  }
+
   return (
     <Suspense fallback={<NavbarContent pathname={null} />}>
       <NavbarWithPathname />

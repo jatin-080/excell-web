@@ -3,6 +3,7 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import AdSlot from "@/components/AdSlot";
+import { useHideGlobalNavbar } from "@/components/AppShellProviders";
 import FeedbackModal from "@/components/FeedbackModal";
 import MathText from "@/components/MathText";
 import { EXEC_EASE } from "@/components/MotionPrimitives";
@@ -147,6 +148,7 @@ export default function PracticeExamView({
   onExit,
   onSubmit,
 }: PracticeExamViewProps) {
+  useHideGlobalNavbar(true);
   const shouldReduce = useReducedMotion();
   const [currentIdx, setCurrentIdx] = useState<number>(() => {
     if (!initialDraft) return 0;
