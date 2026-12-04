@@ -74,6 +74,65 @@ export default function AcPhasorCalculator() {
     return polarToRectangular(m, a);
   }, [polarMag, polarAngleDeg]);
 
+  // Live Complex-Plane Phasor SVG Geometry (R, +jXL, -jXC, resultant Z, phase angle theta)
+  const phasorDiagram = useMemo(() => {
+    if (!analysis.valid) return null;
+    const x1 = Number(z1Imag) || 0;
+    const x2 = Number(z2Imag) || 0;
+    const totalR = analysis.series.real;
+    const jXL = Math.max(0, x1) + Math.max(0, x2);
+    const jXC = Math.min(0, x1) + Math.min(0, x2); // negative or 0
+    const netX = analysis.series.imag;
+    const zMag = analysis.series.magnitude;
+    const thetaDeg = analysis.series.angleDeg;
+
+    const svgSize = 260;
+    const cx = 104;
+    const cy = 132;
+    const maxExtent = Math.max(
+      1,
+      Math.abs(totalR),
+      Math.abs(jXL),
+      Math.abs(jXC),
+      Math.abs(netX)
+    );
+    const scale = 88 / maxExtent;
+
+    const rEndX = cx + totalR * scale;
+    const xlEndY = cy - jXL * scale;
+    const xcEndY = cy - jXC * scale;
+    const zEndX = cx + totalR * scale;
+    const zEndY = cy - netX * scale;
+
+    // Phase angle arc from +Re axis to resultant Z
+    const arcR = Math.min(34, Math.max(14, zMag * scale * 0.4));
+    const rad = (thetaDeg * Math.PI) / 180;
+    const arcEndX = cx + arcR * Math.cos(rad);
+    const arcEndY = cy - arcR * Math.sin(rad);
+    const sweepFlag = thetaDeg >= 0 ? 0 : 1;
+
+    return {
+      svgSize,
+      cx,
+      cy,
+      totalR,
+      jXL,
+      jXC,
+      netX,
+      zMag,
+      thetaDeg,
+      rEndX,
+      xlEndY,
+      xcEndY,
+      zEndX,
+      zEndY,
+      arcR,
+      arcEndX,
+      arcEndY,
+      sweepFlag,
+    };
+  }, [analysis, z1Imag, z2Imag]);
+
   return (
     <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
       {/* Left: Impedance Inputs + Polar Converter + RLC + PF Inputs */}
@@ -382,8 +441,224 @@ export default function AcPhasorCalculator() {
         className="space-y-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)] sm:p-6 lg:col-span-6"
       >
         <h3 className="m-0 text-base font-semibold text-[var(--color-text-primary)]">
-          Phasor &amp; Impedance Results
+          Phasor Diagram &amp; Impedance Results
         </h3>
+
+        {/* Live Complex-Plane Vector Diagram */}
+        {phasorDiagram && (
+          <div className="flex flex-col items-center gap-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-base)] p-3 sm:flex-row">
+            <svg
+              data-calc-svg="ac-phasor"
+              viewBox={`0 0 ${phasorDiagram.svgSize} ${phasorDiagram.svgSize}`}
+              role="img"
+              aria-label={`Complex plane phasor diagram showing resultant Z = ${phasorDiagram.zMag.toFixed(2)} ohms at ${phasorDiagram.thetaDeg.toFixed(1)} degrees`}
+              className="h-56 w-56 shrink-0"
+            >
+              <defs>
+                <marker
+                  id="arrow-z"
+                  viewBox="0 0 10 10"
+                  refX="8"
+                  refY="5"
+                  markerWidth="5"
+                  markerHeight="5"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#3b5f94" />
+                </marker>
+                <marker
+                  id="arrow-xl"
+                  viewBox="0 0 10 10"
+                  refX="8"
+                  refY="5"
+                  markerWidth="5"
+                  markerHeight="5"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#2a7a78" />
+                </marker>
+                <marker
+                  id="arrow-xc"
+                  viewBox="0 0 10 10"
+                  refX="8"
+                  refY="5"
+                  markerWidth="5"
+                  markerHeight="5"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#9a6726" />
+                </marker>
+              </defs>
+
+              {/* Axes */}
+              <line
+                x1="16"
+                y1={phasorDiagram.cy}
+                x2={phasorDiagram.svgSize - 16}
+                y2={phasorDiagram.cy}
+                stroke="#cbd5e1"
+                strokeWidth="1"
+              />
+              <line
+                x1={phasorDiagram.cx}
+                y1="16"
+                x2={phasorDiagram.cx}
+                y2={phasorDiagram.svgSize - 16}
+                stroke="#cbd5e1"
+                strokeWidth="1"
+              />
+              <text
+                x={phasorDiagram.svgSize - 18}
+                y={phasorDiagram.cy - 6}
+                textAnchor="end"
+                className="fill-[var(--color-text-muted)] font-mono text-[10px]"
+              >
+                +R (Real)
+              </text>
+              <text
+                x={phasorDiagram.cx + 6}
+                y="22"
+                className="fill-[#2a7a78] font-mono text-[10px]"
+              >
+                +jXL
+              </text>
+              <text
+                x={phasorDiagram.cx + 6}
+                y={phasorDiagram.svgSize - 16}
+                className="fill-[#9a6726] font-mono text-[10px]"
+              >
+                -jXC
+              </text>
+
+              {/* Dashed projection lines from Z tip */}
+              <line
+                x1={phasorDiagram.rEndX}
+                y1={phasorDiagram.cy}
+                x2={phasorDiagram.zEndX}
+                y2={phasorDiagram.zEndY}
+                stroke="#94a3b8"
+                strokeDasharray="3 3"
+                strokeWidth="1"
+              />
+              <line
+                x1={phasorDiagram.cx}
+                y1={phasorDiagram.zEndY}
+                x2={phasorDiagram.zEndX}
+                y2={phasorDiagram.zEndY}
+                stroke="#94a3b8"
+                strokeDasharray="3 3"
+                strokeWidth="1"
+              />
+
+              {/* Resistive component R */}
+              {Math.abs(phasorDiagram.totalR) > 0.001 && (
+                <line
+                  x1={phasorDiagram.cx}
+                  y1={phasorDiagram.cy}
+                  x2={phasorDiagram.rEndX}
+                  y2={phasorDiagram.cy}
+                  stroke="#52525b"
+                  strokeWidth="2.2"
+                />
+              )}
+
+              {/* Inductive +jXL vector */}
+              {phasorDiagram.jXL > 0.001 && (
+                <line
+                  x1={phasorDiagram.cx}
+                  y1={phasorDiagram.cy}
+                  x2={phasorDiagram.cx}
+                  y2={phasorDiagram.xlEndY}
+                  stroke="#2a7a78"
+                  strokeWidth="2"
+                  markerEnd="url(#arrow-xl)"
+                />
+              )}
+
+              {/* Capacitive -jXC vector */}
+              {phasorDiagram.jXC < -0.001 && (
+                <line
+                  x1={phasorDiagram.cx}
+                  y1={phasorDiagram.cy}
+                  x2={phasorDiagram.cx}
+                  y2={phasorDiagram.xcEndY}
+                  stroke="#9a6726"
+                  strokeWidth="2"
+                  markerEnd="url(#arrow-xc)"
+                />
+              )}
+
+              {/* Phase angle theta arc */}
+              {Math.abs(phasorDiagram.thetaDeg) > 1 &&
+                phasorDiagram.zMag > 0.01 && (
+                  <path
+                    d={`M ${phasorDiagram.cx + phasorDiagram.arcR} ${phasorDiagram.cy} A ${phasorDiagram.arcR} ${phasorDiagram.arcR} 0 0 ${phasorDiagram.sweepFlag} ${phasorDiagram.arcEndX.toFixed(1)} ${phasorDiagram.arcEndY.toFixed(1)}`}
+                    fill="none"
+                    stroke="#3b5f94"
+                    strokeWidth="1.3"
+                  />
+                )}
+
+              {/* Resultant Z vector */}
+              {phasorDiagram.zMag > 0.001 && (
+                <line
+                  x1={phasorDiagram.cx}
+                  y1={phasorDiagram.cy}
+                  x2={phasorDiagram.zEndX}
+                  y2={phasorDiagram.zEndY}
+                  stroke="#3b5f94"
+                  strokeWidth="2.6"
+                  markerEnd="url(#arrow-z)"
+                />
+              )}
+
+              {/* Angle theta label */}
+              <text
+                x={phasorDiagram.cx + 12}
+                y={
+                  phasorDiagram.thetaDeg >= 0
+                    ? phasorDiagram.cy - 10
+                    : phasorDiagram.cy + 16
+                }
+                className="fill-[#3b5f94] font-mono text-[10px] font-bold"
+              >
+                θ={phasorDiagram.thetaDeg.toFixed(1)}°
+              </text>
+            </svg>
+
+            <div className="min-w-0 flex-1 space-y-1.5 text-xs">
+              <div className="font-bold tracking-wider text-[var(--color-text-muted)] uppercase">
+                Series Z_eq Vector Components
+              </div>
+              <div className="flex items-center justify-between rounded border border-[var(--color-border)] bg-white px-2.5 py-1">
+                <span className="font-semibold text-zinc-700">R (Real)</span>
+                <span className="font-mono font-bold">
+                  {phasorDiagram.totalR.toFixed(2)} Ω
+                </span>
+              </div>
+              <div className="flex items-center justify-between rounded border border-[var(--color-border)] bg-white px-2.5 py-1">
+                <span className="font-semibold text-[#2a7a78]">+jXL</span>
+                <span className="font-mono font-bold text-[#2a7a78]">
+                  +j{phasorDiagram.jXL.toFixed(2)} Ω
+                </span>
+              </div>
+              <div className="flex items-center justify-between rounded border border-[var(--color-border)] bg-white px-2.5 py-1">
+                <span className="font-semibold text-[#9a6726]">-jXC</span>
+                <span className="font-mono font-bold text-[#9a6726]">
+                  -j{Math.abs(phasorDiagram.jXC).toFixed(2)} Ω
+                </span>
+              </div>
+              <div className="flex items-center justify-between rounded border border-[var(--color-accent)]/40 bg-[var(--color-accent-light)]/50 px-2.5 py-1">
+                <span className="font-semibold text-[var(--color-accent)]">
+                  Resultant |Z|∠θ
+                </span>
+                <span className="font-mono font-bold text-[var(--color-accent)]">
+                  {phasorDiagram.zMag.toFixed(2)} ∠ {phasorDiagram.thetaDeg.toFixed(1)}°
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
 
         {!analysis.valid && analysis.error ? (
           <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">

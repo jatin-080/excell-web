@@ -11,11 +11,16 @@ const BACKUP_STORAGE_KEYS = [
   "excell_practice_topic_progress_v1",
   "excell_practice_bookmarks_v1",
   "excell_practice_mistakes_v1",
+  "excell_practice_mistake_causes_v1",
   "excell_practice_ui_theme_v1",
   "excell_flashcards_mastery_v1",
   "excell_flashcards_daily_goal_v1",
   "excell_cgpa_planner_state_v1",
   "excell_custom_weightage_builder_v1",
+  "excell_exam_countdowns_v1",
+  "excell_exam_pinboard_v1",
+  "excell_reader_settings_v1",
+  "excell_study_desk_scratchpad_v1",
 ] as const;
 
 const ALLOWED_KEY_SET = new Set<string>(BACKUP_STORAGE_KEYS);
@@ -138,6 +143,10 @@ export function importStudyBackupJson(rawText: string): {
   window.dispatchEvent(new Event("excell-flashcards-daily-change"));
   window.dispatchEvent(new Event("excell-cgpa-planner-change"));
   window.dispatchEvent(new Event("excell-custom-weightage-change"));
+  window.dispatchEvent(new Event("excell-exam-countdowns-change"));
+  window.dispatchEvent(new Event("excell-exam-pinboard-change"));
+  window.dispatchEvent(new Event("excell-mistake-causes-change"));
+  window.dispatchEvent(new Event("excell-reader-settings-change"));
 
   if (restoredKeys === 0) {
     return {

@@ -9,11 +9,12 @@ import {
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { EXEC_EASE, EXEC_SPRING } from "@/components/MotionPrimitives";
+import AcPhasorCalculator from "@/components/calculators/AcPhasorCalculator";
+import BooleanTruthTableCalculator from "@/components/calculators/BooleanTruthTableCalculator";
 import KMapSimplifierCalculator from "@/components/calculators/KMapSimplifierCalculator";
 import NumberSystemCalculator from "@/components/calculators/NumberSystemCalculator";
 import OpAmpGainCalculator from "@/components/calculators/OpAmpGainCalculator";
 import ResistorRcRlCalculator from "@/components/calculators/ResistorRcRlCalculator";
-import AcPhasorCalculator from "@/components/calculators/AcPhasorCalculator";
 import SecondOrderResponseCalculator from "@/components/calculators/SecondOrderResponseCalculator";
 import Timer555ResistorCalculator from "@/components/calculators/Timer555ResistorCalculator";
 
@@ -24,7 +25,8 @@ type UtilityTab =
   | "opamp"
   | "ac-phasor"
   | "second-order"
-  | "timer-e12";
+  | "timer-e12"
+  | "boolean-truth";
 
 const UTILITY_TABS: Array<{
   id: UtilityTab;
@@ -66,6 +68,11 @@ const UTILITY_TABS: Array<{
     label: "555 Timer & E12/E24",
     subtitle: "Astable Duty/Freq & Standard Resistor Pairs",
   },
+  {
+    id: "boolean-truth",
+    label: "Boolean → Truth Table",
+    subtitle: "Expression Parser, Truth Table, Σm & ΠM",
+  },
 ];
 
 function EngineeringCalculatorsInner({
@@ -88,9 +95,9 @@ function EngineeringCalculatorsInner({
             Electronics &amp; Digital Logic Toolkit
           </h1>
           <p className="mt-1.5 mb-0 max-w-2xl text-base text-[var(--color-text-secondary)]">
-            Seven client-side engineering utilities for radix conversion,
-            Karnaugh maps, resistor codes, op-amp stages, AC phasors, 2nd-order
-            control responses, and 555/E12 bench math.
+            Eight client-side engineering utilities for radix conversion,
+            Karnaugh maps, Boolean truth tables, resistor codes, op-amp stages,
+            AC phasors, 2nd-order control responses, and 555/E12 bench math.
           </p>
         </div>
 
@@ -167,6 +174,7 @@ function EngineeringCalculatorsInner({
           {activeTab === "ac-phasor" && <AcPhasorCalculator />}
           {activeTab === "second-order" && <SecondOrderResponseCalculator />}
           {activeTab === "timer-e12" && <Timer555ResistorCalculator />}
+          {activeTab === "boolean-truth" && <BooleanTruthTableCalculator />}
         </motion.div>
       </AnimatePresence>
     </div>

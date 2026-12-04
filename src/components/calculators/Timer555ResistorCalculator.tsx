@@ -34,9 +34,88 @@ export default function Timer555ResistorCalculator() {
     [targetOhmsText, series]
   );
 
+  // Live SVG waveform model for Vc (1/3..2/3 Vcc) & Vout square wave
+  const waveformSvg = useMemo(() => {
+    if (!timerResult.valid || timerResult.periodSec <= 0) return null;
+    const svgW = 500;
+    const svgH = 200;
+    const padL = 48;
+    const padR = 14;
+    const vcTop = 18;
+    const vcBot = 104;
+    const voutTop = 128;
+    const voutBot = 182;
+    const plotW = svgW - padL - padR;
+
+    const totalCycles = 2.25;
+    const tTotal = timerResult.periodSec * totalCycles;
+    const tH = timerResult.tHighSec;
+    const tL = timerResult.tLowSec;
+    const period = timerResult.periodSec;
+
+    // Exponential time constants: tauChg = (RA+RB)*C = tH / ln(2), tauDis = RB*C = tL / ln(2)
+    const tauChg = tH / Math.LN2;
+    const tauDis = tL / Math.LN2;
+
+    const toX = (t: number) => padL + (t / tTotal) * plotW;
+    const vcToY = (normV: number) => vcBot - normV * (vcBot - vcTop);
+
+    const vcPoints: string[] = [];
+    const voutPoints: string[] = [];
+    const transitionXs: number[] = [];
+
+    const steps = 180;
+    let prevHigh: boolean | null = null;
+    for (let i = 0; i <= steps; i += 1) {
+      const t = (i / steps) * tTotal;
+      const tCycle = t % period;
+      const isHigh = tCycle <= tH;
+
+      const vcNorm = isHigh
+        ? 1 - (2 / 3) * Math.exp(-tCycle / tauChg)
+        : (2 / 3) * Math.exp(-(tCycle - tH) / tauDis);
+
+      const x = toX(t);
+      const yVc = vcToY(vcNorm);
+      vcPoints.push(`${i === 0 ? "M" : "L"}${x.toFixed(2)},${yVc.toFixed(2)}`);
+
+      const yOut = isHigh ? voutTop : voutBot;
+      if (prevHigh === null) {
+        voutPoints.push(`M${x.toFixed(2)},${yOut.toFixed(2)}`);
+      } else if (prevHigh !== isHigh) {
+        const prevY = prevHigh ? voutTop : voutBot;
+        voutPoints.push(`L${x.toFixed(2)},${prevY.toFixed(2)}`);
+        voutPoints.push(`L${x.toFixed(2)},${yOut.toFixed(2)}`);
+        transitionXs.push(x);
+      } else {
+        voutPoints.push(`L${x.toFixed(2)},${yOut.toFixed(2)}`);
+      }
+      prevHigh = isHigh;
+    }
+
+    return {
+      svgW,
+      svgH,
+      padL,
+      padR,
+      vcTop,
+      vcBot,
+      voutTop,
+      voutBot,
+      yTwoThirds: vcToY(2 / 3),
+      yOneThird: vcToY(1 / 3),
+      vcPath: vcPoints.join(" "),
+      voutPath: voutPoints.join(" "),
+      transitionXs,
+    };
+  }, [timerResult]);
+
+  const raSlider = Math.max(1, Math.min(100, Number(raKOhm) || 10));
+  const rbSlider = Math.max(1, Math.min(100, Number(rbKOhm) || 47));
+
   return (
     <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-      {/* Left: 555 Astable Timer */}
+      {/* Left: 555 Astable Timer + Live Stacked Waveform SVG */}
       <section
         aria-label="555 astable timer calculator"
         className="space-y-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)] sm:p-6 lg:col-span-6"
@@ -46,8 +125,8 @@ export default function Timer555ResistorCalculator() {
             555 Timer Astable Oscillator
           </h2>
           <p className="mt-0.5 mb-0 text-xs text-[var(--color-text-secondary)]">
-            Compute oscillation frequency, high/low pulse widths, and duty cycle
-            from Rₐ, R_B, and timing capacitor C.
+            Compute oscillation frequency, high/low pulse widths, and live V_C
+            sawtooth vs. V_out waveforms.
           </p>
         </div>
 
@@ -68,6 +147,16 @@ export default function Timer555ResistorCalculator() {
               onChange={(e) => setRaKOhm(e.target.value)}
               className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] px-2.5 py-2 font-mono text-sm font-semibold text-[var(--color-text-primary)]"
             />
+            <input
+              type="range"
+              aria-label="Adjust RA resistor kOhm"
+              min={1}
+              max={100}
+              step={1}
+              value={raSlider}
+              onChange={(e) => setRaKOhm(e.target.value)}
+              className="mt-1.5 w-full cursor-pointer accent-[var(--color-accent)]"
+            />
           </div>
           <div>
             <label
@@ -84,6 +173,16 @@ export default function Timer555ResistorCalculator() {
               value={rbKOhm}
               onChange={(e) => setRbKOhm(e.target.value)}
               className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] px-2.5 py-2 font-mono text-sm font-semibold text-[var(--color-text-primary)]"
+            />
+            <input
+              type="range"
+              aria-label="Adjust RB resistor kOhm"
+              min={1}
+              max={100}
+              step={1}
+              value={rbSlider}
+              onChange={(e) => setRbKOhm(e.target.value)}
+              className="mt-1.5 w-full cursor-pointer accent-[var(--color-accent)]"
             />
           </div>
           <div>
@@ -104,6 +203,123 @@ export default function Timer555ResistorCalculator() {
             />
           </div>
         </div>
+
+        {/* Live Stacked Capacitor Sawtooth (Vc) + Output Square Wave (Vout) SVG */}
+        {waveformSvg && (
+          <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-base)] p-2.5">
+            <svg
+              data-calc-svg="timer-555"
+              viewBox={`0 0 ${waveformSvg.svgW} ${waveformSvg.svgH}`}
+              role="img"
+              aria-label={`555 timer capacitor sawtooth between 1/3 and 2/3 Vcc and output square wave at ${timerResult.dutyCyclePct.toFixed(1)}% duty cycle`}
+              className="h-auto w-full"
+            >
+              {/* Threshold rails for Vc */}
+              <line
+                x1={waveformSvg.padL}
+                y1={waveformSvg.yTwoThirds}
+                x2={waveformSvg.svgW - waveformSvg.padR}
+                y2={waveformSvg.yTwoThirds}
+                stroke="#9a6726"
+                strokeWidth="1"
+                strokeDasharray="4 3"
+              />
+              <text
+                x={waveformSvg.padL - 5}
+                y={waveformSvg.yTwoThirds + 3}
+                textAnchor="end"
+                className="fill-[#9a6726] font-mono text-[9.5px] font-bold"
+              >
+                ⅔ Vcc
+              </text>
+
+              <line
+                x1={waveformSvg.padL}
+                y1={waveformSvg.yOneThird}
+                x2={waveformSvg.svgW - waveformSvg.padR}
+                y2={waveformSvg.yOneThird}
+                stroke="#2a7a78"
+                strokeWidth="1"
+                strokeDasharray="4 3"
+              />
+              <text
+                x={waveformSvg.padL - 5}
+                y={waveformSvg.yOneThird + 3}
+                textAnchor="end"
+                className="fill-[#2a7a78] font-mono text-[9.5px] font-bold"
+              >
+                ⅓ Vcc
+              </text>
+
+              {/* Axis labels */}
+              <text
+                x={waveformSvg.padL - 5}
+                y={waveformSvg.vcTop + 6}
+                textAnchor="end"
+                className="fill-[var(--color-text-primary)] font-mono text-[10px] font-bold"
+              >
+                Vc(t)
+              </text>
+              <text
+                x={waveformSvg.padL - 5}
+                y={waveformSvg.voutTop + 10}
+                textAnchor="end"
+                className="fill-[var(--color-accent)] font-mono text-[10px] font-bold"
+              >
+                Vout
+              </text>
+
+              {/* Transition alignment lines */}
+              {waveformSvg.transitionXs.map((tx, idx) => (
+                <line
+                  key={idx}
+                  x1={tx}
+                  y1={waveformSvg.yTwoThirds}
+                  x2={tx}
+                  y2={waveformSvg.voutBot}
+                  stroke="#cbd5e1"
+                  strokeWidth="0.9"
+                  strokeDasharray="2 3"
+                />
+              ))}
+
+              {/* Baseline dividers */}
+              <line
+                x1={waveformSvg.padL}
+                y1={waveformSvg.vcBot}
+                x2={waveformSvg.svgW - waveformSvg.padR}
+                y2={waveformSvg.vcBot}
+                stroke="#d4d4d8"
+              />
+              <line
+                x1={waveformSvg.padL}
+                y1={waveformSvg.voutBot}
+                x2={waveformSvg.svgW - waveformSvg.padR}
+                y2={waveformSvg.voutBot}
+                stroke="#d4d4d8"
+              />
+
+              {/* Capacitor exponential sawtooth */}
+              <path
+                d={waveformSvg.vcPath}
+                fill="none"
+                stroke="#9a6726"
+                strokeWidth="2.1"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+
+              {/* Output square wave */}
+              <path
+                d={waveformSvg.voutPath}
+                fill="none"
+                stroke="#3b5f94"
+                strokeWidth="2.2"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </div>
+        )}
 
         {!timerResult.valid && timerResult.error ? (
           <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">

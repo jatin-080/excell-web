@@ -1568,3 +1568,476 @@ export function findStandardResistors(
     bestParallelPair,
   };
 }
+
+// ============================================================================
+// 8. BOOLEAN EXPRESSION → TRUTH TABLE, CANONICAL SOP & POS SOLVER
+// ============================================================================
+
+export interface BooleanTruthTableRow {
+  index: number;
+  inputs: number[];
+  output: 0 | 1;
+}
+
+export interface BooleanTruthTableResult {
+  valid: boolean;
+  error?: string;
+  variables: string[];
+  rows: BooleanTruthTableRow[];
+  minterms: number[];
+  maxterms: number[];
+  canonicalSopShorthand: string;
+  canonicalPosShorthand: string;
+  canonicalSopAlgebraic: string;
+  canonicalPosAlgebraic: string;
+  canonicalSopLatex: string;
+  canonicalPosLatex: string;
+}
+
+type BoolToken =
+  | { kind: "var"; name: string }
+  | { kind: "const"; value: 0 | 1 }
+  | { kind: "op"; op: "NOT" | "AND" | "OR" | "XOR" | "NAND" | "NOR" | "XNOR" }
+  | { kind: "postfix_not" }
+  | { kind: "lparen" }
+  | { kind: "rparen" };
+
+type BoolAst =
+  | { type: "const"; value: 0 | 1 }
+  | { type: "var"; name: string }
+  | { type: "not"; child: BoolAst }
+  | { type: "bin"; op: "AND" | "OR" | "XOR" | "NAND" | "NOR" | "XNOR"; left: BoolAst; right: BoolAst };
+
+function tokenizeBooleanExpr(raw: string): BoolToken[] {
+  const tokens: BoolToken[] = [];
+  let i = 0;
+
+  while (i < raw.length) {
+    const ch = raw[i];
+    if (/\s/.test(ch)) {
+      i += 1;
+      continue;
+    }
+
+    if (ch === "(") {
+      tokens.push({ kind: "lparen" });
+      i += 1;
+      continue;
+    }
+    if (ch === ")") {
+      tokens.push({ kind: "rparen" });
+      i += 1;
+      continue;
+    }
+    if (ch === "'") {
+      tokens.push({ kind: "postfix_not" });
+      i += 1;
+      continue;
+    }
+    if (ch === "!" || ch === "~") {
+      tokens.push({ kind: "op", op: "NOT" });
+      i += 1;
+      continue;
+    }
+    if (ch === "&") {
+      if (raw[i + 1] === "&") i += 2;
+      else i += 1;
+      tokens.push({ kind: "op", op: "AND" });
+      continue;
+    }
+    if (ch === "*" || ch === "·" || ch === "∧") {
+      tokens.push({ kind: "op", op: "AND" });
+      i += 1;
+      continue;
+    }
+    if (ch === "|") {
+      if (raw[i + 1] === "|") i += 2;
+      else i += 1;
+      tokens.push({ kind: "op", op: "OR" });
+      continue;
+    }
+    if (ch === "+" || ch === "∨") {
+      tokens.push({ kind: "op", op: "OR" });
+      i += 1;
+      continue;
+    }
+    if (ch === "^" || ch === "⊕") {
+      tokens.push({ kind: "op", op: "XOR" });
+      i += 1;
+      continue;
+    }
+    if (ch === "0" || ch === "1") {
+      tokens.push({ kind: "const", value: ch === "1" ? 1 : 0 });
+      i += 1;
+      continue;
+    }
+
+    if (/[a-zA-Z]/.test(ch)) {
+      let word = "";
+      while (i < raw.length && /[a-zA-Z0-9_]/.test(raw[i])) {
+        word += raw[i];
+        i += 1;
+      }
+      const upper = word.toUpperCase();
+      if (upper === "AND") {
+        tokens.push({ kind: "op", op: "AND" });
+      } else if (upper === "OR") {
+        tokens.push({ kind: "op", op: "OR" });
+      } else if (upper === "NOT") {
+        tokens.push({ kind: "op", op: "NOT" });
+      } else if (upper === "XOR") {
+        tokens.push({ kind: "op", op: "XOR" });
+      } else if (upper === "NAND") {
+        tokens.push({ kind: "op", op: "NAND" });
+      } else if (upper === "NOR") {
+        tokens.push({ kind: "op", op: "NOR" });
+      } else if (upper === "XNOR") {
+        tokens.push({ kind: "op", op: "XNOR" });
+      } else if (upper === "TRUE") {
+        tokens.push({ kind: "const", value: 1 });
+      } else if (upper === "FALSE") {
+        tokens.push({ kind: "const", value: 0 });
+      } else if (word.length > 1 && /^[a-zA-Z]+$/.test(word)) {
+        // Support compact product notation like AB or ABC
+        for (let k = 0; k < word.length; k += 1) {
+          if (k > 0) tokens.push({ kind: "op", op: "AND" });
+          tokens.push({ kind: "var", name: word[k].toUpperCase() });
+        }
+      } else {
+        tokens.push({ kind: "var", name: upper });
+      }
+      continue;
+    }
+
+    throw new Error(`Unsupported symbol "${ch}". Use A–E, AND/OR/NOT/XOR, &, |, +, !, ~, ^, or parentheses.`);
+  }
+
+  // Insert implicit AND where adjacent atoms/parens meet (e.g. A(B+C) or (A+B)(C+D) or A'B)
+  const normalized: BoolToken[] = [];
+  for (let idx = 0; idx < tokens.length; idx += 1) {
+    const curr = tokens[idx];
+    const prev = normalized[normalized.length - 1];
+    if (prev) {
+      const prevEndsAtom =
+        prev.kind === "var" ||
+        prev.kind === "const" ||
+        prev.kind === "rparen" ||
+        prev.kind === "postfix_not";
+      const currStartsAtom =
+        curr.kind === "var" ||
+        curr.kind === "const" ||
+        curr.kind === "lparen" ||
+        (curr.kind === "op" && curr.op === "NOT");
+      if (prevEndsAtom && currStartsAtom) {
+        normalized.push({ kind: "op", op: "AND" });
+      }
+    }
+    normalized.push(curr);
+  }
+
+  return normalized;
+}
+
+function evaluateBoolAst(node: BoolAst, env: Record<string, number>): number {
+  switch (node.type) {
+    case "const":
+      return node.value;
+    case "var":
+      return env[node.name] ? 1 : 0;
+    case "not":
+      return evaluateBoolAst(node.child, env) ? 0 : 1;
+    case "bin": {
+      const l = evaluateBoolAst(node.left, env);
+      const r = evaluateBoolAst(node.right, env);
+      switch (node.op) {
+        case "AND":
+          return l & r;
+        case "OR":
+          return l | r;
+        case "XOR":
+          return l ^ r;
+        case "NAND":
+          return (l & r) ^ 1;
+        case "NOR":
+          return (l | r) ^ 1;
+        case "XNOR":
+          return (l ^ r) ^ 1;
+      }
+    }
+  }
+}
+
+export function evaluateBooleanExpressionToTruthTable(
+  rawExpression: string
+): BooleanTruthTableResult {
+  const emptyError = (msg: string): BooleanTruthTableResult => ({
+    valid: false,
+    error: msg,
+    variables: [],
+    rows: [],
+    minterms: [],
+    maxterms: [],
+    canonicalSopShorthand: "",
+    canonicalPosShorthand: "",
+    canonicalSopAlgebraic: "",
+    canonicalPosAlgebraic: "",
+    canonicalSopLatex: "",
+    canonicalPosLatex: "",
+  });
+
+  const trimmed = rawExpression.trim();
+  if (!trimmed) {
+    return emptyError("Enter a Boolean expression such as (A AND B) OR (NOT C).");
+  }
+
+  let tokens: BoolToken[];
+  try {
+    tokens = tokenizeBooleanExpr(trimmed);
+  } catch (err) {
+    return emptyError(
+      err instanceof Error ? err.message : "Invalid Boolean expression."
+    );
+  }
+
+  if (tokens.length === 0) {
+    return emptyError("Enter a valid Boolean expression.");
+  }
+
+  let pos = 0;
+  const varsFound = new Set<string>();
+
+  const peek = () => tokens[pos];
+  const consume = () => {
+    const tok = tokens[pos];
+    pos += 1;
+    return tok;
+  };
+
+  function parseOr(): BoolAst {
+    let left = parseXor();
+    while (pos < tokens.length) {
+      const tok = peek();
+      if (tok.kind === "op" && (tok.op === "OR" || tok.op === "NOR")) {
+        consume();
+        const right = parseXor();
+        left = { type: "bin", op: tok.op, left, right };
+      } else {
+        break;
+      }
+    }
+    return left;
+  }
+
+  function parseXor(): BoolAst {
+    let left = parseAnd();
+    while (pos < tokens.length) {
+      const tok = peek();
+      if (tok.kind === "op" && (tok.op === "XOR" || tok.op === "XNOR")) {
+        consume();
+        const right = parseAnd();
+        left = { type: "bin", op: tok.op, left, right };
+      } else {
+        break;
+      }
+    }
+    return left;
+  }
+
+  function parseAnd(): BoolAst {
+    let left = parseUnary();
+    while (pos < tokens.length) {
+      const tok = peek();
+      if (tok.kind === "op" && (tok.op === "AND" || tok.op === "NAND")) {
+        consume();
+        const right = parseUnary();
+        left = { type: "bin", op: tok.op, left, right };
+      } else {
+        break;
+      }
+    }
+    return left;
+  }
+
+  function parseUnary(): BoolAst {
+    const tok = peek();
+    if (tok && tok.kind === "op" && tok.op === "NOT") {
+      consume();
+      return { type: "not", child: parseUnary() };
+    }
+    return parsePostfix();
+  }
+
+  function parsePostfix(): BoolAst {
+    let node = parsePrimary();
+    while (pos < tokens.length) {
+      const tok = peek();
+      if (tok && tok.kind === "postfix_not") {
+        consume();
+        node = { type: "not", child: node };
+      } else {
+        break;
+      }
+    }
+    return node;
+  }
+
+  function parsePrimary(): BoolAst {
+    const tok = peek();
+    if (!tok) throw new Error("Unexpected end of expression.");
+
+    if (tok.kind === "const") {
+      consume();
+      return { type: "const", value: tok.value };
+    }
+    if (tok.kind === "var") {
+      consume();
+      varsFound.add(tok.name);
+      return { type: "var", name: tok.name };
+    }
+    if (tok.kind === "lparen") {
+      consume();
+      const inner = parseOr();
+      const close = peek();
+      if (!close || close.kind !== "rparen") {
+        throw new Error("Mismatched parentheses in expression.");
+      }
+      consume();
+      return inner;
+    }
+
+    throw new Error("Unexpected operator or token in expression.");
+  }
+
+  let ast: BoolAst;
+  try {
+    ast = parseOr();
+    if (pos < tokens.length) {
+      throw new Error("Unexpected trailing tokens in expression.");
+    }
+  } catch (err) {
+    return emptyError(
+      err instanceof Error ? err.message : "Could not parse Boolean expression."
+    );
+  }
+
+  const variables = Array.from(varsFound).sort();
+  if (variables.length === 0) {
+    // Constant expression 0 or 1 — evaluate cleanly with single dummy display
+    const out = evaluateBoolAst(ast, {}) ? 1 : 0;
+    return {
+      valid: true,
+      variables: [],
+      rows: [{ index: 0, inputs: [], output: out }],
+      minterms: out === 1 ? [0] : [],
+      maxterms: out === 0 ? [0] : [],
+      canonicalSopShorthand: out === 1 ? "1 (Tautology)" : "0 (Contradiction)",
+      canonicalPosShorthand: out === 1 ? "1 (Tautology)" : "0 (Contradiction)",
+      canonicalSopAlgebraic: String(out),
+      canonicalPosAlgebraic: String(out),
+      canonicalSopLatex: String(out),
+      canonicalPosLatex: String(out),
+    };
+  }
+
+  if (variables.length > 5) {
+    return emptyError(
+      `Found ${variables.length} variables (${variables.join(", ")}). Limit is 5 variables (32 truth-table rows) for readability.`
+    );
+  }
+
+  const n = variables.length;
+  const totalRows = 1 << n;
+  const rows: BooleanTruthTableRow[] = [];
+  const minterms: number[] = [];
+  const maxterms: number[] = [];
+
+  for (let idx = 0; idx < totalRows; idx += 1) {
+    const inputs: number[] = [];
+    const env: Record<string, number> = {};
+    for (let bit = 0; bit < n; bit += 1) {
+      const val = (idx >> (n - 1 - bit)) & 1;
+      inputs.push(val);
+      env[variables[bit]] = val;
+    }
+    const output: 0 | 1 = evaluateBoolAst(ast, env) ? 1 : 0;
+    rows.push({ index: idx, inputs, output });
+    if (output === 1) minterms.push(idx);
+    else maxterms.push(idx);
+  }
+
+  const canonicalSopShorthand =
+    minterms.length > 0 ? `Σm(${minterms.join(", ")})` : "0";
+  const canonicalPosShorthand =
+    maxterms.length > 0 ? `ΠM(${maxterms.join(", ")})` : "1";
+
+  const sopTermsText = minterms.map((m) =>
+    variables
+      .map((v, bit) => (((m >> (n - 1 - bit)) & 1) === 1 ? v : `${v}'`))
+      .join("")
+  );
+  const sopTermsLatex = minterms.map((m) =>
+    variables
+      .map((v, bit) =>
+        ((m >> (n - 1 - bit)) & 1) === 1 ? v : `\\overline{${v}}`
+      )
+      .join("")
+  );
+
+  const posTermsText = maxterms.map(
+    (M) =>
+      `(${variables
+        .map((v, bit) => (((M >> (n - 1 - bit)) & 1) === 0 ? v : `${v}'`))
+        .join(" + ")})`
+  );
+  const posTermsLatex = maxterms.map(
+    (M) =>
+      `(${variables
+        .map((v, bit) =>
+          ((M >> (n - 1 - bit)) & 1) === 0 ? v : `\\overline{${v}}`
+        )
+        .join(" + ")})`
+  );
+
+  const canonicalSopAlgebraic =
+    sopTermsText.length === 0
+      ? "0"
+      : sopTermsText.length === totalRows
+      ? "1"
+      : sopTermsText.join(" + ");
+
+  const canonicalPosAlgebraic =
+    posTermsText.length === 0
+      ? "1"
+      : posTermsText.length === totalRows
+      ? "0"
+      : posTermsText.join(" · ");
+
+  const canonicalSopLatex =
+    minterms.length === 0
+      ? "0"
+      : `\\Sigma m(${minterms.join(",\\,")}) = ${sopTermsLatex.slice(0, 12).join(" + ")}${
+          sopTermsLatex.length > 12 ? " + \\dots" : ""
+        }`;
+
+  const canonicalPosLatex =
+    maxterms.length === 0
+      ? "1"
+      : `\\Pi M(${maxterms.join(",\\,")}) = ${posTermsLatex.slice(0, 12).join("")}${
+          posTermsLatex.length > 12 ? "\\cdots" : ""
+        }`;
+
+  return {
+    valid: true,
+    variables,
+    rows,
+    minterms,
+    maxterms,
+    canonicalSopShorthand,
+    canonicalPosShorthand,
+    canonicalSopAlgebraic,
+    canonicalPosAlgebraic,
+    canonicalSopLatex,
+    canonicalPosLatex,
+  };
+}
+

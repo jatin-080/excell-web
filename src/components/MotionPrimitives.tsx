@@ -272,22 +272,57 @@ export function AnimatedNumber({
 export interface TactileCardProps extends HTMLMotionProps<"div"> {
   children: ReactNode;
   disabled?: boolean;
+  sheen?: boolean;
 }
 
 export function TactileCard({
   children,
   disabled = false,
+  sheen = true,
   className = "",
+  onPointerMove,
   ...rest
 }: TactileCardProps) {
   const shouldReduce = useReducedMotion();
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const rafRef = useRef<number>(0);
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current) {
+        window.cancelAnimationFrame(rafRef.current);
+      }
+    };
+  }, []);
+
+  function handlePointerMove(event: React.PointerEvent<HTMLDivElement>) {
+    onPointerMove?.(event);
+    if (shouldReduce || disabled || !sheen || event.pointerType !== "mouse") {
+      return;
+    }
+    const clientX = event.clientX;
+    const clientY = event.clientY;
+    if (rafRef.current) return;
+    rafRef.current = window.requestAnimationFrame(() => {
+      rafRef.current = 0;
+      const el = cardRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      el.style.setProperty("--sheen-x", `${clientX - rect.left}px`);
+      el.style.setProperty("--sheen-y", `${clientY - rect.top}px`);
+    });
+  }
 
   return (
     <motion.div
+      ref={cardRef}
+      onPointerMove={handlePointerMove}
       whileHover={shouldReduce || disabled ? undefined : { y: -2 }}
       whileTap={shouldReduce || disabled ? undefined : { scale: 0.985 }}
       transition={EXEC_SPRING}
-      className={`rounded-[var(--radius-lg)] transition-[border-color,box-shadow] duration-150 ${className}`.trim()}
+      className={`rounded-[var(--radius-lg)] ${
+        sheen && !disabled ? "sheen-surface" : ""
+      } ${className}`.trim()}
       {...rest}
     >
       {children}

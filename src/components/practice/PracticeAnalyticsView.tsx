@@ -6,7 +6,7 @@ import {
   motion,
   useReducedMotion,
 } from "framer-motion";
-import { type CSSProperties, useMemo, useState } from "react";
+import { type CSSProperties, useMemo, useState, useSyncExternalStore } from "react";
 import AdSlot from "@/components/AdSlot";
 import FeedbackModal from "@/components/FeedbackModal";
 import MathText from "@/components/MathText";
@@ -16,6 +16,21 @@ import {
   EXEC_SPRING,
 } from "@/components/MotionPrimitives";
 import QuestionDiagram from "@/components/practice/QuestionDiagram";
+import {
+  EMPTY_MISTAKE_CAUSES,
+  MISTAKE_CAUSE_OPTIONS,
+  aggregateMistakeCauses,
+  readMistakeCauses,
+  setQuestionMistakeCause,
+  subscribeMistakeCauses,
+  type MistakeCauseMap,
+  type MistakeRootCause,
+} from "@/lib/practiceStorage";
+import {
+  getQuestionFormulaCue,
+  getQuestionHint,
+} from "@/lib/questionHints";
+import { exportResultCardPng } from "@/lib/resultCardCanvas";
 import { SITE_URL } from "@/lib/siteConfig";
 import {
   computeQuizAnalytics,
@@ -130,11 +145,20 @@ export default function PracticeAnalyticsView({
   const [selectedAttemptId, setSelectedAttemptId] = useState<string>(record.id);
   const [reviewFilter, setReviewFilter] = useState<ReviewFilter>("all");
   const [copiedSummary, setCopiedSummary] = useState<boolean>(false);
+  const [downloadedPng, setDownloadedPng] = useState<boolean>(false);
+  const [isExportingPng, setIsExportingPng] = useState<boolean>(false);
+  const [expandAllSolutions, setExpandAllSolutions] = useState<boolean>(false);
   const [reportedQuestion, setReportedQuestion] = useState<{
     id: string;
     subject: string;
     topic: string;
   } | null>(null);
+
+  const mistakeCauses = useSyncExternalStore<MistakeCauseMap>(
+    subscribeMistakeCauses,
+    readMistakeCauses,
+    () => EMPTY_MISTAKE_CAUSES
+  );
 
   const analytics = useMemo(
     () => computeQuizAnalytics(record, questions),
@@ -152,6 +176,50 @@ export default function PracticeAnalyticsView({
         .filter((d) => d.isAttempted && !d.isCorrect)
         .map((d) => d.questionId),
     [record.details]
+  );
+
+  const missedQuestionIds = useMemo(
+    () =>
+      record.details
+        .filter((d) => !d.isCorrect)
+        .map((d) => d.questionId),
+    [record.details]
+  );
+
+  const trapThresholdSec = Math.max(
+    45,
+    Math.round(analytics.avgTimePerQuestionSec * 1.25)
+  );
+  const fastWinThresholdSec = Math.max(
+    15,
+    Math.min(40, Math.round(analytics.avgTimePerQuestionSec * 0.85))
+  );
+
+  const diagnosticTiming = useMemo(() => {
+    const timeTrapIds = new Set<string>();
+    const fastWinIds = new Set<string>();
+    for (const d of record.details) {
+      if (!d.isCorrect && d.timeSpentSec >= trapThresholdSec) {
+        timeTrapIds.add(d.questionId);
+      } else if (
+        d.isAttempted &&
+        d.isCorrect &&
+        d.timeSpentSec > 0 &&
+        d.timeSpentSec <= fastWinThresholdSec
+      ) {
+        fastWinIds.add(d.questionId);
+      }
+    }
+    return { timeTrapIds, fastWinIds };
+  }, [record.details, trapThresholdSec, fastWinThresholdSec]);
+
+  const attemptCauseSummary = useMemo(
+    () => aggregateMistakeCauses(mistakeCauses, missedQuestionIds),
+    [mistakeCauses, missedQuestionIds]
+  );
+  const totalTaggedInAttempt = attemptCauseSummary.reduce(
+    (sum, item) => sum + item.count,
+    0
   );
 
   // Donut Geometry
@@ -410,6 +478,18 @@ export default function PracticeAnalyticsView({
     }
   }
 
+  async function handleDownloadResultCardPng() {
+    if (isExportingPng) return;
+    setIsExportingPng(true);
+    try {
+      await exportResultCardPng(record, analytics);
+      setDownloadedPng(true);
+      window.setTimeout(() => setDownloadedPng(false), 2200);
+    } finally {
+      setIsExportingPng(false);
+    }
+  }
+
   return (
     <div className="mx-auto w-full max-w-[1800px] px-4 py-8 sm:px-6 sm:py-10 lg:px-10 xl:px-12">
       {/* Header & Top Action Bar */}
@@ -512,6 +592,43 @@ export default function PracticeAnalyticsView({
                 </motion.span>
               )}
             </AnimatePresence>
+          </button>
+
+          <button
+            type="button"
+            id="analytics-download-png-btn"
+            disabled={isExportingPng}
+            onClick={() => {
+              void handleDownloadResultCardPng();
+            }}
+            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${
+              downloadedPng
+                ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                : "border-[var(--color-accent)]/50 bg-[var(--color-accent-light)] text-[var(--color-accent)] hover:bg-[var(--color-accent)] hover:text-white"
+            }`}
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M8 2.5v7.5" />
+              <polyline points="5 7.5 8 10.5 11 7.5" />
+              <path d="M2.5 12v1.5h11V12" />
+            </svg>
+            <span>
+              {isExportingPng
+                ? "Rendering PNG..."
+                : downloadedPng
+                ? "Downloaded PNG ✓"
+                : "Download Result Card (.png)"}
+            </span>
           </button>
 
           <button
@@ -1289,6 +1406,83 @@ export default function PracticeAnalyticsView({
         </section>
       </div>
 
+      {/* Diagnostic Intelligence Strip: Time Traps, Fast Wins & Root Causes */}
+      <section
+        aria-label="Diagnostic intelligence summary"
+        className="mb-6 grid grid-cols-1 gap-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 shadow-[var(--shadow-card)] lg:grid-cols-12"
+      >
+        <div className="space-y-2 lg:col-span-5">
+          <div className="text-xs font-bold tracking-wider text-[var(--color-accent)] uppercase">
+            Diagnostic Intelligence
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="rounded-lg border border-amber-200 bg-amber-50/75 px-3 py-2.5">
+              <div className="text-[0.68rem] font-bold tracking-wide text-amber-900 uppercase">
+                Time Traps (≥ {trapThresholdSec}s + Missed)
+              </div>
+              <div className="mt-0.5 font-mono text-xl font-bold text-amber-950">
+                {diagnosticTiming.timeTrapIds.size}
+              </div>
+            </div>
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50/75 px-3 py-2.5">
+              <div className="text-[0.68rem] font-bold tracking-wide text-emerald-900 uppercase">
+                Fast Wins (≤ {fastWinThresholdSec}s + Correct)
+              </div>
+              <div className="mt-0.5 font-mono text-xl font-bold text-emerald-950">
+                {diagnosticTiming.fastWinIds.size}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-col justify-between lg:col-span-7">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-bold tracking-wider text-[var(--color-text-secondary)] uppercase">
+              Mistake Root-Cause Breakdown
+            </span>
+            <span className="text-xs text-[var(--color-text-muted)]">
+              {totalTaggedInAttempt} of {missedQuestionIds.length} missed tagged
+            </span>
+          </div>
+
+          {totalTaggedInAttempt > 0 ? (
+            <>
+              <div className="flex h-3 w-full overflow-hidden rounded-full bg-[var(--color-bg-muted)]">
+                {attemptCauseSummary.map((item) =>
+                  item.count > 0 ? (
+                    <div
+                      key={item.id}
+                      style={{
+                        width: `${(item.count / totalTaggedInAttempt) * 100}%`,
+                        backgroundColor: item.barHex,
+                      }}
+                      title={`${item.label}: ${item.count}`}
+                    />
+                  ) : null
+                )}
+              </div>
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                {attemptCauseSummary.map((item) => (
+                  <span
+                    key={item.id}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[0.7rem] font-semibold ${item.pillClasses}`}
+                  >
+                    <span>{item.label}:</span>
+                    <span className="font-mono font-bold">{item.count}</span>
+                  </span>
+                ))}
+              </div>
+            </>
+          ) : (
+            <div className="rounded-lg border border-dashed border-[var(--color-border)] bg-[var(--color-bg-base)] px-3.5 py-2.5 text-xs text-[var(--color-text-secondary)]">
+              {missedQuestionIds.length > 0
+                ? "Tag missed questions below (Concept Gap, Formula Forgot, Silly Mistake, Time Pressure) to track your root causes."
+                : "Zero missed questions in this attempt — no mistake causes to log."}
+            </div>
+          )}
+        </div>
+      </section>
+
       {/* Analytics Result Card Ad Slot */}
       <AdSlot
         variant="result-card"
@@ -1307,44 +1501,54 @@ export default function PracticeAnalyticsView({
               Question-by-Question Review
             </h2>
             <p className="mt-0.5 mb-0 text-xs text-[var(--color-text-secondary)]">
-              Inspect your selected responses, time spent, and detailed
-              explanations
+              Inspect pacing flags, tag root causes on missed items, and reveal
+              hints, formulas, and explanations progressively
             </p>
           </div>
 
-          <LayoutGroup id="analytics-review-filters">
-            <div className="flex flex-wrap gap-1.5 print:hidden">
-              {filterPills.map((pill) => {
-                const active = reviewFilter === pill.key;
-                return (
-                  <button
-                    key={pill.key}
-                    type="button"
-                    onClick={() => setReviewFilter(pill.key)}
-                    className={`relative cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
-                      active
-                        ? "border-[var(--color-accent)] text-white"
-                        : "border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
-                    }`}
-                  >
-                    {active && (
-                      <motion.span
-                        layoutId="analytics-review-pill"
-                        transition={
-                          shouldReduce ? { duration: 0 } : EXEC_SPRING
-                        }
-                        aria-hidden="true"
-                        className="absolute inset-0 rounded-full bg-[var(--color-accent)]"
-                      />
-                    )}
-                    <span className="relative z-10">
-                      {pill.label} ({pill.count})
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </LayoutGroup>
+          <div className="flex flex-wrap items-center gap-2 print:hidden">
+            <button
+              type="button"
+              onClick={() => setExpandAllSolutions((v) => !v)}
+              className="cursor-pointer rounded-full border border-[var(--color-border)] bg-[var(--color-bg-base)] px-3 py-1 text-xs font-semibold text-[var(--color-text-secondary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
+            >
+              {expandAllSolutions ? "Collapse Solutions" : "Expand All Solutions"}
+            </button>
+
+            <LayoutGroup id="analytics-review-filters">
+              <div className="flex flex-wrap gap-1.5">
+                {filterPills.map((pill) => {
+                  const active = reviewFilter === pill.key;
+                  return (
+                    <button
+                      key={pill.key}
+                      type="button"
+                      onClick={() => setReviewFilter(pill.key)}
+                      className={`relative cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                        active
+                          ? "border-[var(--color-accent)] text-white"
+                          : "border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="analytics-review-pill"
+                          transition={
+                            shouldReduce ? { duration: 0 } : EXEC_SPRING
+                          }
+                          aria-hidden="true"
+                          className="absolute inset-0 rounded-full bg-[var(--color-accent)]"
+                        />
+                      )}
+                      <span className="relative z-10">
+                        {pill.label} ({pill.count})
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </LayoutGroup>
+          </div>
         </div>
 
         {filteredDetails.length === 0 ? (
@@ -1358,11 +1562,18 @@ export default function PracticeAnalyticsView({
               if (!question) return null;
               return (
                 <ReviewQuestionCard
-                  key={detail.questionId}
+                  key={`${detail.questionId}-${expandAllSolutions ? "open" : "step"}`}
                   question={question}
                   detail={detail}
                   questionNumber={index + 1}
                   isBookmarked={bookmarkedIds.includes(detail.questionId)}
+                  isTimeTrap={diagnosticTiming.timeTrapIds.has(detail.questionId)}
+                  isFastWin={diagnosticTiming.fastWinIds.has(detail.questionId)}
+                  activeRootCause={mistakeCauses[detail.questionId] ?? null}
+                  initialRevealStep={expandAllSolutions ? 3 : 0}
+                  onSelectRootCause={(cause) =>
+                    setQuestionMistakeCause(detail.questionId, cause)
+                  }
                   onToggleBookmark={onToggleBookmark}
                   onReportQuestion={(q) =>
                     setReportedQuestion({
@@ -1399,6 +1610,11 @@ function ReviewQuestionCard({
   detail,
   questionNumber,
   isBookmarked,
+  isTimeTrap,
+  isFastWin,
+  activeRootCause,
+  initialRevealStep,
+  onSelectRootCause,
   onToggleBookmark,
   onReportQuestion,
 }: {
@@ -1406,9 +1622,15 @@ function ReviewQuestionCard({
   detail: QuestionAttemptDetail;
   questionNumber: number;
   isBookmarked: boolean;
+  isTimeTrap: boolean;
+  isFastWin: boolean;
+  activeRootCause: MistakeRootCause | null;
+  initialRevealStep: 0 | 1 | 2 | 3;
+  onSelectRootCause: (cause: MistakeRootCause) => void;
   onToggleBookmark: (questionId: string) => void;
   onReportQuestion: (question: QuizQuestion) => void;
 }) {
+  const [revealStep, setRevealStep] = useState<0 | 1 | 2 | 3>(initialRevealStep);
   const outcomeLabel = !detail.isAttempted
     ? "Unattempted"
     : detail.isCorrect
@@ -1428,7 +1650,10 @@ function ReviewQuestionCard({
   const resolvedExplanation = resolvedQuestion.explanation ?? detail.explanation;
 
   return (
-    <article className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-base)] p-4 sm:p-5 print:break-inside-avoid">
+    <article
+      data-review-question-card={resolvedQuestion.id}
+      className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-base)] p-4 sm:p-5 print:break-inside-avoid"
+    >
       {/* Meta header */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
@@ -1447,6 +1672,22 @@ function ReviewQuestionCard({
           {detail.isMarkedForReview && (
             <span className="rounded border border-violet-200 bg-violet-50 px-2 py-0.5 text-[0.68rem] font-semibold text-violet-700">
               Marked for Review
+            </span>
+          )}
+          {isTimeTrap && (
+            <span
+              data-diagnostic-badge="time-trap"
+              className="rounded border border-amber-300 bg-amber-100 px-2 py-0.5 text-[0.68rem] font-bold text-amber-950"
+            >
+              Time Trap
+            </span>
+          )}
+          {isFastWin && (
+            <span
+              data-diagnostic-badge="fast-win"
+              className="rounded border border-emerald-300 bg-emerald-100 px-2 py-0.5 text-[0.68rem] font-bold text-emerald-900"
+            >
+              Fast Win
             </span>
           )}
         </div>
@@ -1612,9 +1853,105 @@ function ReviewQuestionCard({
         </div>
       </div>
 
-      {/* Explanation */}
+      {/* 1-Click Mistake Root-Cause Tagging on missed questions */}
+      {!detail.isCorrect && (
+        <div className="mb-3 flex flex-wrap items-center gap-1.5 rounded-lg border border-[var(--color-border)] bg-white px-3 py-2 print:hidden">
+          <span className="mr-1 text-[0.7rem] font-bold tracking-wider text-[var(--color-text-muted)] uppercase">
+            Tag Root Cause:
+          </span>
+          {MISTAKE_CAUSE_OPTIONS.map((opt) => {
+            const active = activeRootCause === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                data-root-cause-btn={`${resolvedQuestion.id}:${opt.id}`}
+                aria-pressed={active}
+                onClick={() => onSelectRootCause(opt.id)}
+                className={`cursor-pointer rounded-full border px-2.5 py-0.5 text-[0.7rem] font-semibold transition-colors ${
+                  active
+                    ? opt.pillClasses
+                    : "border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]/50 hover:text-[var(--color-text-primary)]"
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Progressive 3-Step Reveal: Hint -> Formula -> Full Solution */}
+      <div className="space-y-2.5 print:hidden">
+        <div className="flex flex-wrap items-center gap-2">
+          {revealStep === 0 ? (
+            <button
+              type="button"
+              onClick={() => setRevealStep(1)}
+              className="cursor-pointer rounded-lg border border-[var(--color-border)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--color-text-primary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
+            >
+              Step 1: Show Hint →
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => setRevealStep(0)}
+                className="cursor-pointer rounded-lg border border-[var(--color-border)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]"
+              >
+                Hide Explanation
+              </button>
+              {revealStep === 1 && (
+                <button
+                  type="button"
+                  onClick={() => setRevealStep(2)}
+                  className="cursor-pointer rounded-lg border border-[var(--color-accent)]/50 bg-[var(--color-accent-light)] px-3 py-1.5 text-xs font-semibold text-[var(--color-accent)] hover:bg-[var(--color-accent)] hover:text-white"
+                >
+                  Step 2: Reveal Key Formula →
+                </button>
+              )}
+              {revealStep === 2 && resolvedExplanation && (
+                <button
+                  type="button"
+                  onClick={() => setRevealStep(3)}
+                  className="cursor-pointer rounded-lg border border-emerald-400 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-600 hover:text-white"
+                >
+                  Step 3: Full Solution →
+                </button>
+              )}
+            </>
+          )}
+        </div>
+
+        {revealStep >= 1 && (
+          <div className="rounded-lg border border-amber-200 bg-amber-50/75 px-3 py-2 text-xs text-amber-950">
+            <strong className="font-bold uppercase">Step 1 · Hint:</strong>{" "}
+            <MathText text={getQuestionHint(resolvedQuestion)} inline />
+          </div>
+        )}
+
+        {revealStep >= 2 && (
+          <div className="rounded-lg border border-[var(--color-accent)]/35 bg-[var(--color-accent-light)]/35 px-3 py-2 text-xs text-[var(--color-text-primary)]">
+            <div className="mb-1 text-[0.68rem] font-bold tracking-wider text-[var(--color-accent)] uppercase">
+              Step 2 · Key Formula
+            </div>
+            <MathText text={getQuestionFormulaCue(resolvedQuestion)} />
+          </div>
+        )}
+
+        {revealStep >= 3 && resolvedExplanation && (
+          <div className="rounded-lg border border-[var(--color-border)] bg-white p-3 text-xs leading-relaxed text-[var(--color-text-secondary)] sm:text-[0.83rem]">
+            <div className="mb-1 font-semibold text-[var(--color-text-primary)]">
+              Step 3 · Full Solution
+            </div>
+            <MathText text={resolvedExplanation} />
+          </div>
+        )}
+      </div>
+
+      {/* Print-only static explanation fallback */}
       {resolvedExplanation && (
-        <div className="rounded-lg border border-[var(--color-border)] bg-white p-3 text-xs leading-relaxed text-[var(--color-text-secondary)] sm:text-[0.83rem]">
+        <div className="mt-2.5 hidden rounded-lg border border-[var(--color-border)] bg-white p-3 text-xs leading-relaxed text-[var(--color-text-secondary)] print:block">
           <div className="mb-1 font-semibold text-[var(--color-text-primary)]">
             Explanation
           </div>

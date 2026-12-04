@@ -229,6 +229,7 @@ function NavbarContent({ pathname }: NavbarContentProps) {
   const isPyqsActive = isRouteActive(pathname, ["/pyqs"]);
   const isNotesActive = isRouteActive(pathname, ["/resources"]);
   const isFlashcardsActive = isRouteActive(pathname, ["/flashcards"]);
+  const isPinboardActive = isRouteActive(pathname, ["/pinboard"]);
   const isPracticeActive = isRouteActive(pathname, ["/practice"]);
   const isProgressActive = isRouteActive(pathname, ["/progress"]);
   const isToolsActive = isRouteActive(pathname, ["/tools"]);
@@ -340,7 +341,7 @@ function NavbarContent({ pathname }: NavbarContentProps) {
                   href="/flashcards"
                   onClick={handleNavigate}
                   title="Formula Flashcards"
-                  className={`relative rounded-[var(--radius-md)] px-2.5 py-1.5 text-[0.875rem] font-medium whitespace-nowrap no-underline transition-colors duration-150 lg:px-3 ${
+                  className={`relative rounded-[var(--radius-md)] px-2 py-1.5 text-[0.875rem] font-medium whitespace-nowrap no-underline transition-colors duration-150 lg:px-2.5 ${
                     isFlashcardsActive
                       ? "text-[var(--color-text-primary)]"
                       : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]/70 hover:text-[var(--color-text-primary)]"
@@ -355,6 +356,27 @@ function NavbarContent({ pathname }: NavbarContentProps) {
                     />
                   )}
                   <span className="relative z-10">Flashcards</span>
+                </Link>
+
+                <Link
+                  href="/pinboard"
+                  onClick={handleNavigate}
+                  title="Exam-Eve Pinboard"
+                  className={`relative rounded-[var(--radius-md)] px-2 py-1.5 text-[0.875rem] font-medium whitespace-nowrap no-underline transition-colors duration-150 lg:px-2.5 ${
+                    isPinboardActive
+                      ? "text-[var(--color-text-primary)]"
+                      : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]/70 hover:text-[var(--color-text-primary)]"
+                  }`}
+                >
+                  {isPinboardActive && (
+                    <motion.span
+                      layoutId="navbar-active-pill"
+                      transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-[var(--radius-md)] bg-[var(--color-bg-muted)]"
+                    />
+                  )}
+                  <span className="relative z-10">Pinboard</span>
                 </Link>
 
                 <Link
@@ -713,6 +735,13 @@ function NavbarContent({ pathname }: NavbarContentProps) {
                 className="block rounded-[var(--radius-md)] px-2.5 py-1.5 text-sm font-medium text-[var(--color-text-primary)] no-underline hover:bg-[var(--color-bg-muted)]"
               >
                 Flashcards
+              </Link>
+              <Link
+                href="/pinboard"
+                onClick={handleNavigate}
+                className="block rounded-[var(--radius-md)] px-2.5 py-1.5 text-sm font-medium text-[var(--color-text-primary)] no-underline hover:bg-[var(--color-bg-muted)]"
+              >
+                Pinboard
               </Link>
               <Link
                 href="/practice"

@@ -71,6 +71,7 @@ interface PracticeSimulatorInnerProps extends PracticeSimulatorClientProps {
   initialCountParam: string | null;
   initialTimerParam: string | null;
   initialDrillParam: string | null;
+  initialResumeParam: string | null;
 }
 
 const DEFAULT_FILTERS: QuizFilterOptions = {
@@ -282,6 +283,7 @@ function PracticeSimulatorInner({
   initialCountParam,
   initialTimerParam,
   initialDrillParam,
+  initialResumeParam,
 }: PracticeSimulatorInnerProps) {
   const initialSetup = useMemo(
     () =>
@@ -339,9 +341,13 @@ function PracticeSimulatorInner({
   const [examSessionKey, setExamSessionKey] = useState<number>(1);
   const [bookmarkedIds, setBookmarkedIds] = useState<string[]>([]);
   const [mistakeIds, setMistakeIds] = useState<string[]>([]);
+  const [mistakePreviewQuestions, setMistakePreviewQuestions] = useState<
+    QuizQuestion[]
+  >([]);
   const configRef = useRef<QuizSessionConfig>(initialSetup.config);
   const lastAuthUserIdRef = useRef<string | null | undefined>(undefined);
   const autoLaunchedDrillRef = useRef<boolean>(false);
+  const autoResumedDraftRef = useRef<boolean>(false);
 
   const inProgressDraft = useSyncExternalStore<InProgressExamDraft | null>(
     subscribeInProgressExamDraft,
@@ -380,7 +386,40 @@ function PracticeSimulatorInner({
       setAttemptHistory(history);
       setBookmarkedIds(studyState.bookmarkedIds);
       setMistakeIds(studyState.mistakeIds);
+      if (studyState.mistakeIds.length > 0) {
+        const preview = await fetchQuestionsByIds(studyState.mistakeIds);
+        if (!isCancelled?.()) {
+          setMistakePreviewQuestions(preview);
+        }
+      } else {
+        setMistakePreviewQuestions([]);
+      }
       setIsLoading(false);
+
+      if (
+        initialResumeParam === "1" &&
+        !autoResumedDraftRef.current
+      ) {
+        const draft = readInProgressExamDraft();
+        if (draft) {
+          autoResumedDraftRef.current = true;
+          const loaded = await fetchQuestionsByIds(
+            draft.questionIds,
+            draft.attemptId ?? undefined
+          );
+          if (!isCancelled?.() && loaded.length > 0) {
+            saveUiTheme(draft.uiTheme);
+            window.dispatchEvent(new Event(UI_THEME_EVENT));
+            setConfig(draft.config);
+            setActiveExamQuestions(loaded);
+            setActiveAttemptId(draft.attemptId);
+            setActiveExamDraft(draft);
+            setExamSessionKey((k) => k + 1);
+            setStage("exam");
+            return;
+          }
+        }
+      }
 
       if (
         initialSetup.autoDrillCount !== null &&
@@ -417,7 +456,7 @@ function PracticeSimulatorInner({
         setStage("exam");
       }
     },
-    [initialSetup.autoDrillCount]
+    [initialSetup.autoDrillCount, initialResumeParam]
   );
 
   const uiTheme = useSyncExternalStore<QuizUiTheme>(
@@ -768,6 +807,11 @@ function PracticeSimulatorInner({
     setAttemptHistory(freshHistory);
     setBookmarkedIds(studyState.bookmarkedIds);
     setMistakeIds(studyState.mistakeIds);
+    if (studyState.mistakeIds.length > 0) {
+      setMistakePreviewQuestions(await fetchQuestionsByIds(studyState.mistakeIds));
+    } else {
+      setMistakePreviewQuestions([]);
+    }
     setStage("setup");
     scrollPageTop();
   }
@@ -813,6 +857,7 @@ function PracticeSimulatorInner({
             attemptHistory={attemptHistory}
             bookmarkedCount={bookmarkedIds.length}
             mistakeCount={mistakeIds.length}
+            mistakeQuestions={mistakePreviewQuestions}
             dataMode={dataMode}
             isLoading={isLoading}
             inProgressDraft={inProgressDraft}
@@ -880,9 +925,10 @@ function PracticeSimulatorWithSearchParams(props: PracticeSimulatorClientProps) 
   const countParam = searchParams.get("count");
   const timerParam = searchParams.get("timer");
   const drillParam = searchParams.get("drill");
+  const resumeParam = searchParams.get("resume");
   return (
     <PracticeSimulatorInner
-      key={`${subjectParam ?? ""}|${topicParam ?? ""}|${modeParam ?? ""}|${titleParam ?? ""}|${typesParam ?? ""}|${levelsParam ?? ""}|${countParam ?? ""}|${timerParam ?? ""}|${drillParam ?? ""}`}
+      key={`${subjectParam ?? ""}|${topicParam ?? ""}|${modeParam ?? ""}|${titleParam ?? ""}|${typesParam ?? ""}|${levelsParam ?? ""}|${countParam ?? ""}|${timerParam ?? ""}|${drillParam ?? ""}|${resumeParam ?? ""}`}
       {...props}
       initialSubjectParam={subjectParam}
       initialTopicParam={topicParam}
@@ -893,6 +939,7 @@ function PracticeSimulatorWithSearchParams(props: PracticeSimulatorClientProps) 
       initialCountParam={countParam}
       initialTimerParam={timerParam}
       initialDrillParam={drillParam}
+      initialResumeParam={resumeParam}
     />
   );
 }
@@ -914,6 +961,7 @@ export default function PracticeSimulatorClient(
           initialCountParam={null}
           initialTimerParam={null}
           initialDrillParam={null}
+          initialResumeParam={null}
         />
       }
     >

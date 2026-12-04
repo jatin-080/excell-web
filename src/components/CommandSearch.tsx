@@ -16,8 +16,15 @@ import { EXEC_EASE, EXEC_SPRING } from "@/components/MotionPrimitives";
 import { FLASHCARD_SUBJECTS, FLASHCARDS } from "@/data/flashcards";
 import { TOOLS_TRAY_ITEMS } from "@/data/navigation";
 import { SUBJECTS } from "@/data/subjects";
+import { copyTextWithFallback } from "@/lib/clipboard";
+import {
+  evaluateMathExpression,
+  formatCalculatorResult,
+} from "@/lib/mathEval";
+import { readInProgressExamDraft } from "@/lib/practiceStorage";
 
 export type CommandCategory =
+  | "Quick Actions"
   | "Subjects"
   | "PYQ Sets"
   | "Unit Notes"
@@ -35,11 +42,69 @@ export interface CommandItem {
 }
 
 const CATEGORY_ORDER: readonly CommandCategory[] = [
+  "Quick Actions",
   "Subjects",
   "PYQ Sets",
   "Unit Notes",
   "Flashcard Decks",
   "Tools & Calculators",
+];
+
+const QUICK_ACTION_COMMANDS: readonly CommandItem[] = [
+  {
+    id: "cmd-drill",
+    category: "Quick Actions",
+    title: "> drill — Start 10-Min Practice Drill",
+    subtitle: "Launch a 10-question timed drill across core subjects",
+    badge: "Action",
+    href: "/practice?mode=exam&count=10&timer=10&drill=1&title=Quick%2010-Min%20Drill",
+    keywords: "> drill quick practice mock test start",
+  },
+  {
+    id: "cmd-pinboard",
+    category: "Quick Actions",
+    title: "> pinboard — Open Exam-Eve Pinboard",
+    subtitle: "View, reorder, and print your pinned 2-column A4 cheat sheet",
+    badge: "Action",
+    href: "/pinboard",
+    keywords: "> pinboard cheat sheet formulas pinned print",
+  },
+  {
+    id: "cmd-resume",
+    category: "Quick Actions",
+    title: "> resume — Resume In-Progress Session",
+    subtitle: "Jump straight back into your saved Practice / Exam draft",
+    badge: "Action",
+    href: "/practice?resume=1",
+    keywords: "> resume draft continue exam practice",
+  },
+  {
+    id: "cmd-flashcards",
+    category: "Quick Actions",
+    title: "> flashcards — Review Due Leitner Cards",
+    subtitle: "Open today's spaced-repetition formula flashcard queue",
+    badge: "Action",
+    href: "/flashcards?subject=Due+Today",
+    keywords: "> flashcards due leitner review",
+  },
+  {
+    id: "cmd-calculators",
+    category: "Quick Actions",
+    title: "> calculators — Engineering Toolkit",
+    subtitle: "K-Map, Boolean Truth Table, 555 Timer, AC Phasor & 2nd-Order SVGs",
+    badge: "Action",
+    href: "/tools/calculators",
+    keywords: "> calculators boolean kmap 555 ac phasor",
+  },
+  {
+    id: "cmd-progress",
+    category: "Quick Actions",
+    title: "> progress — Topic Weakness Heatmap",
+    subtitle: "Inspect topic accuracy, root causes, and JSON backup",
+    badge: "Action",
+    href: "/progress",
+    keywords: "> progress heatmap analytics backup",
+  },
 ];
 
 function buildCommandIndex(): CommandItem[] {
@@ -194,6 +259,22 @@ function buildCommandIndex(): CommandItem[] {
       keywords: "555 timer astable duty cycle e12 e24 resistor series parallel standard",
     },
     {
+      id: "calc-boolean-truth",
+      title: "Boolean Expression → Truth Table Solver",
+      subtitle: "Parse logic expressions to Truth Table, Canonical SOP & POS",
+      badge: "Logic",
+      href: "/tools/calculators?tab=boolean-truth",
+      keywords: "boolean expression truth table sop pos minterms maxterms and or not xor",
+    },
+    {
+      id: "tool-pinboard",
+      title: "Exam-Eve Pinboard (Cheat Sheet Builder)",
+      subtitle: "Personal pinned formulas ready for 2-column A4 printing",
+      badge: "Pinboard",
+      href: "/pinboard",
+      keywords: "pinboard cheat sheet pinned formulas print a4",
+    },
+    {
       id: "tool-practice-sim",
       title: "CBT Practice & Mock Test Simulator",
       subtitle: "Timed exam mode, scientific calculator & analytics",
@@ -268,6 +349,7 @@ export function CommandSearchProvider({ children }: { children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
+  const [copiedMath, setCopiedMath] = useState(false);
 
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -334,12 +416,55 @@ export function CommandSearchProvider({ children }: { children: ReactNode }) {
     return () => window.cancelAnimationFrame(raf);
   }, [isOpen]);
 
+  const inlineMathResult = useMemo(() => {
+    const trimmed = query.trim();
+    if (!trimmed.startsWith("=")) return null;
+    const expr = trimmed.slice(1).trim();
+    if (!expr) {
+      return {
+        expr: "",
+        ok: false as const,
+        value: "",
+        hint: "Type a math expression after = (e.g. = 220 * 4.7 / 12)",
+      };
+    }
+    try {
+      const val = evaluateMathExpression(expr, "DEG");
+      return {
+        expr,
+        ok: true as const,
+        value: formatCalculatorResult(val),
+        hint: "Press Enter or click to copy result",
+      };
+    } catch (err) {
+      return {
+        expr,
+        ok: false as const,
+        value: "",
+        hint: err instanceof Error ? err.message : "Invalid math expression",
+      };
+    }
+  }, [query]);
+
   const filteredResults = useMemo(() => {
     const q = query.trim().toLowerCase();
+    if (q.startsWith("=")) {
+      return [];
+    }
+    if (q.startsWith(">")) {
+      const cmdTerm = q.slice(1).trim();
+      if (!cmdTerm) return [...QUICK_ACTION_COMMANDS];
+      const parts = cmdTerm.split(/\s+/).filter(Boolean);
+      return QUICK_ACTION_COMMANDS.filter((cmd) => {
+        const hay = `${cmd.title} ${cmd.subtitle} ${cmd.keywords}`.toLowerCase();
+        return parts.every((p) => hay.includes(p));
+      });
+    }
     if (!q) {
       // Curated starter selection (up to 3 per category) when empty
       const starter: CommandItem[] = [];
       for (const cat of CATEGORY_ORDER) {
+        if (cat === "Quick Actions") continue;
         starter.push(
           ...ALL_COMMAND_ITEMS.filter((i) => i.category === cat).slice(0, 3)
         );
@@ -386,10 +511,24 @@ export function CommandSearchProvider({ children }: { children: ReactNode }) {
   const navigateToItem = useCallback(
     (item: CommandItem) => {
       setIsOpen(false);
+      if (item.id === "cmd-resume") {
+        const hasDraft = Boolean(readInProgressExamDraft());
+        router.push(hasDraft ? "/practice?resume=1" : "/practice");
+        return;
+      }
       router.push(item.href);
     },
     [router]
   );
+
+  const handleCopyInlineMath = useCallback((value: string) => {
+    if (!value) return;
+    void copyTextWithFallback(value).then((ok) => {
+      if (!ok) return;
+      setCopiedMath(true);
+      window.setTimeout(() => setCopiedMath(false), 1600);
+    });
+  }, []);
 
   // Scroll highlighted option into view
   useEffect(() => {
@@ -408,6 +547,12 @@ export function CommandSearchProvider({ children }: { children: ReactNode }) {
     if (event.key === "Escape") {
       event.preventDefault();
       closeSearch();
+      return;
+    }
+
+    if (inlineMathResult?.ok && event.key === "Enter") {
+      event.preventDefault();
+      handleCopyInlineMath(inlineMathResult.value);
       return;
     }
 
@@ -520,8 +665,9 @@ export function CommandSearchProvider({ children }: { children: ReactNode }) {
                   onChange={(e) => {
                     setQuery(e.target.value);
                     setActiveIndex(0);
+                    setCopiedMath(false);
                   }}
-                  placeholder="Search subjects, PYQ sets, unit notes, flashcards, or calculators..."
+                  placeholder="Search subjects, notes, = math (e.g. = 220*4.7/12), or > commands..."
                   autoComplete="off"
                   spellCheck={false}
                   className="min-w-0 flex-1 border-0 bg-transparent text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:outline-none sm:text-[0.95rem]"
@@ -545,7 +691,50 @@ export function CommandSearchProvider({ children }: { children: ReactNode }) {
                 aria-label="Search results"
                 className="flex-1 overflow-y-auto p-2.5 sm:p-3"
               >
-                {groupedResults.length === 0 ? (
+                {inlineMathResult ? (
+                  <div
+                    data-command-math-card="true"
+                    className="rounded-xl border border-[var(--color-accent)]/40 bg-[var(--color-accent-light)]/35 p-4"
+                  >
+                    <div className="mb-1 flex items-center justify-between gap-2">
+                      <span className="text-[0.68rem] font-bold tracking-wider text-[var(--color-accent)] uppercase">
+                        Inline Math Evaluator
+                      </span>
+                      <span className="font-mono text-[0.68rem] text-[var(--color-text-muted)]">
+                        DEG mode · sin, cos, sqrt, log, pi
+                      </span>
+                    </div>
+
+                    {inlineMathResult.ok ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleCopyInlineMath(inlineMathResult.value)
+                        }
+                        className="mt-1 flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-4 py-3 text-left transition-colors hover:border-[var(--color-accent)]"
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate font-mono text-xs text-[var(--color-text-secondary)]">
+                            {inlineMathResult.expr} =
+                          </div>
+                          <div
+                            data-command-math-value="true"
+                            className="mt-0.5 font-mono text-2xl font-bold text-[var(--color-text-primary)]"
+                          >
+                            {inlineMathResult.value}
+                          </div>
+                        </div>
+                        <span className="shrink-0 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-base)] px-2.5 py-1 text-xs font-semibold text-[var(--color-accent)]">
+                          {copiedMath ? "Copied ✓" : "Copy (Enter)"}
+                        </span>
+                      </button>
+                    ) : (
+                      <div className="mt-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3.5 py-2.5 text-xs text-[var(--color-text-secondary)]">
+                        {inlineMathResult.hint}
+                      </div>
+                    )}
+                  </div>
+                ) : groupedResults.length === 0 ? (
                   <div className="py-10 text-center">
                     <p className="m-0 text-sm font-medium text-[var(--color-text-primary)]">
                       No matching study resources found for &ldquo;{query}&rdquo;
@@ -626,6 +815,18 @@ export function CommandSearchProvider({ children }: { children: ReactNode }) {
                       Enter
                     </kbd>{" "}
                     Open
+                  </span>
+                  <span>
+                    <kbd className="rounded border border-[var(--color-border)] bg-white px-1.5 py-0.5 font-mono">
+                      =
+                    </kbd>{" "}
+                    Math
+                  </span>
+                  <span>
+                    <kbd className="rounded border border-[var(--color-border)] bg-white px-1.5 py-0.5 font-mono">
+                      &gt;
+                    </kbd>{" "}
+                    Actions
                   </span>
                   <span>
                     <kbd className="rounded border border-[var(--color-border)] bg-white px-1.5 py-0.5 font-mono">

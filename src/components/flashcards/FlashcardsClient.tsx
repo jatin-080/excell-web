@@ -18,6 +18,7 @@ import {
 } from "react";
 import MathText from "@/components/MathText";
 import { EXEC_EASE, EXEC_SPRING } from "@/components/MotionPrimitives";
+import PinToggleButton from "@/components/PinToggleButton";
 import {
   copyTextWithFallback,
   normalizeFormulaForCopy,
@@ -38,11 +39,13 @@ import {
   readFlashcardDailyReview,
   readFlashcardProgress,
   recordCardRating,
+  recordLeitnerBoxRating,
   subscribeFlashcardDailyReview,
   subscribeFlashcardMastery,
   type FlashcardDailyReview,
   type FlashcardMasteryStatus,
   type FlashcardProgressMap,
+  type LeitnerBox,
 } from "@/lib/flashcardStorage";
 
 type SubjectFilter = "All" | "Due Today" | FlashcardSubject | "Review Queue";
@@ -184,7 +187,22 @@ function FlashcardsInner({ initialSubject }: { initialSubject: SubjectFilter }) 
     setIsFlipped((prev) => !prev);
   }, [activeCard]);
 
-  // Keyboard shortcuts: Space to flip, ArrowLeft/ArrowRight to navigate
+  const handleSelectBoxRating = useCallback(
+    (box: LeitnerBox) => {
+      if (!activeCard) return;
+      recordLeitnerBoxRating(activeCard.id, box);
+      if (filteredDeck.length > 1) {
+        setSlideDirection(1);
+        setCurrentIndex((idx) =>
+          idx >= filteredDeck.length - 1 ? 0 : idx + 1
+        );
+        setIsFlipped(false);
+      }
+    },
+    [activeCard, filteredDeck.length]
+  );
+
+  // Keyboard shortcuts: Space to flip, ArrowLeft/ArrowRight to navigate, 1-4 Leitner rating
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -218,6 +236,12 @@ function FlashcardsInner({ initialSubject }: { initialSubject: SubjectFilter }) 
         return;
       }
 
+      if (event.key === "1" || event.key === "2" || event.key === "3" || event.key === "4") {
+        event.preventDefault();
+        handleSelectBoxRating(Number(event.key) as LeitnerBox);
+        return;
+      }
+
       if (event.key === "ArrowLeft") {
         event.preventDefault();
         goToPrev();
@@ -234,7 +258,7 @@ function FlashcardsInner({ initialSubject }: { initialSubject: SubjectFilter }) 
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [toggleFlip, goToPrev, goToNext]);
+  }, [toggleFlip, goToPrev, goToNext, handleSelectBoxRating]);
 
   function handleSelectFilter(filter: SubjectFilter) {
     setSubjectFilter(filter);
@@ -560,14 +584,18 @@ function FlashcardsInner({ initialSubject }: { initialSubject: SubjectFilter }) 
               <kbd className="rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-1.5 py-0.5 font-mono">
                 Space
               </kbd>{" "}
-              to flip ·{" "}
+              flip ·{" "}
+              <kbd className="rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-1.5 py-0.5 font-mono">
+                1–4
+              </kbd>{" "}
+              Leitner ·{" "}
               <kbd className="rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-1.5 py-0.5 font-mono">
                 ←
               </kbd>{" "}
               <kbd className="rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-1.5 py-0.5 font-mono">
                 →
               </kbd>{" "}
-              to navigate
+              nav
             </span>
           </div>
 
@@ -725,13 +753,45 @@ function FlashcardsInner({ initialSubject }: { initialSubject: SubjectFilter }) 
                   ? "Copied ✓"
                   : "Copy Formula"}
               </button>
+              <PinToggleButton
+                id={`pin-fc-${activeCard.id}`}
+                sourceType="flashcard"
+                subject={activeCard.subject}
+                title={activeCard.topic}
+                content={activeCard.formulaRule}
+                note={activeCard.quickNote}
+                href={`/flashcards?subject=${encodeURIComponent(activeCard.subject)}`}
+              />
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <div className="mr-1 hidden items-center gap-1 sm:flex" aria-label="Leitner box shortcuts 1 to 4">
+                {(
+                  [
+                    { box: 1, label: "1·Today" },
+                    { box: 2, label: "2·2d" },
+                    { box: 3, label: "3·5d" },
+                    { box: 4, label: "4·14d" },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.box}
+                    type="button"
+                    onClick={() => handleSelectBoxRating(item.box)}
+                    className={`cursor-pointer rounded border px-2 py-1.5 font-mono text-[0.68rem] font-semibold transition-colors ${
+                      currentEntry?.box === item.box
+                        ? "border-[var(--color-accent)] bg-[var(--color-accent-light)] text-[var(--color-accent)]"
+                        : "border-[var(--color-border)] bg-[var(--color-bg-surface)] text-[var(--color-text-muted)] hover:border-[var(--color-accent)]/50 hover:text-[var(--color-text-primary)]"
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
               <button
                 type="button"
                 onClick={() => handleMarkMastery("review_again")}
-                className={`flex-1 cursor-pointer rounded-lg border px-4 py-2 text-xs font-semibold transition-colors sm:flex-none ${
+                className={`flex-1 cursor-pointer rounded-lg border px-3.5 py-2 text-xs font-semibold transition-colors sm:flex-none ${
                   currentMastery === "review_again"
                     ? "border-amber-600 bg-amber-600 text-white"
                     : "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
@@ -742,7 +802,7 @@ function FlashcardsInner({ initialSubject }: { initialSubject: SubjectFilter }) 
               <button
                 type="button"
                 onClick={() => handleMarkMastery("got_it")}
-                className={`flex-1 cursor-pointer rounded-lg border px-4 py-2 text-xs font-semibold transition-colors sm:flex-none ${
+                className={`flex-1 cursor-pointer rounded-lg border px-3.5 py-2 text-xs font-semibold transition-colors sm:flex-none ${
                   currentMastery === "got_it"
                     ? "border-emerald-600 bg-emerald-600 text-white"
                     : "border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100"
@@ -792,8 +852,13 @@ function FlashcardsInner({ initialSubject }: { initialSubject: SubjectFilter }) 
 
 function resolveInitialSubject(raw: string | null): SubjectFilter {
   if (!raw) return "All";
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === "due today" || normalized === "due") return "Due Today";
+  if (normalized === "review queue" || normalized === "review") {
+    return "Review Queue";
+  }
   const matched = FLASHCARD_SUBJECTS.find(
-    (s) => s.toLowerCase() === raw.trim().toLowerCase()
+    (s) => s.toLowerCase() === normalized
   );
   return matched ?? "All";
 }

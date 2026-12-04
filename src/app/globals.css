@@ -75,10 +75,83 @@ body {
   border-radius: var(--radius-sm);
 }
 
-/* Transition defaults */
+/* Transition defaults (GPU-composited + subtle color shifts) */
 a,
 button {
-  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease, opacity 150ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+button:not(:disabled):active {
+  transform: scale(0.985);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button:not(:disabled):active {
+    transform: none;
+  }
+}
+
+/* Cursor-tracked hairline border & ambient sheen on desktop fine pointers */
+.sheen-surface {
+  position: relative;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sheen-surface::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    background: radial-gradient(
+      260px circle at var(--sheen-x, 50%) var(--sheen-y, 50%),
+      rgba(59, 95, 148, 0.14),
+      rgba(42, 122, 120, 0.05) 40%,
+      transparent 72%
+    );
+    transition: opacity 180ms ease;
+    -webkit-mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    padding: 1px;
+  }
+
+  .sheen-surface:hover::after {
+    opacity: 1;
+  }
+}
+
+/* Reader Paper Tint Modes (White / Warm Sepia / Dim Night) */
+.reader-paper-sepia {
+  --color-bg-base: #f7f1e3;
+  --color-bg-surface: #fcf8ee;
+  --color-bg-muted: #efe6d3;
+  --color-text-primary: #2b2419;
+  --color-text-secondary: #584c3a;
+  --color-text-muted: #6e604b;
+  --color-border: #e3d6bc;
+  --color-accent: #36598a;
+  --color-accent-light: #e5ecf4;
+}
+
+.reader-paper-night {
+  --color-bg-base: #141821;
+  --color-bg-surface: #1b212e;
+  --color-bg-muted: #222938;
+  --color-text-primary: #e6e9ef;
+  --color-text-secondary: #b6bfce;
+  --color-text-muted: #8f9bb0;
+  --color-border: #2c3547;
+  --color-accent: #7da3d9;
+  --color-accent-hover: #97b8e6;
+  --color-accent-light: rgba(125, 163, 217, 0.16);
+}
+
+.reader-paper-night .katex {
+  color: #edf1f7;
 }
 
 /* Graduated top-anchored frosted backdrop blur over scrolled page below */

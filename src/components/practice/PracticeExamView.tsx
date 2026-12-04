@@ -14,7 +14,7 @@ import {
   type InProgressExamDraft,
   writeInProgressExamDraft,
 } from "@/lib/practiceStorage";
-import { getQuestionHint } from "@/lib/questionHints";
+import { getQuestionFormulaCue, getQuestionHint } from "@/lib/questionHints";
 import {
   formatCorrectAnswerDisplay,
   formatDuration,
@@ -190,12 +190,9 @@ export default function PracticeExamView({
   const [elapsedSec, setElapsedSec] = useState<number>(() =>
     initialDraft ? Math.max(0, Math.round(initialDraft.elapsedSec)) : 0
   );
-  const [revealedAnswers, setRevealedAnswers] = useState<
-    Record<string, boolean>
+  const [revealStepMap, setRevealStepMap] = useState<
+    Record<string, 0 | 1 | 2 | 3>
   >({});
-  const [revealedHints, setRevealedHints] = useState<Record<string, boolean>>(
-    {}
-  );
   const [calculatorOpen, setCalculatorOpen] = useState<boolean>(false);
   const [scratchpadOpen, setScratchpadOpen] = useState<boolean>(false);
   const [scratchpadNotes, setScratchpadNotes] = useState<string>(
@@ -718,8 +715,9 @@ export default function PracticeExamView({
   const currentQTimeSec = timeSpentMap[activeQuestion.id] ?? 0;
   const canRevealInline =
     config.mode === "practice" && activeQuestion.correctAnswer !== undefined;
-  const isAnswerRevealed =
-    canRevealInline && Boolean(revealedAnswers[activeQuestion.id]);
+  const currentRevealStep: 0 | 1 | 2 | 3 =
+    config.mode === "practice" ? revealStepMap[activeQuestion.id] ?? 0 : 0;
+  const isAnswerRevealed = canRevealInline && currentRevealStep === 3;
 
   const livePreviewScore = isAnswerRevealed
     ? scoreQuestionAttempt(
@@ -866,10 +864,22 @@ export default function PracticeExamView({
     setStatusMap((prev) => ({ ...prev, [qId]: "not_answered" }));
   }
 
-  function handleToggleShowAnswer() {
-    if (!canRevealInline) return;
+  function handleAdvanceRevealStep() {
+    if (config.mode !== "practice") return;
     const qId = activeQuestion.id;
-    setRevealedAnswers((prev) => ({ ...prev, [qId]: !prev[qId] }));
+    setRevealStepMap((prev) => {
+      const cur = prev[qId] ?? 0;
+      const maxStep: 0 | 1 | 2 | 3 = canRevealInline ? 3 : 2;
+      const next: 0 | 1 | 2 | 3 =
+        cur >= maxStep ? 0 : ((cur + 1) as 0 | 1 | 2 | 3);
+      return { ...prev, [qId]: next };
+    });
+  }
+
+  function handleSetRevealStep(step: 0 | 1 | 2 | 3) {
+    if (config.mode !== "practice") return;
+    const qId = activeQuestion.id;
+    setRevealStepMap((prev) => ({ ...prev, [qId]: step }));
   }
 
   async function handleConfirmSubmit() {
@@ -1749,41 +1759,72 @@ export default function PracticeExamView({
                 </div>
               )}
 
-              {/* Practice Mode Conceptual Hint (Strictly Practice Mode Only) */}
+              {/* Practice Mode Progressive 3-Step Reveal: Hint -> Formula -> Solution */}
               {config.mode === "practice" && (
-                <div className="mt-3.5">
-                  <button
-                    type="button"
-                    aria-expanded={Boolean(revealedHints[activeQuestion.id])}
-                    onClick={() =>
-                      setRevealedHints((prev) => ({
-                        ...prev,
-                        [activeQuestion.id]: !prev[activeQuestion.id],
-                      }))
-                    }
-                    className={`inline-flex cursor-pointer items-center gap-1.5 px-2.5 py-1 text-xs font-semibold transition-colors ${
-                      isTcs
-                        ? "rounded border border-[#cbd5e1] bg-[#f8fafc] text-[#1e3a8a] hover:bg-[#e2e8f0]"
-                        : "rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]/60 hover:text-[var(--color-accent)]"
-                    }`}
-                  >
-                    <span>
-                      {revealedHints[activeQuestion.id]
-                        ? "Hide Hint"
-                        : "Show Hint"}
-                    </span>
-                  </button>
+                <div className="mt-3.5 space-y-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      data-reveal-step-btn="true"
+                      onClick={() =>
+                        handleSetRevealStep(
+                          currentRevealStep >= 1 ? 0 : 1
+                        )
+                      }
+                      className={`inline-flex cursor-pointer items-center gap-1.5 px-2.5 py-1 text-xs font-semibold transition-colors ${
+                        isTcs
+                          ? "rounded border border-[#cbd5e1] bg-[#f8fafc] text-[#1e3a8a] hover:bg-[#e2e8f0]"
+                          : currentRevealStep >= 1
+                          ? "rounded-lg border border-amber-300 bg-amber-50 text-amber-900"
+                          : "rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]/60 hover:text-[var(--color-accent)]"
+                      }`}
+                    >
+                      <span>
+                        {currentRevealStep >= 1
+                          ? "Hide Study Cues"
+                          : "Step 1: Show Hint"}
+                      </span>
+                    </button>
 
-                  {revealedHints[activeQuestion.id] && (
+                    {currentRevealStep === 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleSetRevealStep(2)}
+                        className={`inline-flex cursor-pointer items-center gap-1.5 px-2.5 py-1 text-xs font-semibold transition-colors ${
+                          isTcs
+                            ? "rounded border border-[#0284c7] bg-[#e0f2fe] text-[#0369a1]"
+                            : "rounded-lg border border-[var(--color-accent)]/50 bg-[var(--color-accent-light)] text-[var(--color-accent)] hover:bg-[var(--color-accent)] hover:text-white"
+                        }`}
+                      >
+                        Step 2: Reveal Key Formula →
+                      </button>
+                    )}
+
+                    {currentRevealStep === 2 && canRevealInline && (
+                      <button
+                        type="button"
+                        onClick={() => handleSetRevealStep(3)}
+                        className={`inline-flex cursor-pointer items-center gap-1.5 px-2.5 py-1 text-xs font-semibold transition-colors ${
+                          isTcs
+                            ? "rounded border border-[#198754] bg-[#dcfce7] text-[#166534]"
+                            : "rounded-lg border border-emerald-400 bg-emerald-50 text-emerald-800 hover:bg-emerald-600 hover:text-white"
+                        }`}
+                      >
+                        Step 3: Full Solution →
+                      </button>
+                    )}
+                  </div>
+
+                  {currentRevealStep >= 1 && (
                     <div
-                      className={`mt-2 rounded-lg border px-3.5 py-2.5 text-xs ${
+                      className={`rounded-lg border px-3.5 py-2.5 text-xs ${
                         isTcs
                           ? "border-[#bfdbfe] bg-[#eff6ff] text-[#1e3a8a]"
                           : "border-amber-200 bg-amber-50/75 text-amber-950"
                       }`}
                     >
                       <span className="mr-1.5 font-bold uppercase">
-                        Conceptual Hint:
+                        Step 1 · Conceptual Hint:
                       </span>
                       <MathText
                         text={getQuestionHint(activeQuestion)}
@@ -1792,13 +1833,28 @@ export default function PracticeExamView({
                       />
                     </div>
                   )}
+
+                  {currentRevealStep >= 2 && (
+                    <div
+                      className={`rounded-lg border px-3.5 py-2.5 text-xs ${
+                        isTcs
+                          ? "border-[#93c5fd] bg-white text-[#0f172a]"
+                          : "border-[var(--color-accent)]/35 bg-[var(--color-accent-light)]/40 text-[var(--color-text-primary)]"
+                      }`}
+                    >
+                      <div className="mb-1 text-[0.68rem] font-bold tracking-wider text-[var(--color-accent)] uppercase">
+                        Step 2 · Key Formula
+                      </div>
+                      <MathText text={getQuestionFormulaCue(activeQuestion)} />
+                    </div>
+                  )}
                 </div>
               )}
 
-              {/* Practice Mode Inline Answer & Explanation */}
+              {/* Practice Mode Step 3: Full Answer & Explanation */}
               {isAnswerRevealed && livePreviewScore && (
                 <div
-                  className={`mt-3.5 rounded-lg border p-3.5 ${
+                  className={`mt-3 rounded-lg border p-3.5 ${
                     !livePreviewScore.isAttempted
                       ? "border-slate-300 bg-slate-50"
                       : livePreviewScore.isCorrect
@@ -1817,10 +1873,10 @@ export default function PracticeExamView({
                       }`}
                     >
                       {!livePreviewScore.isAttempted
-                        ? "Solution Revealed (No response selected)"
+                        ? "Step 3 · Full Solution (No response selected)"
                         : livePreviewScore.isCorrect
-                        ? "✓ Correct Response"
-                        : "✕ Incorrect Response"}
+                        ? "✓ Step 3 · Correct Response"
+                        : "✕ Step 3 · Incorrect Response"}
                     </span>
                     <span className="text-xs font-semibold text-slate-800">
                       Correct Answer:{" "}
@@ -1926,14 +1982,20 @@ export default function PracticeExamView({
               {canRevealInline ? (
                 <button
                   type="button"
-                  onClick={handleToggleShowAnswer}
+                  onClick={handleAdvanceRevealStep}
                   className={`cursor-pointer px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap lg:px-2 lg:text-[0.72rem] xl:px-2.5 xl:text-xs ${
                     isTcs
                       ? "rounded border border-[#0284c7] bg-[#e0f2fe] text-[#0369a1] hover:bg-[#bae6fd]"
                       : "rounded-lg border border-[var(--color-accent)] bg-[var(--color-accent-light)] text-[var(--color-accent)] hover:bg-[var(--color-accent)] hover:text-white"
                   }`}
                 >
-                  {isAnswerRevealed ? "Hide Answer" : "Show Answer"}
+                  {currentRevealStep === 0
+                    ? "Step 1: Hint"
+                    : currentRevealStep === 1
+                    ? "Step 2: Formula"
+                    : currentRevealStep === 2
+                    ? "Step 3: Solution"
+                    : "Hide Solution"}
                 </button>
               ) : (
                 config.mode === "practice" && (

@@ -281,6 +281,31 @@ export function recordCardRating(
   return nextMap;
 }
 
+export function recordLeitnerBoxRating(
+  cardId: string,
+  box: LeitnerBox
+): FlashcardProgressMap {
+  const current = readFlashcardProgress();
+  const today = getTodayDateString();
+  const status: FlashcardMasteryStatus =
+    box === 1 ? "review_again" : "got_it";
+  const intervalDays = intervalForBox(box);
+  const nextMap: FlashcardProgressMap = {
+    ...current,
+    [cardId]: {
+      status,
+      box,
+      intervalDays,
+      nextDueAt: addDaysToYmd(today, intervalDays),
+      updatedAt: new Date().toISOString(),
+    },
+  };
+
+  writeFlashcardProgress(nextMap);
+  incrementDailyReviewCount();
+  return nextMap;
+}
+
 export function clearFlashcardMastery(): void {
   if (!isBrowser()) return;
   try {

@@ -1,10 +1,19 @@
 "use client";
 
 import { LayoutGroup, motion, useReducedMotion } from "framer-motion";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import AdSlot from "@/components/AdSlot";
+import MathText from "@/components/MathText";
 import { EXEC_SPRING } from "@/components/MotionPrimitives";
-import type { InProgressExamDraft } from "@/lib/practiceStorage";
+import {
+  EMPTY_MISTAKE_CAUSES,
+  MISTAKE_CAUSE_OPTIONS,
+  readMistakeCauses,
+  setQuestionMistakeCause,
+  subscribeMistakeCauses,
+  type InProgressExamDraft,
+  type MistakeCauseMap,
+} from "@/lib/practiceStorage";
 import { formatDuration } from "@/services/quizService";
 import type {
   QuestionType,
@@ -14,6 +23,7 @@ import type {
   QuizLevel,
   QuizLevelFilter,
   QuizMode,
+  QuizQuestion,
   QuizSessionConfig,
   QuizUiTheme,
 } from "@/types/quiz";
@@ -30,6 +40,7 @@ export interface PracticeSetupViewProps {
   attemptHistory: QuizAttemptRecord[];
   bookmarkedCount: number;
   mistakeCount: number;
+  mistakeQuestions?: QuizQuestion[];
   dataMode?: "supabase" | "local";
   isLoading: boolean;
   inProgressDraft?: InProgressExamDraft | null;
@@ -74,6 +85,7 @@ export default function PracticeSetupView({
   attemptHistory,
   bookmarkedCount,
   mistakeCount,
+  mistakeQuestions = [],
   dataMode = "local",
   isLoading,
   inProgressDraft = null,
@@ -104,6 +116,13 @@ export default function PracticeSetupView({
     null
   );
   const [linkCopied, setLinkCopied] = useState<boolean>(false);
+  const [mistakeTagDrawerOpen, setMistakeTagDrawerOpen] = useState<boolean>(false);
+
+  const mistakeCauses = useSyncExternalStore<MistakeCauseMap>(
+    subscribeMistakeCauses,
+    readMistakeCauses,
+    () => EMPTY_MISTAKE_CAUSES
+  );
 
   const allSubjectsSelected =
     filters.subjects.length > 0 &&
@@ -1099,16 +1118,79 @@ export default function PracticeSetupView({
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  disabled={mistakeCount === 0 || isLoading}
-                  onClick={onStartMistakeNotebook}
-                  className="w-full cursor-pointer rounded-lg border border-rose-300 bg-[var(--color-bg-surface)] px-3.5 py-2 text-xs font-semibold text-rose-700 transition-colors duration-150 hover:bg-rose-50 disabled:cursor-not-allowed disabled:border-[var(--color-border)] disabled:bg-[var(--color-bg-muted)] disabled:text-[var(--color-text-muted)]"
-                >
-                  Mistake Notebook — Retry Wrong ({mistakeCount})
-                </button>
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    disabled={mistakeCount === 0 || isLoading}
+                    onClick={onStartMistakeNotebook}
+                    className="w-full cursor-pointer rounded-lg border border-rose-300 bg-[var(--color-bg-surface)] px-3.5 py-2 text-xs font-semibold text-rose-700 transition-colors duration-150 hover:bg-rose-50 disabled:cursor-not-allowed disabled:border-[var(--color-border)] disabled:bg-[var(--color-bg-muted)] disabled:text-[var(--color-text-muted)]"
+                  >
+                    Mistake Notebook — Retry Wrong ({mistakeCount})
+                  </button>
+                  {mistakeQuestions.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setMistakeTagDrawerOpen((v) => !v)}
+                      className="w-full cursor-pointer rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 py-1.5 text-[0.72rem] font-semibold text-[var(--color-text-secondary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
+                    >
+                      {mistakeTagDrawerOpen
+                        ? "Hide Root-Cause Tagger"
+                        : `Tag Root Causes (${mistakeQuestions.length})`}
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
+
+            {/* Inline Mistake Notebook 1-Click Root-Cause Tagger */}
+            {mistakeTagDrawerOpen && mistakeQuestions.length > 0 && (
+              <div className="mt-4 space-y-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-base)] p-3.5">
+                <div className="text-xs font-bold tracking-wider text-[var(--color-text-secondary)] uppercase">
+                  Mistake Notebook — 1-Click Root-Cause Tagging
+                </div>
+                {mistakeQuestions.map((mq) => {
+                  const activeCause = mistakeCauses[mq.id] ?? null;
+                  return (
+                    <div
+                      key={mq.id}
+                      className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3"
+                    >
+                      <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-[0.7rem]">
+                        <span className="rounded bg-[var(--color-accent-light)] px-1.5 py-0.5 font-semibold text-[var(--color-accent)]">
+                          {mq.subject}
+                        </span>
+                        <span className="font-medium text-[var(--color-text-secondary)]">
+                          {mq.topic}
+                        </span>
+                      </div>
+                      <div className="mb-2 text-xs text-[var(--color-text-primary)]">
+                        <MathText text={mq.prompt} inline />
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {MISTAKE_CAUSE_OPTIONS.map((opt) => {
+                          const isSelected = activeCause === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              aria-pressed={isSelected}
+                              onClick={() => setQuestionMistakeCause(mq.id, opt.id)}
+                              className={`cursor-pointer rounded-full border px-2.5 py-0.5 text-[0.68rem] font-semibold transition-colors ${
+                                isSelected
+                                  ? opt.pillClasses
+                                  : "border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]/50"
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </section>
         </div>
 

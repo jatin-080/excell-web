@@ -2,7 +2,7 @@
 
 import { LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent } from "react";
 import {
   AnimatedNumber,
   EXEC_SPRING,
@@ -11,13 +11,18 @@ import {
   TactileCard,
 } from "@/components/MotionPrimitives";
 import {
+  EMPTY_MISTAKE_CAUSES,
+  aggregateMistakeCauses,
   aggregateTopicHeatmap,
   mergeAttemptTopicSummaries,
   readAttemptTopicSummaries,
+  readMistakeCauses,
+  subscribeMistakeCauses,
   writeAttemptTopicSummaries,
   type AggregatedTopicCell,
   type AttemptTopicSummary,
   type HeatmapBand,
+  type MistakeCauseMap,
 } from "@/lib/practiceStorage";
 import {
   downloadStudyBackupJson,
@@ -103,6 +108,21 @@ export default function ProgressHeatmapClient() {
   } | null>(null);
 
   const canonicalCatalog = useMemo(() => getCanonicalTopicsBySubject(), []);
+
+  const mistakeCauses = useSyncExternalStore<MistakeCauseMap>(
+    subscribeMistakeCauses,
+    readMistakeCauses,
+    () => EMPTY_MISTAKE_CAUSES
+  );
+
+  const rootCauseBreakdown = useMemo(
+    () => aggregateMistakeCauses(mistakeCauses),
+    [mistakeCauses]
+  );
+  const totalTaggedMistakes = rootCauseBreakdown.reduce(
+    (sum, item) => sum + item.count,
+    0
+  );
 
   useEffect(() => {
     let active = true;
@@ -448,6 +468,91 @@ export default function ProgressHeatmapClient() {
               </Link>
             </section>
           )}
+
+          {/* Mistake Root-Cause Breakdown Card */}
+          <section
+            aria-label="Mistake root-cause breakdown"
+            data-progress-root-causes="true"
+            className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)] sm:p-5"
+          >
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="m-0 text-base font-semibold text-[var(--color-text-primary)]">
+                  Mistake Root-Cause Breakdown
+                </h2>
+                <p className="mt-0.5 mb-0 text-xs text-[var(--color-text-secondary)]">
+                  Distribution across tagged mistakes from Stage 4 Review &amp;
+                  Mistake Notebook
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="rounded-full bg-[var(--color-bg-muted)] px-2.5 py-0.5 font-mono text-xs font-semibold text-[var(--color-text-primary)]">
+                  {totalTaggedMistakes} tagged
+                </span>
+                <Link
+                  href="/practice"
+                  className="text-xs font-semibold text-[var(--color-accent)] no-underline hover:underline"
+                >
+                  Open Mistake Notebook →
+                </Link>
+              </div>
+            </div>
+
+            {totalTaggedMistakes === 0 ? (
+              <div className="rounded-lg border border-dashed border-[var(--color-border)] bg-[var(--color-bg-base)] px-4 py-3 text-xs text-[var(--color-text-secondary)]">
+                No mistakes tagged yet. After submitting a test, tag missed
+                questions as Concept Gap, Formula Forgot, Silly Mistake, or
+                Time Pressure.
+              </div>
+            ) : (
+              <div>
+                <div
+                  role="img"
+                  aria-label="Proportional bar of mistake root causes"
+                  className="flex h-3.5 w-full overflow-hidden rounded-full bg-[var(--color-bg-muted)]"
+                >
+                  {rootCauseBreakdown.map((item) =>
+                    item.count > 0 ? (
+                      <div
+                        key={item.id}
+                        style={{
+                          width: `${(item.count / totalTaggedMistakes) * 100}%`,
+                          backgroundColor: item.barHex,
+                        }}
+                        title={`${item.label}: ${item.count} (${item.pct}%)`}
+                      />
+                    ) : null
+                  )}
+                </div>
+
+                <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                  {rootCauseBreakdown.map((item) => (
+                    <div
+                      key={item.id}
+                      className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] px-3 py-2"
+                    >
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="flex items-center gap-1.5 text-xs font-semibold text-[var(--color-text-primary)]">
+                          <span
+                            aria-hidden="true"
+                            className="h-2.5 w-2.5 rounded-full"
+                            style={{ backgroundColor: item.barHex }}
+                          />
+                          {item.label}
+                        </span>
+                        <span className="font-mono text-xs font-bold text-[var(--color-text-primary)]">
+                          {item.count}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 text-[0.68rem] text-[var(--color-text-muted)]">
+                        {item.pct}% of tagged mistakes
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
 
           {/* Filters & Legend */}
           <section

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import CategoryCard from "@/components/CategoryCard";
+import ExamCountdownStrip from "@/components/ExamCountdownStrip";
 import Footer from "@/components/Footer";
 import HeroSearch from "@/components/HeroSearch";
 import {
@@ -26,25 +27,25 @@ const PLATFORM_HIGHLIGHTS = [
     id: "feature-pyqs",
     href: "/pyqs",
     title: "Previous Year Questions",
-    desc: "Original practice question sets organised by subject, term, and topic with step-by-step solutions.",
+    desc: "Original syllabus-aligned question sets with progressive hint, formula, and derivation steps.",
   },
   {
     id: "feature-notes",
     href: "/resources",
-    title: "Subject Notes & Formula Sheets",
-    desc: "Concise unit-wise notes, KaTeX formula boxes, and printable quick revision sheets.",
+    title: "Subject Notes & Pinboard",
+    desc: "Concise unit-wise KaTeX summaries with custom formula pinning and 2-column A4 print sheets.",
   },
   {
     id: "feature-tools",
-    href: "/tools",
-    title: "Academic Planners & Calculators",
-    desc: "Course grade calculator, target score predictor, CGPA simulator, and ECE/EE utilities.",
+    href: "/tools/calculators",
+    title: "Engineering Solvers & Visualizers",
+    desc: "Live 2nd-order step plots, 555 timing waveforms, AC phasor vectors, K-Maps, and Boolean truth tables.",
   },
   {
     id: "feature-practice",
     href: "/practice",
     title: "CBT Practice & Diagnostics",
-    desc: "Timed exam simulator with scientific calculator, weakness heatmap, and topic drills.",
+    desc: "Timed exam simulation with scientific calculator, time-trap flags, and topic weakness heatmaps.",
   },
 ];
 
@@ -54,8 +55,11 @@ export default function HomePage() {
       <Navbar />
 
       <main id="main-content" className="flex-1">
-        {/* Hero + Search */}
+        {/* Hero + 120fps Orbital Constellation */}
         <HeroSearch />
+
+        {/* Personal Exam Countdown & Today's 20-Min Session Strip */}
+        <ExamCountdownStrip />
 
         {/* Streams section */}
         <section
@@ -71,8 +75,8 @@ export default function HomePage() {
                 Browse by Stream
               </h2>
               <p className="m-0 text-sm text-[var(--color-text-secondary)]">
-                Select your engineering discipline to find relevant PYQs, notes,
-                and tools.
+                Select your engineering discipline to open syllabus subjects,
+                PYQs, and unit notes.
               </p>
             </div>
             <Link
@@ -104,11 +108,11 @@ export default function HomePage() {
                 id="tools-heading"
                 className="mt-0 mb-1 text-[1.1rem] font-semibold text-[var(--color-text-primary)]"
               >
-                Academic Tools
+                Academic &amp; Engineering Tools
               </h2>
               <p className="m-0 text-sm text-[var(--color-text-secondary)]">
-                Interactive calculators and planning utilities ready to run in
-                your browser.
+                Client-side grade planners and interactive ECE/EE solvers ready
+                in your browser.
               </p>
             </div>
             <Link
@@ -125,7 +129,7 @@ export default function HomePage() {
                 <TactileCard className="h-full">
                   <Link
                     href={tool.href}
-                    className="group flex h-full flex-col justify-between rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 no-underline shadow-[var(--shadow-card)] transition-[border-color,box-shadow] duration-150 hover:border-[var(--color-accent)] hover:shadow-[var(--shadow-card-hover)]"
+                    className="group flex h-full flex-col justify-between rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 no-underline shadow-[var(--shadow-card)] transition-colors duration-150 hover:border-[var(--color-accent)]"
                   >
                     <div>
                       <div className="mb-2.5 flex items-center justify-between gap-2">
@@ -161,7 +165,7 @@ export default function HomePage() {
                 id="features-heading"
                 className="mt-0 mb-6 text-[1.1rem] font-semibold text-[var(--color-text-primary)]"
               >
-                What you&apos;ll find on EXCELL
+                Core Capabilities
               </h2>
             </FadeInUp>
             <StaggerContainer className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">

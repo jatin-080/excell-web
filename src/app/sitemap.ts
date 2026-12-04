@@ -13,6 +13,7 @@ const STATIC_ROUTES: Array<{
   { path: "/pyqs", changeFrequency: "weekly", priority: 0.9 },
   { path: "/resources", changeFrequency: "weekly", priority: 0.9 },
   { path: "/flashcards", changeFrequency: "weekly", priority: 0.85 },
+  { path: "/pinboard", changeFrequency: "weekly", priority: 0.8 },
   { path: "/progress", changeFrequency: "weekly", priority: 0.8 },
   { path: "/streams", changeFrequency: "weekly", priority: 0.85 },
   { path: "/tools", changeFrequency: "monthly", priority: 0.85 },

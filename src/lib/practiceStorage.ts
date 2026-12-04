@@ -622,3 +622,175 @@ export function clearInProgressExamDraft(): void {
     // Ignore storage removal errors.
   }
 }
+
+// ── Mistake Root-Cause Tagging ──────────────────────────────────────────────
+
+export type MistakeRootCause =
+  | "concept_gap"
+  | "formula_forgot"
+  | "silly_mistake"
+  | "time_pressure";
+
+export type MistakeCauseMap = Record<string, MistakeRootCause>;
+
+export const MISTAKE_CAUSES_STORAGE_KEY = "excell_practice_mistake_causes_v1";
+export const MISTAKE_CAUSES_EVENT = "excell-mistake-causes-change";
+export const EMPTY_MISTAKE_CAUSES: MistakeCauseMap = {};
+
+export const MISTAKE_CAUSE_OPTIONS: ReadonlyArray<{
+  id: MistakeRootCause;
+  label: string;
+  barHex: string;
+  pillClasses: string;
+}> = [
+  {
+    id: "concept_gap",
+    label: "Concept Gap",
+    barHex: "#3b5f94",
+    pillClasses: "border-[#3b5f94]/40 bg-[#e8edf5] text-[#2d4b78]",
+  },
+  {
+    id: "formula_forgot",
+    label: "Formula Forgot",
+    barHex: "#9a6726",
+    pillClasses: "border-amber-300 bg-amber-50 text-amber-900",
+  },
+  {
+    id: "silly_mistake",
+    label: "Silly Mistake",
+    barHex: "#e11d48",
+    pillClasses: "border-rose-300 bg-rose-50 text-rose-800",
+  },
+  {
+    id: "time_pressure",
+    label: "Time Pressure",
+    barHex: "#2a7a78",
+    pillClasses: "border-teal-300 bg-teal-50 text-teal-900",
+  },
+];
+
+let cachedCausesRaw: string | null | undefined = undefined;
+let cachedCausesVal: MistakeCauseMap = EMPTY_MISTAKE_CAUSES;
+
+function isValidMistakeCause(val: unknown): val is MistakeRootCause {
+  return (
+    val === "concept_gap" ||
+    val === "formula_forgot" ||
+    val === "silly_mistake" ||
+    val === "time_pressure"
+  );
+}
+
+export function subscribeMistakeCauses(callback: () => void): () => void {
+  if (!isBrowser()) return () => {};
+  const handleStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key === MISTAKE_CAUSES_STORAGE_KEY) {
+      cachedCausesRaw = undefined;
+      callback();
+    }
+  };
+  const handleCustom = () => {
+    cachedCausesRaw = undefined;
+    callback();
+  };
+  window.addEventListener("storage", handleStorage);
+  window.addEventListener(MISTAKE_CAUSES_EVENT, handleCustom);
+  return () => {
+    window.removeEventListener("storage", handleStorage);
+    window.removeEventListener(MISTAKE_CAUSES_EVENT, handleCustom);
+  };
+}
+
+export function readMistakeCauses(): MistakeCauseMap {
+  if (!isBrowser()) return EMPTY_MISTAKE_CAUSES;
+  try {
+    const raw = window.localStorage.getItem(MISTAKE_CAUSES_STORAGE_KEY);
+    if (raw === cachedCausesRaw) {
+      return cachedCausesVal;
+    }
+    cachedCausesRaw = raw;
+    if (!raw) {
+      cachedCausesVal = EMPTY_MISTAKE_CAUSES;
+      return EMPTY_MISTAKE_CAUSES;
+    }
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      cachedCausesVal = EMPTY_MISTAKE_CAUSES;
+      return EMPTY_MISTAKE_CAUSES;
+    }
+    const clean: MistakeCauseMap = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (k.trim() && isValidMistakeCause(v)) {
+        clean[k] = v;
+      }
+    }
+    cachedCausesVal = clean;
+    return clean;
+  } catch {
+    cachedCausesRaw = undefined;
+    cachedCausesVal = EMPTY_MISTAKE_CAUSES;
+    return EMPTY_MISTAKE_CAUSES;
+  }
+}
+
+export function setQuestionMistakeCause(
+  questionId: string,
+  cause: MistakeRootCause | null
+): MistakeCauseMap {
+  const qId = questionId.trim();
+  if (!qId) return readMistakeCauses();
+  const current = { ...readMistakeCauses() };
+  if (cause === null || current[qId] === cause) {
+    delete current[qId];
+  } else {
+    current[qId] = cause;
+  }
+  if (!isBrowser()) return current;
+  try {
+    const serialized = JSON.stringify(current);
+    window.localStorage.setItem(MISTAKE_CAUSES_STORAGE_KEY, serialized);
+    window.localStorage.setItem(STUDY_GUEST_DIRTY_KEY, "1");
+    cachedCausesRaw = serialized;
+    cachedCausesVal = current;
+    window.dispatchEvent(new Event(MISTAKE_CAUSES_EVENT));
+  } catch {
+    // Ignore storage quota errors gracefully.
+  }
+  return current;
+}
+
+export function aggregateMistakeCauses(
+  causesMap: MistakeCauseMap,
+  filterQuestionIds?: ReadonlyArray<string>
+): Array<{
+  id: MistakeRootCause;
+  label: string;
+  count: number;
+  pct: number;
+  barHex: string;
+  pillClasses: string;
+}> {
+  const counts: Record<MistakeRootCause, number> = {
+    concept_gap: 0,
+    formula_forgot: 0,
+    silly_mistake: 0,
+    time_pressure: 0,
+  };
+
+  const entries = filterQuestionIds
+    ? filterQuestionIds
+        .map((id) => causesMap[id])
+        .filter((c): c is MistakeRootCause => Boolean(c))
+    : Object.values(causesMap);
+
+  for (const cause of entries) {
+    counts[cause] += 1;
+  }
+
+  const total = entries.length;
+  return MISTAKE_CAUSE_OPTIONS.map((opt) => ({
+    ...opt,
+    count: counts[opt.id],
+    pct: total > 0 ? Math.round((counts[opt.id] / total) * 100) : 0,
+  }));
+}

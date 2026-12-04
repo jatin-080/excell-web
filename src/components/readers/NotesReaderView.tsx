@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import MathText from "@/components/MathText";
 import { EXEC_SPRING } from "@/components/MotionPrimitives";
+import PinToggleButton from "@/components/PinToggleButton";
+import ReaderStudyDeskShell from "@/components/readers/ReaderStudyDeskShell";
 import type { SubjectNoteItem, SubjectRecord } from "@/data/subjects";
 import {
   copyTextWithFallback,
@@ -161,23 +163,8 @@ export default function NotesReaderView({
   }
 
   return (
-    <>
-      {/* Subtle Top Reading-Progress Bar (GPU-composited scaleX, hidden in print) */}
-      <div
-        aria-hidden="true"
-        data-print-hide="true"
-        className="sticky top-14 z-30 h-[3px] w-full overflow-hidden bg-[var(--color-border)]/50 print:hidden"
-      >
-        <div
-          className="h-full w-full bg-[var(--color-accent)] transition-transform duration-100 ease-out will-change-transform motion-reduce:transition-none"
-          style={{
-            transformOrigin: "left center",
-            transform: `scaleX(${readProgress})`,
-          }}
-        />
-      </div>
-
-      <div className="mx-auto w-full max-w-[1800px] px-4 py-8 sm:px-6 sm:py-10 lg:px-10 xl:px-12">
+    <ReaderStudyDeskShell readProgress={readProgress}>
+      <div>
         <div data-print-hide-on-formula-sheet="true">
         {/* Top Navigation & Print Trigger */}
         <nav
@@ -471,18 +458,29 @@ export default function NotesReaderView({
                         key={idx}
                         className="flex items-start justify-between gap-2 rounded-lg border border-[var(--color-border)] border-l-4 border-l-[var(--color-accent)] bg-[var(--color-bg-base)] px-3.5 py-2.5 text-sm text-[var(--color-text-primary)]"
                       >
-                        <div className="min-w-0 flex-1">
+                        <div className="reader-prose min-w-0 flex-1">
                           <MathText text={formula} />
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => handleCopyFormula(copyKey, formula)}
-                          className="shrink-0 cursor-pointer rounded border border-[var(--color-border)] bg-white px-2 py-0.5 text-[0.68rem] font-semibold text-[var(--color-text-secondary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)] print:hidden"
-                        >
-                          {copiedFormulaKey === copyKey
-                            ? "Copied ✓"
-                            : "Copy Formula"}
-                        </button>
+                        <div className="flex shrink-0 items-center gap-1.5 print:hidden">
+                          <PinToggleButton
+                            id={`pin-note-${activeNote.id}-kf-${idx}`}
+                            sourceType="note"
+                            subject={`${subject.code} · ${subject.name}`}
+                            title={`${activeNote.unit} · Core Formula ${idx + 1}`}
+                            content={formula}
+                            href={`/resources?note=${encodeURIComponent(activeNote.id)}`}
+                            compact
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleCopyFormula(copyKey, formula)}
+                            className="shrink-0 cursor-pointer rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2 py-0.5 text-[0.68rem] font-semibold text-[var(--color-text-secondary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
+                          >
+                            {copiedFormulaKey === copyKey
+                              ? "Copied ✓"
+                              : "Copy"}
+                          </button>
+                        </div>
                       </div>
                     );
                   })}
@@ -505,7 +503,7 @@ export default function NotesReaderView({
                     </h2>
                   </div>
 
-                  <div className="text-[0.95rem] leading-relaxed text-[var(--color-text-secondary)]">
+                  <div className="reader-prose text-[0.95rem] leading-relaxed text-[var(--color-text-secondary)]">
                     <MathText text={section.body} />
                   </div>
 
@@ -515,22 +513,32 @@ export default function NotesReaderView({
                         <div className="text-[0.7rem] font-bold tracking-wider text-[var(--color-accent)] uppercase">
                           {section.formulaTitle ?? "Formula"}
                         </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleCopyFormula(
-                              `sec-${section.id}`,
-                              section.formula ?? ""
-                            )
-                          }
-                          className="cursor-pointer rounded border border-[var(--color-border)] bg-white px-2 py-0.5 text-[0.68rem] font-semibold text-[var(--color-text-secondary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)] print:hidden"
-                        >
-                          {copiedFormulaKey === `sec-${section.id}`
-                            ? "Copied ✓"
-                            : "Copy Formula"}
-                        </button>
+                        <div className="flex items-center gap-1.5 print:hidden">
+                          <PinToggleButton
+                            id={`pin-note-${activeNote.id}-sec-${section.id}`}
+                            sourceType="note"
+                            subject={`${subject.code} · ${subject.name}`}
+                            title={`${section.heading}: ${section.formulaTitle ?? "Formula"}`}
+                            content={section.formula}
+                            href={`/resources?note=${encodeURIComponent(activeNote.id)}#${section.id}`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleCopyFormula(
+                                `sec-${section.id}`,
+                                section.formula ?? ""
+                              )
+                            }
+                            className="cursor-pointer rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2 py-0.5 text-[0.68rem] font-semibold text-[var(--color-text-secondary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
+                          >
+                            {copiedFormulaKey === `sec-${section.id}`
+                              ? "Copied ✓"
+                              : "Copy Formula"}
+                          </button>
+                        </div>
                       </div>
-                      <div className="text-sm text-[var(--color-text-primary)] sm:text-base">
+                      <div className="reader-prose text-sm text-[var(--color-text-primary)] sm:text-base">
                         <MathText text={section.formula} />
                       </div>
                     </div>
@@ -595,17 +603,28 @@ export default function NotesReaderView({
                       <div className="text-xs font-bold tracking-wider text-[var(--color-accent)] uppercase">
                         {item.label}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleCopyFormula(copyKey, item.expression)
-                        }
-                        className="cursor-pointer rounded border border-[var(--color-border)] bg-white px-2 py-0.5 text-[0.68rem] font-semibold text-[var(--color-text-secondary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)] print:hidden"
-                      >
-                        {copiedFormulaKey === copyKey
-                          ? "Copied ✓"
-                          : "Copy Formula"}
-                      </button>
+                      <div className="flex items-center gap-1.5 print:hidden">
+                        <PinToggleButton
+                          id={`pin-note-${activeNote.id}-fs-${idx}`}
+                          sourceType="note"
+                          subject={`${subject.code} · ${subject.name}`}
+                          title={`${activeNote.unit} · ${item.label}`}
+                          content={item.expression}
+                          note={item.tip}
+                          href={`/resources?note=${encodeURIComponent(activeNote.id)}`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleCopyFormula(copyKey, item.expression)
+                          }
+                          className="cursor-pointer rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2 py-0.5 text-[0.68rem] font-semibold text-[var(--color-text-secondary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
+                        >
+                          {copiedFormulaKey === copyKey
+                            ? "Copied ✓"
+                            : "Copy Formula"}
+                        </button>
+                      </div>
                     </div>
                     <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] px-3 py-2 text-sm text-[var(--color-text-primary)]">
                       <MathText text={item.expression} />
@@ -688,6 +707,6 @@ export default function NotesReaderView({
           </div>
         </section>
       </div>
-    </>
+    </ReaderStudyDeskShell>
   );
 }

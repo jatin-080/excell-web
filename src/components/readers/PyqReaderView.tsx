@@ -7,26 +7,36 @@ import {
   useReducedMotion,
 } from "framer-motion";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import MathText from "@/components/MathText";
 import { EXEC_EASE, EXEC_SPRING } from "@/components/MotionPrimitives";
+import PinToggleButton from "@/components/PinToggleButton";
+import ReaderStudyDeskShell from "@/components/readers/ReaderStudyDeskShell";
 import type { PyqPaperItem, SubjectRecord } from "@/data/subjects";
+import { getPyqProgressiveCues } from "@/lib/questionHints";
 
 export interface PyqReaderViewProps {
   subject: SubjectRecord;
   activePaper: PyqPaperItem;
 }
 
+type RevealStep = 0 | 1 | 2 | 3;
+
 export default function PyqReaderView({
   subject,
   activePaper,
 }: PyqReaderViewProps) {
   const shouldReduce = useReducedMotion();
-  const [expandedQuestions, setExpandedQuestions] = useState<
-    Record<string, boolean>
-  >({});
+  const [revealSteps, setRevealSteps] = useState<Record<string, RevealStep>>(
+    {}
+  );
+  const [focusedIdx, setFocusedIdx] = useState<number>(0);
   const [printWithAllSolutions, setPrintWithAllSolutions] =
     useState<boolean>(true);
+  const [readProgress, setReadProgress] = useState<number>(0);
+
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const cardRefs = useRef<Array<HTMLElement | null>>([]);
 
   const streamLabel =
     subject.streamSlug === "electronics-engineering" ? "ECE" : "EEE";
@@ -38,24 +48,21 @@ export default function PyqReaderView({
   const allExpanded =
     activePaper.sampleQuestions.length > 0 &&
     activePaper.sampleQuestions.every(
-      (q) => expandedQuestions[`${activePaper.id}-${q.number}`]
+      (q) => (revealSteps[`${activePaper.id}-${q.number}`] ?? 0) === 3
     );
 
-  function toggleQuestion(qNum: number) {
+  function setQuestionStep(qNum: number, step: RevealStep) {
     const key = `${activePaper.id}-${qNum}`;
-    setExpandedQuestions((prev) => ({
-      ...prev,
-      [key]: !prev[key],
-    }));
+    setRevealSteps((prev) => ({ ...prev, [key]: step }));
   }
 
   function handleToggleAll() {
-    const nextVal = !allExpanded;
-    const nextState: Record<string, boolean> = {};
+    const nextVal: RevealStep = allExpanded ? 0 : 3;
+    const nextState: Record<string, RevealStep> = {};
     for (const q of activePaper.sampleQuestions) {
       nextState[`${activePaper.id}-${q.number}`] = nextVal;
     }
-    setExpandedQuestions(nextState);
+    setRevealSteps(nextState);
   }
 
   function handlePrintWithAllSolutions() {
@@ -65,9 +72,122 @@ export default function PyqReaderView({
     });
   }
 
+  // Reading progress bar tracking relative to the question cards list
+  useEffect(() => {
+    let rafId = 0;
+
+    const updateProgress = () => {
+      rafId = 0;
+      const el = listRef.current;
+      if (!el) {
+        setReadProgress(0);
+        return;
+      }
+      const rect = el.getBoundingClientRect();
+      const viewportH = window.innerHeight || 800;
+      const totalScrollable = Math.max(1, el.offsetHeight - viewportH * 0.55);
+      const scrolledPastTop = Math.max(0, 120 - rect.top);
+      const next = Math.min(1, Math.max(0, scrolledPastTop / totalScrollable));
+      setReadProgress(next);
+    };
+
+    const scheduleUpdate = () => {
+      if (rafId !== 0) return;
+      rafId = window.requestAnimationFrame(updateProgress);
+    };
+
+    scheduleUpdate();
+    window.addEventListener("scroll", scheduleUpdate, { passive: true });
+    window.addEventListener("resize", scheduleUpdate, { passive: true });
+    return () => {
+      if (rafId !== 0) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", scheduleUpdate);
+      window.removeEventListener("resize", scheduleUpdate);
+    };
+  }, [activePaper.id]);
+
+  // Keyboard navigation: J (next), K (prev), S (advance 3-step reveal)
+  useEffect(() => {
+    const isTypingTarget = (el: EventTarget | null) => {
+      if (!(el instanceof HTMLElement)) return false;
+      const tag = el.tagName;
+      return (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        el.isContentEditable
+      );
+    };
+
+    const scrollToCard = (idx: number) => {
+      const card = cardRefs.current[idx];
+      if (card) {
+        card.scrollIntoView({
+          behavior: shouldReduce ? "auto" : "smooth",
+          block: "center",
+        });
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (
+        isTypingTarget(event.target) ||
+        isTypingTarget(document.activeElement)
+      ) {
+        return;
+      }
+
+      const total = activePaper.sampleQuestions.length;
+      if (total === 0) return;
+
+      const lower = event.key.toLowerCase();
+      if (lower === "j") {
+        event.preventDefault();
+        setFocusedIdx((prev) => {
+          const next = Math.min(total - 1, prev + 1);
+          scrollToCard(next);
+          return next;
+        });
+        return;
+      }
+
+      if (lower === "k") {
+        event.preventDefault();
+        setFocusedIdx((prev) => {
+          const next = Math.max(0, prev - 1);
+          scrollToCard(next);
+          return next;
+        });
+        return;
+      }
+
+      if (lower === "s") {
+        event.preventDefault();
+        const targetQ =
+          activePaper.sampleQuestions[
+            Math.max(0, Math.min(focusedIdx, total - 1))
+          ];
+        if (!targetQ) return;
+        const key = `${activePaper.id}-${targetQ.number}`;
+        setRevealSteps((prev) => {
+          const cur = prev[key] ?? 0;
+          const next: RevealStep = cur >= 3 ? 0 : ((cur + 1) as RevealStep);
+          return { ...prev, [key]: next };
+        });
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [activePaper.id, activePaper.sampleQuestions, focusedIdx, shouldReduce]);
+
   return (
-    <div className="mx-auto w-full max-w-[1800px] px-4 py-8 sm:px-6 sm:py-10 lg:px-10 xl:px-12">
-      {/* Breadcrumb & Back Link */}
+    <ReaderStudyDeskShell
+      readProgress={readProgress}
+      shortcutHints="J/K: Next/Prev Q · S: Reveal step"
+    >
+      {/* Breadcrumb & Print Controls */}
       <nav
         aria-label="PYQ reader navigation"
         className="mb-5 flex flex-wrap items-center justify-between gap-3 print:hidden"
@@ -220,28 +340,46 @@ export default function PyqReaderView({
           {activePaper.sampleQuestions.length === 1 ? "question" : "questions"}
         </p>
 
-        <button
-          type="button"
-          onClick={handleToggleAll}
-          className="cursor-pointer rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text-primary)] print:hidden"
-        >
-          {allExpanded ? "Collapse All Solutions" : "Show All Solutions"}
-        </button>
+        <div className="flex flex-wrap items-center gap-2 print:hidden">
+          <span className="hidden rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2.5 py-1 text-[0.7rem] text-[var(--color-text-muted)] md:inline-block">
+            <kbd className="font-mono font-semibold">J</kbd>/
+            <kbd className="font-mono font-semibold">K</kbd> nav ·{" "}
+            <kbd className="font-mono font-semibold">S</kbd> step-reveal
+          </span>
+          <button
+            type="button"
+            onClick={handleToggleAll}
+            className="cursor-pointer rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text-primary)]"
+          >
+            {allExpanded ? "Collapse All Solutions" : "Show All Solutions"}
+          </button>
+        </div>
       </div>
 
       {/* Question Cards */}
-      <div className="space-y-4">
-        {activePaper.sampleQuestions.map((q) => {
+      <div ref={listRef} className="space-y-4">
+        {activePaper.sampleQuestions.map((q, qIdx) => {
           const qKey = `${activePaper.id}-${q.number}`;
-          const isExpanded = Boolean(expandedQuestions[qKey]);
+          const step: RevealStep = revealSteps[qKey] ?? 0;
+          const isFocused = focusedIdx === qIdx;
           const solutionId = `pyq-solution-${qKey}`;
+          const cues = getPyqProgressiveCues(q, subject.name);
 
           return (
             <article
               key={qKey}
-              className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 shadow-[var(--shadow-card)] sm:p-6 print:break-inside-avoid"
+              ref={(el) => {
+                cardRefs.current[qIdx] = el;
+              }}
+              onClick={() => setFocusedIdx(qIdx)}
+              data-pyq-card={qKey}
+              className={`rounded-xl border bg-[var(--color-bg-surface)] p-5 shadow-[var(--shadow-card)] transition-colors sm:p-6 print:break-inside-avoid ${
+                isFocused
+                  ? "border-[var(--color-accent)]/70 ring-1 ring-[var(--color-accent)]/25"
+                  : "border-[var(--color-border)]"
+              }`}
             >
-              {/* Question Badges */}
+              {/* Question Badges + Pin Toggle */}
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="rounded-md bg-[var(--color-accent-light)] px-2.5 py-0.5 text-xs font-bold text-[var(--color-accent)]">
@@ -250,72 +388,103 @@ export default function PyqReaderView({
                   <span className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-base)] px-2.5 py-0.5 text-xs font-medium text-[var(--color-text-secondary)]">
                     {q.topic}
                   </span>
-                  <span className="rounded bg-slate-100 px-2 py-0.5 text-[0.68rem] font-bold tracking-wide text-slate-700 uppercase">
+                  <span className="rounded bg-[var(--color-bg-muted)] px-2 py-0.5 text-[0.68rem] font-bold tracking-wide text-[var(--color-text-secondary)] uppercase">
                     {q.questionType}
                   </span>
                 </div>
 
-                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-mono text-xs font-semibold text-emerald-800">
-                  {q.marks} {q.marks === 1 ? "Mark" : "Marks"}
-                </span>
+                <div className="flex items-center gap-2">
+                  <PinToggleButton
+                    id={`pin-pyq-${activePaper.id}-q${q.number}`}
+                    sourceType="pyq"
+                    subject={`${subject.code} · ${subject.name}`}
+                    title={`Q${q.number}: ${q.topic}`}
+                    content={cues.formula}
+                    note={`Answer: ${q.finalAnswer}`}
+                    href={`/pyqs?paper=${encodeURIComponent(activePaper.id)}`}
+                  />
+                  <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-mono text-xs font-semibold text-emerald-800">
+                    {q.marks} {q.marks === 1 ? "Mark" : "Marks"}
+                  </span>
+                </div>
               </div>
 
               {/* Prompt rendered via MathText */}
-              <div className="text-[0.95rem] leading-relaxed text-[var(--color-text-primary)] sm:text-base">
+              <div className="reader-prose text-[0.95rem] leading-relaxed text-[var(--color-text-primary)] sm:text-base">
                 <MathText text={q.prompt} />
               </div>
 
-              {/* Approach Hint Strip */}
-              <div className="mt-4 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--color-text-secondary)]">
-                <strong className="font-semibold text-[var(--color-text-primary)]">
-                  Approach Hint:
-                </strong>{" "}
-                <MathText text={q.approachHint} inline />
-              </div>
-
-              {/* Collapsible Solution Toggle */}
-              <div className="mt-4 print:hidden">
-                <button
-                  type="button"
-                  aria-expanded={isExpanded}
-                  aria-controls={solutionId}
-                  onClick={() => toggleQuestion(q.number)}
-                  className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-semibold transition-colors ${
-                    isExpanded
-                      ? "border-[var(--color-accent)] bg-[var(--color-accent-light)] text-[var(--color-accent)]"
-                      : "border-[var(--color-border)] bg-[var(--color-bg-surface)] text-[var(--color-text-primary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
-                  }`}
-                >
-                  <span>
-                    {isExpanded
-                      ? "Hide Step-by-Step Solution"
-                      : "Show Step-by-Step Solution"}
-                  </span>
-                  <motion.svg
-                    width="14"
-                    height="14"
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                    animate={{ rotate: isExpanded ? 180 : 0 }}
-                    transition={
-                      shouldReduce
-                        ? { duration: 0 }
-                        : { duration: 0.2, ease: EXEC_EASE }
-                    }
+              {/* Progressive 3-Step Reveal Controls */}
+              <div className="mt-4 flex flex-wrap items-center gap-2 print:hidden">
+                {step === 0 ? (
+                  <button
+                    type="button"
+                    data-pyq-step-btn="1"
+                    onClick={() => setQuestionStep(q.number, 1)}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] px-3.5 py-1.5 text-xs font-semibold text-[var(--color-text-primary)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
                   >
-                    <polyline points="4 6 8 10 12 6" />
-                  </motion.svg>
-                </button>
+                    Step 1: Show Hint →
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setQuestionStep(q.number, 0)}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text-primary)]"
+                    >
+                      Hide Cues
+                    </button>
+
+                    {step === 1 && (
+                      <button
+                        type="button"
+                        data-pyq-step-btn="2"
+                        onClick={() => setQuestionStep(q.number, 2)}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--color-accent)]/50 bg-[var(--color-accent-light)] px-3.5 py-1.5 text-xs font-semibold text-[var(--color-accent)] transition-colors hover:bg-[var(--color-accent)] hover:text-white"
+                      >
+                        Step 2: Reveal Key Formula →
+                      </button>
+                    )}
+
+                    {step === 2 && (
+                      <button
+                        type="button"
+                        data-pyq-step-btn="3"
+                        aria-expanded={false}
+                        aria-controls={solutionId}
+                        onClick={() => setQuestionStep(q.number, 3)}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-emerald-400 bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold text-emerald-800 transition-colors hover:bg-emerald-600 hover:text-white"
+                      >
+                        Step 3: Full Solution →
+                      </button>
+                    )}
+                  </>
+                )}
               </div>
 
-              {/* Smooth Height-Animated Step-by-Step Solution */}
+              {/* Step 1: Conceptual Hint */}
+              {step >= 1 && (
+                <div className="mt-3.5 rounded-lg border border-amber-200 bg-amber-50/75 px-3.5 py-2.5 text-xs leading-relaxed text-amber-950 print:hidden">
+                  <strong className="font-bold uppercase">
+                    Step 1 · Hint:
+                  </strong>{" "}
+                  <MathText text={cues.hint} inline />
+                </div>
+              )}
+
+              {/* Step 2: Key Formula */}
+              {step >= 2 && (
+                <div className="mt-3 rounded-lg border border-[var(--color-accent)]/35 bg-[var(--color-accent-light)]/35 px-3.5 py-2.5 text-xs text-[var(--color-text-primary)] print:hidden">
+                  <div className="mb-1 text-[0.68rem] font-bold tracking-wider text-[var(--color-accent)] uppercase">
+                    Step 2 · Key Formula
+                  </div>
+                  <MathText text={cues.formula} />
+                </div>
+              )}
+
+              {/* Step 3: Full Step-by-Step Solution */}
               <AnimatePresence initial={false}>
-                {isExpanded && (
+                {step === 3 && (
                   <motion.div
                     id={solutionId}
                     initial={
@@ -324,25 +493,21 @@ export default function PyqReaderView({
                         : { opacity: 0, height: 0 }
                     }
                     animate={{ opacity: 1, height: "auto" }}
-                    exit={
-                      shouldReduce
-                        ? { opacity: 0, height: 0 }
-                        : { opacity: 0, height: 0 }
-                    }
+                    exit={{ opacity: 0, height: 0 }}
                     transition={
                       shouldReduce
                         ? { duration: 0 }
-                        : { duration: 0.28, ease: EXEC_EASE }
+                        : { duration: 0.25, ease: EXEC_EASE }
                     }
                     className="overflow-hidden"
                   >
-                    <div className="mt-4 rounded-xl border border-[var(--color-accent)]/30 bg-[var(--color-bg-base)] p-4 sm:p-5">
+                    <div className="mt-3.5 rounded-xl border border-[var(--color-accent)]/30 bg-[var(--color-bg-base)] p-4 sm:p-5">
                       <p className="mt-0 mb-3 text-xs font-bold tracking-wider text-[var(--color-accent)] uppercase">
-                        Step-by-Step Derivation
+                        Step 3 · Step-by-Step Derivation
                       </p>
 
-                      <ol className="m-0 list-none space-y-3 p-0">
-                        {q.solutionSteps.map((step, idx) => (
+                      <ol className="reader-prose m-0 list-none space-y-3 p-0">
+                        {q.solutionSteps.map((s, idx) => (
                           <li
                             key={idx}
                             className="flex items-start gap-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3 text-sm leading-relaxed text-[var(--color-text-primary)]"
@@ -351,13 +516,13 @@ export default function PyqReaderView({
                               {idx + 1}
                             </span>
                             <div className="min-w-0 flex-1">
-                              <MathText text={step} />
+                              <MathText text={s} />
                             </div>
                           </li>
                         ))}
                       </ol>
 
-                      <div className="mt-3.5 flex flex-wrap items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/80 px-3.5 py-2.5 text-sm text-emerald-950">
+                      <div className="mt-3.5 flex flex-wrap items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/85 px-3.5 py-2.5 text-sm text-emerald-950">
                         <span className="text-xs font-bold tracking-wider text-emerald-800 uppercase">
                           Final Answer:
                         </span>
@@ -369,14 +534,15 @@ export default function PyqReaderView({
                   </motion.div>
                 )}
               </AnimatePresence>
+
               {/* Print-only static fallback when solutions are collapsed */}
-              {printWithAllSolutions && !isExpanded && (
+              {printWithAllSolutions && step < 3 && (
                 <div className="mt-4 hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-base)] p-4 print:block">
                   <p className="mt-0 mb-2 text-xs font-bold tracking-wider text-[var(--color-accent)] uppercase">
                     Step-by-Step Derivation
                   </p>
                   <ol className="m-0 list-none space-y-2 p-0">
-                    {q.solutionSteps.map((step, idx) => (
+                    {q.solutionSteps.map((s, idx) => (
                       <li
                         key={idx}
                         className="flex items-start gap-2.5 text-sm leading-relaxed text-[var(--color-text-primary)]"
@@ -385,7 +551,7 @@ export default function PyqReaderView({
                           {idx + 1}.
                         </span>
                         <div className="min-w-0 flex-1">
-                          <MathText text={step} />
+                          <MathText text={s} />
                         </div>
                       </li>
                     ))}
@@ -428,6 +594,6 @@ export default function PyqReaderView({
           </Link>
         </div>
       </section>
-    </div>
+    </ReaderStudyDeskShell>
   );
 }
