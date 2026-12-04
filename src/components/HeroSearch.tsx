@@ -47,14 +47,23 @@ export default function HeroSearch() {
   return (
     <section
       aria-labelledby="hero-heading"
-      className="border-b border-[var(--color-border)] bg-[var(--color-bg-surface)] py-8 sm:py-10 lg:py-12"
+      className="relative overflow-x-clip border-b border-[var(--color-border)] bg-[var(--color-bg-surface)] py-8 sm:py-10 lg:py-12"
     >
-      <div className="mx-auto grid w-full max-w-[1800px] grid-cols-1 items-center gap-8 px-4 sm:px-6 lg:grid-cols-12 lg:gap-10 lg:px-10 xl:px-12">
+      {/* Subtle understated radial atmosphere blending orbital canvas with hero surface */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            "radial-gradient(ellipse 58% 72% at 68% 50%, rgba(59, 95, 148, 0.045), rgba(42, 122, 120, 0.02) 48%, transparent 75%)",
+        }}
+      />
+      <div className="relative mx-auto grid w-full max-w-[1800px] grid-cols-1 items-center gap-6 px-4 sm:px-6 lg:grid-cols-12 lg:gap-10 lg:px-10 xl:px-12">
         {/* Left: Core Copy, Search & Verifiable Metrics */}
         <StaggerContainer
           immediate
           staggerDelay={0.055}
-          className="text-center lg:col-span-5 lg:text-left"
+          className="relative z-10 text-center lg:col-span-5 lg:text-left"
         >
           <StaggerItem>
             <p className="mt-0 mb-2.5 text-xs font-semibold tracking-widest text-[var(--color-accent)] uppercase">
@@ -172,8 +181,8 @@ export default function HeroSearch() {
           </StaggerItem>
         </StaggerContainer>
 
-        {/* Right: 120fps Interactive 2.5D Orbital Electronics Constellation */}
-        <div className="min-w-0 lg:col-span-7">
+        {/* Right: Seamless 120fps Interactive 3D Orbital Electronics Constellation */}
+        <div className="relative min-w-0 lg:col-span-7 lg:-my-4">
           <HeroOrbitalConstellation />
         </div>
       </div>
