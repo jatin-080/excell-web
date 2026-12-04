@@ -1,17 +1,20 @@
 "use client";
 
-import { LayoutGroup, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import MathText from "@/components/MathText";
-import { EXEC_SPRING } from "@/components/MotionPrimitives";
+import { EXEC_EASE, EXEC_SPRING } from "@/components/MotionPrimitives";
 import PinToggleButton from "@/components/PinToggleButton";
 import ReaderStudyDeskShell from "@/components/readers/ReaderStudyDeskShell";
+import UnitQuickCheck from "@/components/readers/UnitQuickCheck";
 import type { SubjectNoteItem, SubjectRecord } from "@/data/subjects";
+import { getUnitExamTraps } from "@/data/unitQuickChecks";
 import {
   copyTextWithFallback,
   normalizeFormulaForCopy,
 } from "@/lib/clipboard";
+import { recordSubjectLastActivity } from "@/lib/subjectMasteryStorage";
 
 export interface NotesReaderViewProps {
   subject: SubjectRecord;
@@ -31,6 +34,9 @@ export default function NotesReaderView({
   );
   const [readProgress, setReadProgress] = useState<number>(0);
   const [copiedFormulaKey, setCopiedFormulaKey] = useState<string | null>(null);
+  const [trapsExpanded, setTrapsExpanded] = useState<boolean>(false);
+
+  const examTraps = getUnitExamTraps(activeNote);
 
   const articleRef = useRef<HTMLDivElement | null>(null);
 
@@ -64,7 +70,15 @@ export default function NotesReaderView({
 
   const practiceHref = `/practice?subject=${encodeURIComponent(
     subject.practiceSubject
-  )}&mode=exam&title=${encodeURIComponent(`Timed Test: ${subject.name}`)}`;
+  )}&subjectSlug=${encodeURIComponent(subject.slug)}&mode=exam&title=${encodeURIComponent(`Timed Test: ${subject.name}`)}`;
+
+  useEffect(() => {
+    recordSubjectLastActivity(subject.slug, {
+      title: `${activeNote.unit}: ${activeNote.title}`,
+      type: "note",
+      route: `/resources?note=${encodeURIComponent(activeNote.id)}`,
+    });
+  }, [subject.slug, activeNote.id, activeNote.unit, activeNote.title]);
 
   // Reading progress bar tracking relative to the study article container
   useEffect(() => {
@@ -553,6 +567,102 @@ export default function NotesReaderView({
                 </section>
               ))}
 
+              {/* Collapsible Common Exam Traps Callout */}
+              {examTraps.length > 0 && (
+                <section
+                  aria-label="Common exam traps"
+                  data-exam-traps-callout="true"
+                  className="rounded-xl border border-amber-300/80 bg-[var(--color-bg-surface)] p-5 shadow-[var(--shadow-card)] sm:p-6 print:break-inside-avoid print:border-slate-300"
+                >
+                  <button
+                    type="button"
+                    data-exam-traps-toggle="true"
+                    aria-expanded={trapsExpanded}
+                    onClick={() => setTrapsExpanded((v) => !v)}
+                    className="flex w-full cursor-pointer items-center justify-between gap-3 border-0 bg-transparent p-0 text-left"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded bg-amber-100 px-2 py-0.5 text-[0.65rem] font-bold tracking-wider text-amber-900 uppercase print:border print:border-slate-300 print:bg-white print:text-slate-900">
+                        High-Frequency Pitfalls
+                      </span>
+                      <h2 className="m-0 text-base font-bold text-[var(--color-text-primary)]">
+                        Common Exam Traps ({examTraps.length})
+                      </h2>
+                    </div>
+
+                    <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-[var(--color-accent)] print:hidden">
+                      <span>{trapsExpanded ? "Collapse" : "Inspect Traps"}</span>
+                      <svg
+                        width="14"
+                        height="14"
+                        viewBox="0 0 16 16"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                        className={`transition-transform duration-200 ${
+                          trapsExpanded ? "rotate-180" : "rotate-0"
+                        }`}
+                      >
+                        <polyline points="3.5 6 8 10.5 12.5 6" />
+                      </svg>
+                    </span>
+                  </button>
+
+                  <AnimatePresence initial={false}>
+                    {trapsExpanded && (
+                      <motion.div
+                        key="exam-traps-body"
+                        data-exam-traps-body="true"
+                        initial={
+                          shouldReduce ? { opacity: 1 } : { opacity: 0, y: -6 }
+                        }
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={
+                          shouldReduce ? { opacity: 0 } : { opacity: 0, y: -4 }
+                        }
+                        transition={
+                          shouldReduce
+                            ? { duration: 0 }
+                            : { duration: 0.18, ease: EXEC_EASE }
+                        }
+                        className="mt-3.5 space-y-2.5 border-t border-[var(--color-border)] pt-3.5 will-change-transform"
+                      >
+                        {examTraps.map((trap, idx) => (
+                          <div
+                            key={idx}
+                            className="rounded-lg border border-amber-200/80 bg-amber-50/55 px-3.5 py-2.5 text-xs leading-relaxed text-[var(--color-text-primary)] print:border-slate-300 print:bg-white"
+                          >
+                            <div className="mb-0.5 font-bold text-amber-950 print:text-slate-900">
+                              <MathText text={trap.title} inline />
+                            </div>
+                            <div className="text-[var(--color-text-secondary)] print:text-slate-700">
+                              <MathText text={trap.detail} inline />
+                            </div>
+                          </div>
+                        ))}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+
+                  {/* Print-safe fallback so traps always appear on printed study notes */}
+                  {!trapsExpanded && (
+                    <div className="mt-3 hidden space-y-2 border-t border-slate-300 pt-3 print:block">
+                      {examTraps.map((trap, idx) => (
+                        <div key={`print-trap-${idx}`} className="text-xs text-slate-800">
+                          <strong>
+                            <MathText text={trap.title} inline />:
+                          </strong>{" "}
+                          <MathText text={trap.detail} inline />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              )}
+
               {/* Common Pitfalls Section */}
               {activeNote.quickPitfalls.length > 0 && (
                 <section className="rounded-xl border border-rose-200/80 bg-[var(--color-bg-surface)] p-5 shadow-[var(--shadow-card)] sm:p-6 print:break-inside-avoid">
@@ -568,6 +678,13 @@ export default function NotesReaderView({
                   </ul>
                 </section>
               )}
+
+              {/* End-of-Unit Conceptual Quick Check Mini-Quiz */}
+              <UnitQuickCheck
+                key={activeNote.id}
+                subject={subject}
+                note={activeNote}
+              />
             </div>
           </div>
         ) : (

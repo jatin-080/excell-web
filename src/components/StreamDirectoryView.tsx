@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import EmptyStateCard from "@/components/EmptyStateCard";
+import { SubjectReadinessBadge } from "@/components/SubjectReadiness";
 import type { Category } from "@/data/categories";
 import type { SubjectLevel, SubjectRecord } from "@/data/subjects";
 
@@ -159,24 +161,19 @@ export default function StreamDirectoryView({
 
       {/* Subjects Grid */}
       {filteredSubjects.length === 0 ? (
-        <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-8 text-center">
-          <p className="m-0 text-base font-medium text-[var(--color-text-primary)]">
-            No matching subjects found.
-          </p>
-          <p className="mt-1 mb-4 text-sm text-[var(--color-text-secondary)]">
-            Try clearing your filter or searching another topic keyword.
-          </p>
-          <button
-            type="button"
-            onClick={() => {
+        <EmptyStateCard
+          icon="search"
+          dataTestAttr="stream-filter-empty"
+          title="No matching subjects found"
+          description="Clear the active difficulty level or search query to view all subjects in this stream."
+          primaryAction={{
+            label: "Reset filters",
+            onClick: () => {
               setLevelFilter("All");
               setQuery("");
-            }}
-            className="cursor-pointer rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-muted)] px-4 py-2 text-sm font-medium text-[var(--color-text-primary)]"
-          >
-            Reset filters
-          </button>
-        </div>
+            },
+          }}
+        />
       ) : (
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
           {filteredSubjects.map((subject) => (
@@ -194,9 +191,12 @@ export default function StreamDirectoryView({
                       Sem {subject.semester} · {subject.level}
                     </span>
                   </div>
-                  <span className="text-xs text-[var(--color-text-muted)]">
-                    {subject.credits} Credits
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <SubjectReadinessBadge subject={subject} />
+                    <span className="text-xs text-[var(--color-text-muted)]">
+                      {subject.credits} Cr
+                    </span>
+                  </div>
                 </div>
 
                 <h2 className="mt-3 mb-1.5 text-lg font-semibold leading-snug text-[var(--color-text-primary)]">

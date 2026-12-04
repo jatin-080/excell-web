@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
+import EmptyStateCard from "@/components/EmptyStateCard";
 import MathText from "@/components/MathText";
 import {
   copyTextWithFallback,
@@ -231,34 +232,36 @@ export default function PinboardClient() {
         {!isClient ? (
           <div className="h-36 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-6" />
         ) : items.length === 0 ? (
-          <section className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-8 text-center shadow-[var(--shadow-card)] sm:p-12">
-            <h2 className="mt-0 mb-2 text-lg font-bold text-[var(--color-text-primary)]">
-              Your Exam-Eve Pinboard is empty
-            </h2>
-            <p className="mx-auto mt-0 mb-5 max-w-lg text-sm leading-relaxed text-[var(--color-text-secondary)]">
-              Click the <strong>Pin</strong> icon on any unit-note formula box,
-              flashcard, or PYQ item to collect your most critical equations
-              here for last-night revision and 2-column A4 printing.
-            </p>
-            <div className="flex flex-wrap justify-center gap-3">
-              <Link
-                href="/resources?note=ee1101-note-1"
-                className="rounded-lg bg-[var(--color-accent)] px-4 py-2 text-xs font-semibold text-white no-underline hover:bg-[var(--color-accent-hover)]"
-              >
-                Open Sample Unit Notes →
-              </Link>
-              <Link
-                href="/flashcards"
-                className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] px-4 py-2 text-xs font-semibold text-[var(--color-text-primary)] no-underline hover:border-[var(--color-accent)]"
-              >
-                Explore Flashcards
-              </Link>
-            </div>
-          </section>
+          <EmptyStateCard
+            icon="pin"
+            dataTestAttr="pinboard-empty"
+            title="Your Exam-Eve Pinboard is empty"
+            description="Pin key equations from unit notes, flashcards, or PYQs to assemble a printable 2-column A4 reference."
+            primaryAction={{
+              label: "Open Sample Unit Notes →",
+              href: "/resources?note=ee1101-note-1",
+            }}
+            secondaryAction={{
+              label: "Explore Flashcards",
+              href: "/flashcards",
+            }}
+          />
         ) : filteredItems.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-[var(--color-border)] bg-[var(--color-bg-surface)] p-8 text-center text-sm text-[var(--color-text-secondary)]">
-            No pinned formulas match the selected filters.
-          </div>
+          <EmptyStateCard
+            icon="search"
+            compact
+            dataTestAttr="pinboard-filter-empty"
+            title="No pinned formulas match your filters"
+            description="Clear the active source, subject, or search filter to see all saved items."
+            primaryAction={{
+              label: "Reset Filters",
+              onClick: () => {
+                setSourceFilter("all");
+                setSubjectFilter("All Subjects");
+                setSearchQuery("");
+              },
+            }}
+          />
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {filteredItems.map((item, idx) => (

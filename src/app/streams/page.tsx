@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import CategoryCard from "@/components/CategoryCard";
+import StreamsSubjectGrid from "@/components/StreamsSubjectGrid";
 import { CATEGORIES } from "@/data/categories";
 import { SUBJECTS } from "@/data/subjects";
 import { buildPageMetadata } from "@/lib/siteConfig";
@@ -40,6 +41,8 @@ export default function StreamsIndexPage() {
               <CategoryCard key={category.slug} category={category} />
             ))}
           </div>
+
+          <StreamsSubjectGrid />
         </div>
       </main>
       <Footer />

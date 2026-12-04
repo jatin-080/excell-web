@@ -13,6 +13,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { useNavbarHost } from "@/components/AppShellProviders";
 import AuthSignInCard from "@/components/AuthSignInCard";
 import { useCommandSearch } from "@/components/CommandSearch";
+import { useKeyboardShortcuts } from "@/components/KeyboardShortcutsModal";
 import { EXEC_EASE, EXEC_SPRING } from "@/components/MotionPrimitives";
 import NavDropdownTray from "@/components/NavDropdownTray";
 import {
@@ -76,6 +77,7 @@ function getUserDisplayInfo(user: User): {
 
 function NavbarContent({ pathname }: NavbarContentProps) {
   const { openSearch } = useCommandSearch();
+  const { openShortcuts } = useKeyboardShortcuts();
   const shouldReduce = useReducedMotion();
   const [menuOpen, setMenuOpen] = useState(false);
   const [openTray, setOpenTray] = useState<TrayKey>(null);
@@ -486,6 +488,18 @@ function NavbarContent({ pathname }: NavbarContentProps) {
                 </kbd>
               </button>
 
+              {/* Subtle Keyboard Shortcuts Trigger */}
+              <button
+                type="button"
+                id="nav-shortcuts-trigger"
+                onClick={openShortcuts}
+                aria-label="Keyboard shortcuts (?)"
+                title="Keyboard shortcuts (?)"
+                className="ml-1 inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-base)] font-mono text-xs font-bold text-[var(--color-text-secondary)] transition-colors duration-150 hover:border-[var(--color-accent)]/60 hover:bg-[var(--color-bg-surface)] hover:text-[var(--color-accent)]"
+              >
+                ?
+              </button>
+
               {userInfo ? (
                 <div ref={accountMenuRef} className="relative ml-1.5 md:ml-2">
                   <button
@@ -832,7 +846,21 @@ function NavbarContent({ pathname }: NavbarContentProps) {
               </div>
             </div>
 
-            <div className="mt-3 border-t border-[var(--color-border)] pt-2.5">
+            <div className="mt-3 flex flex-col gap-2 border-t border-[var(--color-border)] pt-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  openShortcuts();
+                }}
+                className="inline-flex w-full cursor-pointer items-center justify-between rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-base)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text-secondary)] hover:border-[var(--color-accent)] hover:text-[var(--color-text-primary)]"
+              >
+                <span>Keyboard Shortcuts</span>
+                <kbd className="rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-1.5 py-0.5 font-mono text-[0.68rem]">
+                  ?
+                </kbd>
+              </button>
+
               {userInfo ? (
                 <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-base)] p-2.5">
                   <div className="flex min-w-0 items-center gap-2.5">

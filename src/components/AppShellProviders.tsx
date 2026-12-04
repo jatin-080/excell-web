@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { CommandSearchProvider } from "@/components/CommandSearch";
+import { KeyboardShortcutsProvider } from "@/components/KeyboardShortcutsModal";
 
 interface NavbarHostContextValue {
   isHosted: boolean;
@@ -63,7 +64,9 @@ export default function AppShellProviders({
   return (
     <MotionConfig reducedMotion="user">
       <NavbarHostContext.Provider value={navbarHostValue}>
-        <CommandSearchProvider>{children}</CommandSearchProvider>
+        <CommandSearchProvider>
+          <KeyboardShortcutsProvider>{children}</KeyboardShortcutsProvider>
+        </CommandSearchProvider>
       </NavbarHostContext.Provider>
     </MotionConfig>
   );

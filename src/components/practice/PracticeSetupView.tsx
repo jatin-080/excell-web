@@ -8,8 +8,10 @@ import {
 } from "framer-motion";
 import { useState, useSyncExternalStore } from "react";
 import AdSlot from "@/components/AdSlot";
+import EmptyStateCard from "@/components/EmptyStateCard";
 import MathText from "@/components/MathText";
 import { EXEC_EASE, EXEC_SPRING } from "@/components/MotionPrimitives";
+import SendToFlashcardButton from "@/components/SendToFlashcardButton";
 import {
   EMPTY_MISTAKE_CAUSES,
   MISTAKE_CAUSE_OPTIONS,
@@ -19,7 +21,11 @@ import {
   type InProgressExamDraft,
   type MistakeCauseMap,
 } from "@/lib/practiceStorage";
-import { formatDuration } from "@/services/quizService";
+import { getQuestionFormulaCue, getQuestionHint } from "@/lib/questionHints";
+import {
+  formatCorrectAnswerDisplay,
+  formatDuration,
+} from "@/services/quizService";
 import type {
   QuestionType,
   QuizAttemptRecord,
@@ -1006,22 +1012,17 @@ export default function PracticeSetupView({
 
             {/* Match Summary & CTA */}
             {matchedCount === 0 ? (
-              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3.5 text-sm text-amber-900">
-                <p className="m-0 font-medium">
-                  No questions match the selected filter combination yet.
-                </p>
-                <p className="mt-1 mb-2.5 text-xs text-amber-800">
-                  The question bank includes {filters.totalQuestions} questions
-                  across 4 subjects (Engineering Math starts at Intermediate).
-                </p>
-                <button
-                  type="button"
-                  onClick={handleResetDefaults}
-                  className="cursor-pointer rounded-md border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
-                >
-                  Reset Filters to Defaults
-                </button>
-              </div>
+              <EmptyStateCard
+                icon="search"
+                compact
+                dataTestAttr="practice-filter-empty"
+                title="No questions match the selected filters"
+                description={`The question bank includes ${filters.totalQuestions} questions across 4 subjects (Engineering Math starts at Intermediate).`}
+                primaryAction={{
+                  label: "Reset Filters to Defaults",
+                  onClick: handleResetDefaults,
+                }}
+              />
             ) : setupMode === "custom" ? (
               <div className="flex flex-col gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-muted)]/60 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--color-text-secondary)]">
@@ -1163,17 +1164,37 @@ export default function PracticeSetupView({
               </div>
 
               {/* Mistake Notebook — Retry Wrong */}
-              <div className="flex flex-col justify-between rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-base)] p-4">
+              <div
+                data-empty-state={mistakeCount === 0 ? "mistake-notebook-empty" : undefined}
+                className="flex flex-col justify-between rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-base)] p-4"
+              >
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-[var(--color-text-primary)]">
-                      Mistake Notebook
+                    <span className="flex items-center gap-1.5 text-sm font-semibold text-[var(--color-text-primary)]">
+                      {mistakeCount === 0 && (
+                        <svg
+                          width="15"
+                          height="15"
+                          viewBox="0 0 20 20"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.9"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                          className="text-emerald-700"
+                        >
+                          <circle cx="10" cy="10" r="7.5" />
+                          <polyline points="6.8 10.2 9.1 12.5 13.5 7.8" />
+                        </svg>
+                      )}
+                      <span>Mistake Notebook</span>
                     </span>
                     <span
                       className={`rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums ${
                         mistakeCount > 0
                           ? "bg-rose-100 text-rose-800"
-                          : "bg-[var(--color-bg-muted)] text-[var(--color-text-muted)]"
+                          : "bg-emerald-100 text-emerald-800"
                       }`}
                     >
                       {mistakeCount}
@@ -1184,54 +1205,78 @@ export default function PracticeSetupView({
                       ? `Retry ${mistakeCount} previously missed ${
                           mistakeCount === 1 ? "question" : "questions"
                         }. Solving them right removes them automatically.`
-                      : "No missed questions logged yet. Incorrect answers are added after you submit a test."}
+                      : "All clear — missed questions from completed tests are collected here automatically."}
                   </p>
                 </div>
 
-                <div className="space-y-2">
+                {mistakeCount === 0 ? (
                   <button
                     type="button"
-                    disabled={mistakeCount === 0 || isLoading}
-                    onClick={onStartMistakeNotebook}
-                    className="w-full cursor-pointer rounded-lg border border-rose-300 bg-[var(--color-bg-surface)] px-3.5 py-2 text-xs font-semibold text-rose-700 transition-colors duration-150 hover:bg-rose-50 disabled:cursor-not-allowed disabled:border-[var(--color-border)] disabled:bg-[var(--color-bg-muted)] disabled:text-[var(--color-text-muted)]"
+                    disabled={isLoading || matchedCount === 0}
+                    onClick={onContinueToInstructions}
+                    className="w-full cursor-pointer rounded-lg border border-[var(--color-accent)] bg-[var(--color-bg-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--color-accent)] transition-colors duration-150 hover:bg-[var(--color-accent-light)] disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    Mistake Notebook — Retry Wrong ({mistakeCount})
+                    Start First Practice Session →
                   </button>
-                  {mistakeQuestions.length > 0 && (
+                ) : (
+                  <div className="space-y-2">
                     <button
                       type="button"
-                      onClick={() => setMistakeTagDrawerOpen((v) => !v)}
-                      className="w-full cursor-pointer rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 py-1.5 text-[0.72rem] font-semibold text-[var(--color-text-secondary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
+                      disabled={isLoading}
+                      onClick={onStartMistakeNotebook}
+                      className="w-full cursor-pointer rounded-lg border border-rose-300 bg-[var(--color-bg-surface)] px-3.5 py-2 text-xs font-semibold text-rose-700 transition-colors duration-150 hover:bg-rose-50 disabled:cursor-not-allowed disabled:border-[var(--color-border)] disabled:bg-[var(--color-bg-muted)] disabled:text-[var(--color-text-muted)]"
                     >
-                      {mistakeTagDrawerOpen
-                        ? "Hide Root-Cause Tagger"
-                        : `Tag Root Causes (${mistakeQuestions.length})`}
+                      Mistake Notebook — Retry Wrong ({mistakeCount})
                     </button>
-                  )}
-                </div>
+                    {mistakeQuestions.length > 0 && (
+                      <button
+                        type="button"
+                        data-mistake-drawer-toggle="true"
+                        onClick={() => setMistakeTagDrawerOpen((v) => !v)}
+                        className="w-full cursor-pointer rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 py-1.5 text-[0.72rem] font-semibold text-[var(--color-text-secondary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
+                      >
+                        {mistakeTagDrawerOpen
+                          ? "Hide Mistake Notebook Items"
+                          : `Review & Tag Mistakes (${mistakeQuestions.length})`}
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
 
-            {/* Inline Mistake Notebook 1-Click Root-Cause Tagger */}
+            {/* Inline Mistake Notebook 1-Click Root-Cause Tagger & Flashcard Export */}
             {mistakeTagDrawerOpen && mistakeQuestions.length > 0 && (
               <div className="mt-4 space-y-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-base)] p-3.5">
                 <div className="text-xs font-bold tracking-wider text-[var(--color-text-secondary)] uppercase">
-                  Mistake Notebook — 1-Click Root-Cause Tagging
+                  Mistake Notebook — Root-Cause Tagging &amp; Flashcard Export
                 </div>
                 {mistakeQuestions.map((mq) => {
                   const activeCause = mistakeCauses[mq.id] ?? null;
                   return (
                     <div
                       key={mq.id}
+                      data-mistake-notebook-item={mq.id}
                       className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3"
                     >
-                      <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-[0.7rem]">
-                        <span className="rounded bg-[var(--color-accent-light)] px-1.5 py-0.5 font-semibold text-[var(--color-accent)]">
-                          {mq.subject}
-                        </span>
-                        <span className="font-medium text-[var(--color-text-secondary)]">
-                          {mq.topic}
-                        </span>
+                      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-[0.7rem]">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="rounded bg-[var(--color-accent-light)] px-1.5 py-0.5 font-semibold text-[var(--color-accent)]">
+                            {mq.subject}
+                          </span>
+                          <span className="font-medium text-[var(--color-text-secondary)]">
+                            {mq.topic}
+                          </span>
+                        </div>
+                        <SendToFlashcardButton
+                          sourceId={`q:${mq.id}`}
+                          subject={mq.subject}
+                          topic={mq.topic}
+                          concept={mq.prompt}
+                          formulaRule={`${getQuestionFormulaCue(mq)}\n\nCorrect Answer: ${formatCorrectAnswerDisplay(mq)}`}
+                          quickNote={mq.explanation || getQuestionHint(mq)}
+                          compact
+                        />
                       </div>
                       <div className="mb-2 text-xs text-[var(--color-text-primary)]">
                         <MathText text={mq.prompt} inline />

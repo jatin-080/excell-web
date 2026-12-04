@@ -3,7 +3,8 @@ import { Inter } from "next/font/google";
 import "katex/dist/katex.min.css";
 import AppShellProviders from "@/components/AppShellProviders";
 import Navbar from "@/components/Navbar";
-import PwaRegister from "@/components/PwaRegister";
+import OfflineStatusPill from "@/components/OfflineStatusPill";
+import PwaManager from "@/components/PwaManager";
 import RouteProgressBar from "@/components/RouteProgressBar";
 import { DEFAULT_OG_IMAGE, SITE_NAME, SITE_URL } from "@/lib/siteConfig";
 import "./globals.css";
@@ -23,7 +24,7 @@ export const metadata: Metadata = {
   title: "EXCELL — Engineering Study Resources for Indian Students",
   description:
     "Free PYQs, notes, formula flashcards, and interactive calculators for Electronics and Electrical Engineering students in India. Structured, clean, and mobile-first.",
-  manifest: "/manifest.webmanifest",
+  manifest: "/manifest.json",
   icons: {
     icon: [
       { url: "/icons/icon-192x192.png", sizes: "192x192", type: "image/png" },
@@ -97,7 +98,8 @@ export default function RootLayout({
           <RouteProgressBar />
           <Navbar hostInstance />
           {children}
-          <PwaRegister />
+          <OfflineStatusPill />
+          <PwaManager />
         </AppShellProviders>
       </body>
     </html>

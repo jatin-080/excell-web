@@ -1,16 +1,27 @@
-const STATIC_CACHE = "excell-static-v1";
-const PAGE_CACHE = "excell-pages-v1";
+const STATIC_CACHE = "excell-static-v2";
+const PAGE_CACHE = "excell-pages-v2";
 
 const PRECACHE_URLS = [
   "/",
+  "/streams",
+  "/resources",
+  "/pyqs",
+  "/flashcards",
+  "/pinboard",
   "/practice",
   "/progress",
-  "/flashcards",
+  "/tools",
   "/tools/calculators",
+  "/manifest.json",
   "/manifest.webmanifest",
   "/icons/icon-192x192.png",
   "/icons/icon-512x512.png",
+  "/icons/apple-touch-icon.png",
   "/icons/icon.svg",
+  "/diagrams/inverting-opamp.svg",
+  "/diagrams/logic-gate-circuit.svg",
+  "/diagrams/rc-lowpass-filter.svg",
+  "/diagrams/voltage-divider.svg",
 ];
 
 self.addEventListener("install", (event) => {
@@ -52,7 +63,10 @@ self.addEventListener("activate", (event) => {
 function isStaticAssetRequest(pathname) {
   return (
     pathname.startsWith("/_next/static/") ||
+    pathname.startsWith("/diagrams/") ||
     pathname.startsWith("/icons/") ||
+    pathname === "/manifest.json" ||
+    pathname === "/manifest.webmanifest" ||
     /\.(?:css|js|woff2?|ttf|eot|svg|png|jpe?g|webp|ico)$/i.test(pathname)
   );
 }
@@ -72,23 +86,29 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Network-first for HTML page navigations
+  // Network-First with Cache Fallback for HTML page navigations & App Router routes
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request)
         .then((networkResponse) => {
           if (networkResponse.ok) {
             const copy = networkResponse.clone();
-            caches.open(PAGE_CACHE).then((cache) => cache.put(request, copy));
+            event.waitUntil(
+              caches.open(PAGE_CACHE).then((cache) => cache.put(request, copy))
+            );
           }
           return networkResponse;
         })
         .catch(async () => {
-          const cachedPage = await caches.match(request);
-          if (cachedPage) return cachedPage;
+          const exactPage = await caches.match(request);
+          if (exactPage) return exactPage;
+          const baseRoutePage = await caches.match(request, {
+            ignoreSearch: true,
+          });
+          if (baseRoutePage) return baseRoutePage;
           const cachedHome = await caches.match("/");
           if (cachedHome) return cachedHome;
-          return new Response("Offline", {
+          return new Response("Offline — local progress saved", {
             status: 503,
             statusText: "Offline",
             headers: { "Content-Type": "text/plain; charset=utf-8" },
@@ -98,7 +118,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Stale-while-revalidate for static assets & KaTeX styles/fonts
+  // Stale-While-Revalidate for static assets (_next/static, diagrams, icons, fonts, styles)
   if (isStaticAssetRequest(url.pathname)) {
     event.respondWith(
       caches.open(STATIC_CACHE).then(async (cache) => {
@@ -112,7 +132,11 @@ self.addEventListener("fetch", (event) => {
           })
           .catch(() => cached);
 
-        return cached || networkFetch;
+        if (cached) {
+          event.waitUntil(networkFetch);
+          return cached;
+        }
+        return networkFetch;
       })
     );
   }

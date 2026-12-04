@@ -3,6 +3,7 @@
 import { LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent } from "react";
+import EmptyStateCard from "@/components/EmptyStateCard";
 import {
   AnimatedNumber,
   EXEC_SPRING,
@@ -347,38 +348,21 @@ export default function ProgressHeatmapClient() {
           ))}
         </div>
       ) : overview.totalAttempts === 0 ? (
-        <section
-          aria-label="No completed attempts yet"
-          className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-6 text-center shadow-[var(--shadow-card)] sm:p-10"
-        >
-          <div className="mx-auto max-w-lg">
-            <span className="inline-block rounded-full border border-[var(--color-border)] bg-[var(--color-bg-base)] px-3 py-1 text-xs font-semibold text-[var(--color-text-secondary)]">
-              No Attempts Logged Yet
-            </span>
-            <h2 className="mt-3 mb-2 text-xl font-bold text-[var(--color-text-primary)]">
-              Complete your first test to unlock the topic heatmap
-            </h2>
-            <p className="mt-0 mb-5 text-sm leading-relaxed text-[var(--color-text-secondary)]">
-              Every submitted Practice or Exam session automatically records
-              your per-topic accuracy locally (and syncs when signed in) so you
-              can spot weak areas immediately.
-            </p>
-            <div className="flex flex-wrap justify-center gap-3">
-              <Link
-                href="/practice"
-                className="inline-flex items-center rounded-lg bg-[var(--color-accent)] px-5 py-2.5 text-sm font-semibold text-white no-underline hover:bg-[var(--color-accent-hover)]"
-              >
-                Go to Practice Simulator →
-              </Link>
-              <Link
-                href="/flashcards"
-                className="inline-flex items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] px-5 py-2.5 text-sm font-semibold text-[var(--color-text-primary)] no-underline hover:border-[var(--color-accent)]"
-              >
-                Open Formula Flashcards
-              </Link>
-            </div>
-          </div>
-        </section>
+        <EmptyStateCard
+          icon="grid"
+          badge="No Attempts Logged Yet"
+          dataTestAttr="progress-empty"
+          title="Complete your first test to unlock the topic heatmap"
+          description="Every Practice or Exam attempt logs per-topic accuracy locally so you can spot weak areas immediately."
+          primaryAction={{
+            label: "Start Practice Simulator →",
+            href: "/practice",
+          }}
+          secondaryAction={{
+            label: "Open Formula Flashcards",
+            href: "/flashcards",
+          }}
+        />
       ) : (
         <div className="space-y-6">
           {/* Top-Level Summary Cards */}
@@ -645,8 +629,21 @@ export default function ProgressHeatmapClient() {
 
             {/* Color-Coded Topic Heatmap Grid with Staggered Entrance */}
             {filteredCells.length === 0 ? (
-              <div className="mt-5 rounded-lg border border-dashed border-[var(--color-border)] bg-[var(--color-bg-base)] p-6 text-center text-sm text-[var(--color-text-secondary)]">
-                No topics match the selected subject and accuracy band filter.
+              <div className="mt-5">
+                <EmptyStateCard
+                  icon="search"
+                  compact
+                  dataTestAttr="progress-filter-empty"
+                  title="No topics match the selected filters"
+                  description="Reset your subject or accuracy-band filters to view all syllabus topics."
+                  primaryAction={{
+                    label: "Reset Heatmap Filters",
+                    onClick: () => {
+                      setSubjectFilter("All Subjects");
+                      setBandFilter("all");
+                    },
+                  }}
+                />
               </div>
             ) : (
               <StaggerContainer

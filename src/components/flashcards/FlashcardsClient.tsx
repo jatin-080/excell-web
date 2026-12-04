@@ -30,25 +30,41 @@ import {
   type FlashcardSubject,
 } from "@/data/flashcards";
 import {
+  EMPTY_CUSTOM_FLASHCARDS,
   EMPTY_FLASHCARD_PROGRESS,
   FLASHCARD_DAILY_GOAL_TARGET,
   clearFlashcardMastery,
   getLeitnerIntervalLabel,
   getTodayDateString,
   isCardDueToday,
+  readCustomFlashcards,
   readFlashcardDailyReview,
   readFlashcardProgress,
   recordCardRating,
   recordLeitnerBoxRating,
+  removeCustomFlashcard,
+  subscribeCustomFlashcards,
   subscribeFlashcardDailyReview,
   subscribeFlashcardMastery,
+  type CustomFlashcardItem,
   type FlashcardDailyReview,
   type FlashcardMasteryStatus,
   type FlashcardProgressMap,
   type LeitnerBox,
 } from "@/lib/flashcardStorage";
 
-type SubjectFilter = "All" | "Due Today" | FlashcardSubject | "Review Queue";
+type SubjectFilter =
+  | "All"
+  | "Due Today"
+  | "Custom"
+  | FlashcardSubject
+  | "Review Queue";
+
+type AnyFlashcardItem = FlashcardItem | CustomFlashcardItem;
+
+function isCustomFlashcard(card: AnyFlashcardItem): card is CustomFlashcardItem {
+  return "isCustom" in card && card.isCustom === true;
+}
 
 const emptySubscribe = () => () => {};
 const EMPTY_DAILY: FlashcardDailyReview = { date: "", reviewedCount: 0 };
@@ -116,33 +132,47 @@ function FlashcardsInner({ initialSubject }: { initialSubject: SubjectFilter }) 
     () => EMPTY_DAILY
   );
 
+  const customCards = useSyncExternalStore<CustomFlashcardItem[]>(
+    subscribeCustomFlashcards,
+    readCustomFlashcards,
+    () => EMPTY_CUSTOM_FLASHCARDS
+  );
+
+  const allCards = useMemo<AnyFlashcardItem[]>(
+    () => (isLoaded ? [...customCards, ...FLASHCARDS] : [...FLASHCARDS]),
+    [isLoaded, customCards]
+  );
+
   const todayYmd = isLoaded ? getTodayDateString() : "";
 
   const dueTodayCount = useMemo(
     () =>
       isLoaded
-        ? FLASHCARDS.filter((c) => isCardDueToday(progressMap[c.id], todayYmd))
+        ? allCards.filter((c) => isCardDueToday(progressMap[c.id], todayYmd))
             .length
         : FLASHCARDS.length,
-    [isLoaded, progressMap, todayYmd]
+    [isLoaded, allCards, progressMap, todayYmd]
   );
 
   const reviewAgainCount = useMemo(
     () =>
-      FLASHCARDS.filter((c) => progressMap[c.id]?.status === "review_again")
+      allCards.filter((c) => progressMap[c.id]?.status === "review_again")
         .length,
-    [progressMap]
+    [allCards, progressMap]
   );
 
   const gotItCount = useMemo(
     () =>
-      FLASHCARDS.filter((c) => progressMap[c.id]?.status === "got_it").length,
-    [progressMap]
+      allCards.filter((c) => progressMap[c.id]?.status === "got_it").length,
+    [allCards, progressMap]
   );
 
-  const filteredDeck: FlashcardItem[] = useMemo(() => {
-    const base = FLASHCARDS.filter((card) => {
+  const filteredDeck: AnyFlashcardItem[] = useMemo(() => {
+    const base = allCards.filter((card) => {
       if (subjectFilter === "All") return true;
+      if (subjectFilter === "Custom") {
+        return isCustomFlashcard(card);
+      }
       if (subjectFilter === "Due Today") {
         return !isLoaded || isCardDueToday(progressMap[card.id], todayYmd);
       }
@@ -156,7 +186,7 @@ function FlashcardsInner({ initialSubject }: { initialSubject: SubjectFilter }) 
       return base;
     }
     return shuffleArray(base);
-  }, [subjectFilter, progressMap, isLoaded, todayYmd, shuffleOn, shuffleSeed]);
+  }, [allCards, subjectFilter, progressMap, isLoaded, todayYmd, shuffleOn, shuffleSeed]);
 
   const safeIndex =
     filteredDeck.length === 0
@@ -327,11 +357,20 @@ function FlashcardsInner({ initialSubject }: { initialSubject: SubjectFilter }) 
     });
   }
 
-  const masteryPct = Math.round((gotItCount / FLASHCARDS.length) * 100);
+  function handleDeleteCustomCard(cardId: string) {
+    removeCustomFlashcard(cardId);
+    setIsFlipped(false);
+    setCurrentIndex((idx) => Math.max(0, Math.min(idx, filteredDeck.length - 2)));
+  }
+
+  const totalCardCount = allCards.length;
+  const masteryPct =
+    totalCardCount > 0 ? Math.round((gotItCount / totalCardCount) * 100) : 0;
   const currentEntry = activeCard ? progressMap[activeCard.id] : undefined;
   const currentMastery = currentEntry?.status;
   const currentIntervalLabel = getLeitnerIntervalLabel(currentEntry);
   const dailyCount = isLoaded ? dailyReview.reviewedCount : 0;
+  const isCurrentCustom = activeCard ? isCustomFlashcard(activeCard) : false;
 
   return (
     <div className="mx-auto w-full max-w-[1800px] px-4 py-8 sm:px-6 sm:py-10 lg:px-10 xl:px-12">
@@ -346,8 +385,14 @@ function FlashcardsInner({ initialSubject }: { initialSubject: SubjectFilter }) 
             Engineering Formula Flashcards
           </h1>
           <p className="mt-1.5 mb-0 max-w-2xl text-base text-[var(--color-text-secondary)]">
-            {FLASHCARDS.length} curated, original recall cards across core
-            circuits, digital logic, signals, mathematics, and C programming.
+            {totalCardCount} recall cards across core circuits, digital logic,
+            signals, mathematics, and C programming
+            {isLoaded && customCards.length > 0
+              ? ` (including ${customCards.length} saved custom ${
+                  customCards.length === 1 ? "card" : "cards"
+                })`
+              : ""}
+            .
           </p>
         </div>
 
@@ -359,7 +404,7 @@ function FlashcardsInner({ initialSubject }: { initialSubject: SubjectFilter }) 
             </span>
             <span className="font-mono font-bold text-[var(--color-accent)]">
               {isLoaded
-                ? `${gotItCount}/${FLASHCARDS.length} (${masteryPct}%)`
+                ? `${gotItCount}/${totalCardCount} (${masteryPct}%)`
                 : `0/${FLASHCARDS.length}`}
             </span>
           </div>
@@ -423,7 +468,7 @@ function FlashcardsInner({ initialSubject }: { initialSubject: SubjectFilter }) 
                   className="absolute inset-0 rounded-[7px] bg-[var(--color-accent)]"
                 />
               )}
-              <span className="relative z-10">All ({FLASHCARDS.length})</span>
+              <span className="relative z-10">All ({totalCardCount})</span>
             </button>
 
             <button
@@ -447,6 +492,31 @@ function FlashcardsInner({ initialSubject }: { initialSubject: SubjectFilter }) 
                 Due Today ({dueTodayCount})
               </span>
             </button>
+
+            {isLoaded && customCards.length > 0 && (
+              <button
+                type="button"
+                data-flashcard-filter-custom="true"
+                onClick={() => handleSelectFilter("Custom")}
+                className={`relative cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  subjectFilter === "Custom"
+                    ? "border-[var(--color-accent)] text-white"
+                    : "border-[var(--color-accent)]/35 bg-[var(--color-bg-base)] text-[var(--color-accent)] hover:border-[var(--color-accent)]"
+                }`}
+              >
+                {subjectFilter === "Custom" && (
+                  <motion.span
+                    layoutId="flashcard-subject-pill"
+                    transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-[7px] bg-[var(--color-accent)]"
+                  />
+                )}
+                <span className="relative z-10">
+                  Custom ({customCards.length})
+                </span>
+              </button>
+            )}
 
             {FLASHCARD_SUBJECTS.map((subj) => {
               const active = subjectFilter === subj;
@@ -540,20 +610,68 @@ function FlashcardsInner({ initialSubject }: { initialSubject: SubjectFilter }) 
 
       {/* Main Flashcard Stage */}
       {!activeCard ? (
-        <section className="mx-auto max-w-2xl rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-8 text-center shadow-[var(--shadow-card)]">
-          <h2 className="mt-0 mb-2 text-lg font-bold text-[var(--color-text-primary)]">
-            No cards in the Review Queue
+        <section
+          data-flashcards-empty-state={subjectFilter}
+          className="mx-auto max-w-2xl rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-8 text-center shadow-[var(--shadow-card)]"
+        >
+          <div className="mx-auto mb-3 inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-accent)]">
+            {subjectFilter === "Due Today" ? (
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 20 20"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="10" cy="10" r="7.5" />
+                <polyline points="6.8 10.2 9.1 12.5 13.5 7.8" />
+              </svg>
+            ) : (
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 20 20"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="3" y="4.5" width="14" height="11" rx="2" />
+                <line x1="6.5" y1="8.5" x2="13.5" y2="8.5" />
+                <line x1="6.5" y1="11.5" x2="11" y2="11.5" />
+              </svg>
+            )}
+          </div>
+          <h2 className="mt-0 mb-1.5 text-lg font-bold text-[var(--color-text-primary)]">
+            {subjectFilter === "Due Today"
+              ? "All due cards completed for today"
+              : subjectFilter === "Review Queue"
+              ? "Review Queue is clear"
+              : subjectFilter === "Custom"
+              ? "No custom flashcards saved yet"
+              : `No cards in ${subjectFilter}`}
           </h2>
-          <p className="mt-0 mb-4 text-sm text-[var(--color-text-secondary)]">
-            Mark any flashcard with &ldquo;Review Again&rdquo; while studying to
-            collect tricky formulas here.
+          <p className="mx-auto mt-0 mb-5 max-w-md text-sm text-[var(--color-text-secondary)]">
+            {subjectFilter === "Due Today"
+              ? "Your scheduled Leitner cards are caught up for today. Browse all decks anytime for extra practice."
+              : subjectFilter === "Review Queue"
+              ? "Mark any card with “Review Again” during study to collect tricky formulas here."
+              : subjectFilter === "Custom"
+              ? "Use “+ Send to Flashcards” in PYQs, Stage 4 Review, or the Mistake Notebook to build custom cards."
+              : "Switch back to all decks to continue studying formula cards."}
           </p>
           <button
             type="button"
             onClick={() => handleSelectFilter("All")}
             className="cursor-pointer rounded-lg border-0 bg-[var(--color-accent)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--color-accent-hover)]"
           >
-            Return to All Flashcards
+            Browse All Flashcards →
           </button>
         </section>
       ) : (
@@ -564,6 +682,14 @@ function FlashcardsInner({ initialSubject }: { initialSubject: SubjectFilter }) 
               <span className="font-mono font-semibold text-[var(--color-text-primary)]">
                 Card {safeIndex + 1} of {filteredDeck.length}
               </span>
+              {isCurrentCustom && (
+                <span
+                  data-custom-flashcard-badge="true"
+                  className="rounded-full border border-[var(--color-accent)]/40 bg-[var(--color-accent-light)] px-2 py-0.5 text-[0.66rem] font-bold tracking-wide text-[var(--color-accent)] uppercase"
+                >
+                  Custom
+                </span>
+              )}
               <span className="rounded-full border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2 py-0.5 text-[0.68rem] font-semibold text-[var(--color-text-secondary)]">
                 Leitner: {currentIntervalLabel}
               </span>
@@ -762,6 +888,16 @@ function FlashcardsInner({ initialSubject }: { initialSubject: SubjectFilter }) 
                 note={activeCard.quickNote}
                 href={`/flashcards?subject=${encodeURIComponent(activeCard.subject)}`}
               />
+              {isCurrentCustom && (
+                <button
+                  type="button"
+                  data-delete-custom-flashcard={activeCard.id}
+                  onClick={() => handleDeleteCustomCard(activeCard.id)}
+                  className="cursor-pointer rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                >
+                  Delete Card
+                </button>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
@@ -854,6 +990,7 @@ function resolveInitialSubject(raw: string | null): SubjectFilter {
   if (!raw) return "All";
   const normalized = raw.trim().toLowerCase();
   if (normalized === "due today" || normalized === "due") return "Due Today";
+  if (normalized === "custom") return "Custom";
   if (normalized === "review queue" || normalized === "review") {
     return "Review Queue";
   }

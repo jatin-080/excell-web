@@ -44,7 +44,7 @@ function getIsDismissed(): boolean {
   }
 }
 
-export default function PwaRegister() {
+export default function PwaManager() {
   const [deferredPrompt, setDeferredPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalling, setIsInstalling] = useState<boolean>(false);
@@ -61,22 +61,24 @@ export default function PwaRegister() {
     () => false
   );
 
-  // Register Service Worker strictly in production so local dev never caches stale chunks.
+  // Register Service Worker strictly in production so `next dev` HMR never caches stale chunks.
   useEffect(() => {
     if (
-      process.env.NODE_ENV === "production" &&
-      typeof window !== "undefined" &&
-      "serviceWorker" in navigator
+      process.env.NODE_ENV !== "production" ||
+      typeof window === "undefined" ||
+      !("serviceWorker" in navigator)
     ) {
-      void navigator.serviceWorker
-        .register("/sw.js", {
-          scope: "/",
-          updateViaCache: "none",
-        })
-        .catch(() => {
-          // Ignore registration rejections gracefully in restricted environments.
-        });
+      return;
     }
+
+    void navigator.serviceWorker
+      .register("/sw.js", {
+        scope: "/",
+        updateViaCache: "none",
+      })
+      .catch(() => {
+        // Ignore registration rejections gracefully in restricted environments.
+      });
   }, []);
 
   // Capture browser install prompt
@@ -137,14 +139,14 @@ export default function PwaRegister() {
   return (
     <aside
       aria-label="Install EXCELL application"
-      className="fixed right-4 bottom-4 z-40 flex max-w-[calc(100vw-2rem)] items-center gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)]/95 px-3.5 py-2.5 shadow-[var(--shadow-tray)] backdrop-blur-md"
+      className="fixed right-4 bottom-4 z-40 flex max-w-[calc(100vw-2rem)] items-center gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)]/95 px-3.5 py-2.5 shadow-[var(--shadow-tray)] backdrop-blur-md print:hidden"
     >
       <div className="min-w-0">
         <p className="m-0 text-xs font-semibold text-[var(--color-text-primary)]">
           Install EXCELL App
         </p>
         <p className="m-0 truncate text-[0.7rem] text-[var(--color-text-secondary)]">
-          Quick offline access to flashcards &amp; calculators
+          Offline access to flashcards, notes &amp; calculators
         </p>
       </div>
 

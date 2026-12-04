@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
+import EmptyStateCard from "@/components/EmptyStateCard";
 import NotesReaderView from "@/components/readers/NotesReaderView";
 import PyqReaderView from "@/components/readers/PyqReaderView";
 import { CATEGORIES } from "@/data/categories";
@@ -275,23 +276,17 @@ function BrowserInner({
 
       {/* Results */}
       {matchingSubjects.length === 0 ? (
-        <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-8 text-center shadow-[var(--shadow-card)]">
-          <p className="m-0 text-base font-medium text-[var(--color-text-primary)]">
-            No matching subjects or materials found.
-          </p>
-          <p className="mt-1 mb-4 text-sm text-[var(--color-text-secondary)]">
-            Try another keyword like &ldquo;Signals&rdquo;, &ldquo;Circuits&rdquo;, or &ldquo;Control&rdquo;.
-          </p>
-          {hasActiveFilter && (
-            <button
-              type="button"
-              onClick={handleResetFilters}
-              className="cursor-pointer rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-muted)] px-4 py-2 text-sm font-medium text-[var(--color-text-primary)] transition-colors duration-150 hover:border-[var(--color-accent)]"
-            >
-              Reset filters
-            </button>
-          )}
-        </div>
+        <EmptyStateCard
+          icon="search"
+          dataTestAttr="resources-filter-empty"
+          title="No matching subjects or materials found"
+          description="Try another keyword like “Signals”, “Circuits”, or “Control”, or reset filters."
+          primaryAction={
+            hasActiveFilter
+              ? { label: "Reset filters", onClick: handleResetFilters }
+              : undefined
+          }
+        />
       ) : (
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
           {matchingSubjects.map((subject) => {

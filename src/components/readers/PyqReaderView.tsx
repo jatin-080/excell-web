@@ -11,9 +11,14 @@ import { useEffect, useRef, useState } from "react";
 import MathText from "@/components/MathText";
 import { EXEC_EASE, EXEC_SPRING } from "@/components/MotionPrimitives";
 import PinToggleButton from "@/components/PinToggleButton";
+import SendToFlashcardButton from "@/components/SendToFlashcardButton";
 import ReaderStudyDeskShell from "@/components/readers/ReaderStudyDeskShell";
 import type { PyqPaperItem, SubjectRecord } from "@/data/subjects";
 import { getPyqProgressiveCues } from "@/lib/questionHints";
+import {
+  recordSubjectLastActivity,
+  resolveFlashcardDeckForSubject,
+} from "@/lib/subjectMasteryStorage";
 
 export interface PyqReaderViewProps {
   subject: SubjectRecord;
@@ -43,7 +48,15 @@ export default function PyqReaderView({
 
   const practiceHref = `/practice?subject=${encodeURIComponent(
     subject.practiceSubject
-  )}&mode=exam&title=${encodeURIComponent(`Timed Test: ${subject.name}`)}`;
+  )}&subjectSlug=${encodeURIComponent(subject.slug)}&mode=exam&title=${encodeURIComponent(`Timed Test: ${subject.name}`)}`;
+
+  useEffect(() => {
+    recordSubjectLastActivity(subject.slug, {
+      title: activePaper.title,
+      type: "pyq",
+      route: `/pyqs?paper=${encodeURIComponent(activePaper.id)}`,
+    });
+  }, [subject.slug, activePaper.id, activePaper.title]);
 
   const allExpanded =
     activePaper.sampleQuestions.length > 0 &&
@@ -393,7 +406,15 @@ export default function PyqReaderView({
                   </span>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <SendToFlashcardButton
+                    sourceId={`pyq:${activePaper.id}:q${q.number}`}
+                    subject={resolveFlashcardDeckForSubject(subject)}
+                    topic={`${subject.code} · ${q.topic}`}
+                    concept={q.prompt}
+                    formulaRule={`${cues.formula}\n\nFinal Answer: ${q.finalAnswer}`}
+                    quickNote={cues.hint}
+                  />
                   <PinToggleButton
                     id={`pin-pyq-${activePaper.id}-q${q.number}`}
                     sourceType="pyq"

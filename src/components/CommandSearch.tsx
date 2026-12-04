@@ -738,12 +738,39 @@ export function CommandSearchProvider({ children }: { children: ReactNode }) {
                   </div>
                 ) : groupedResults.length === 0 ? (
                   <div className="py-10 text-center">
-                    <p className="m-0 text-sm font-medium text-[var(--color-text-primary)]">
+                    <div className="mx-auto mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-accent)]">
+                      <svg
+                        width="18"
+                        height="18"
+                        viewBox="0 0 20 20"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.7"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <circle cx="9" cy="9" r="5.5" />
+                        <line x1="13.2" y1="13.2" x2="17" y2="17" />
+                      </svg>
+                    </div>
+                    <p className="m-0 text-sm font-semibold text-[var(--color-text-primary)]">
                       No matching study resources found for &ldquo;{query}&rdquo;
                     </p>
-                    <p className="mt-1 mb-0 text-xs text-[var(--color-text-muted)]">
-                      Try searching for &ldquo;Thevenin&rdquo;, &ldquo;K-Map&rdquo;, &ldquo;Signals&rdquo;, or &ldquo;Op-Amp&rdquo;.
+                    <p className="mt-1 mb-3 text-xs text-[var(--color-text-muted)]">
+                      Try searching for &ldquo;Thevenin&rdquo;, &ldquo;K-Map&rdquo;, &ldquo;Signals&rdquo;, or prefix with = for math.
                     </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuery("");
+                        setActiveIndex(0);
+                        inputRef.current?.focus();
+                      }}
+                      className="cursor-pointer rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text-primary)] hover:border-[var(--color-accent)]"
+                    >
+                      Clear Search
+                    </button>
                   </div>
                 ) : (
                   <div className="space-y-3.5">

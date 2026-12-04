@@ -8,6 +8,7 @@ import {
 } from "framer-motion";
 import { type CSSProperties, useMemo, useState, useSyncExternalStore } from "react";
 import AdSlot from "@/components/AdSlot";
+import EmptyStateCard from "@/components/EmptyStateCard";
 import FeedbackModal from "@/components/FeedbackModal";
 import MathText from "@/components/MathText";
 import {
@@ -16,6 +17,7 @@ import {
   EXEC_SPRING,
 } from "@/components/MotionPrimitives";
 import QuestionDiagram from "@/components/practice/QuestionDiagram";
+import SendToFlashcardButton from "@/components/SendToFlashcardButton";
 import {
   EMPTY_MISTAKE_CAUSES,
   MISTAKE_CAUSE_OPTIONS,
@@ -1552,9 +1554,17 @@ export default function PracticeAnalyticsView({
         </div>
 
         {filteredDetails.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-[var(--color-border)] bg-[var(--color-bg-base)] p-6 text-center text-sm text-[var(--color-text-secondary)]">
-            No questions match the &ldquo;{reviewFilter}&rdquo; filter.
-          </div>
+          <EmptyStateCard
+            icon="check"
+            compact
+            dataTestAttr="analytics-filter-empty"
+            title={`No ${reviewFilter} questions in this attempt`}
+            description="Switch back to All Questions to review the full solution breakdown."
+            primaryAction={{
+              label: "Show All Questions",
+              onClick: () => setReviewFilter("all"),
+            }}
+          />
         ) : (
           <div className="space-y-4">
             {filteredDetails.map(({ detail, index }) => {
@@ -1693,6 +1703,17 @@ function ReviewQuestionCard({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
+          {!detail.isCorrect && (
+            <SendToFlashcardButton
+              sourceId={`q:${resolvedQuestion.id}`}
+              subject={resolvedQuestion.subject}
+              topic={resolvedQuestion.topic}
+              concept={resolvedQuestion.prompt}
+              formulaRule={`${getQuestionFormulaCue(resolvedQuestion)}\n\nCorrect Answer: ${formatCorrectAnswerDisplay(resolvedQuestion)}`}
+              quickNote={resolvedExplanation || getQuestionHint(resolvedQuestion)}
+              compact
+            />
+          )}
           <button
             type="button"
             aria-pressed={isBookmarked}

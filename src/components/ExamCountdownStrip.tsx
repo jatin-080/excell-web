@@ -27,11 +27,15 @@ import {
   type ExamCountdownEntry,
 } from "@/lib/examCountdownStorage";
 import {
+  EMPTY_CUSTOM_FLASHCARDS,
   EMPTY_FLASHCARD_PROGRESS,
   getTodayDateString,
   isCardDueToday,
+  readCustomFlashcards,
   readFlashcardProgress,
+  subscribeCustomFlashcards,
   subscribeFlashcardMastery,
+  type CustomFlashcardItem,
   type FlashcardProgressMap,
 } from "@/lib/flashcardStorage";
 import {
@@ -82,6 +86,12 @@ export default function ExamCountdownStrip() {
     () => EMPTY_FLASHCARD_PROGRESS
   );
 
+  const customFlashcards = useSyncExternalStore<CustomFlashcardItem[]>(
+    subscribeCustomFlashcards,
+    readCustomFlashcards,
+    () => EMPTY_CUSTOM_FLASHCARDS
+  );
+
   const topicSummaries = useSyncExternalStore<AttemptTopicSummary[]>(
     subscribeAttemptTopicSummaries,
     readAttemptTopicSummariesSnapshot,
@@ -91,10 +101,11 @@ export default function ExamCountdownStrip() {
   const dueCount = useMemo(() => {
     if (!isClient) return FLASHCARDS.length;
     const todayYmd = getTodayDateString();
-    return FLASHCARDS.filter((card) =>
+    const allCards = [...customFlashcards, ...FLASHCARDS];
+    return allCards.filter((card) =>
       isCardDueToday(flashcardProgress[card.id], todayYmd)
     ).length;
-  }, [isClient, flashcardProgress]);
+  }, [isClient, flashcardProgress, customFlashcards]);
 
   const weakestTopic = useMemo(() => {
     if (!isClient || topicSummaries.length === 0) return null;

@@ -17,6 +17,7 @@ import PracticeInstructionsView from "@/components/practice/PracticeInstructions
 import PracticeSetupView, {
   type PracticeSetupMode,
 } from "@/components/practice/PracticeSetupView";
+import { SUBJECTS } from "@/data/subjects";
 import {
   clearInProgressExamDraft,
   readInProgressExamDraft,
@@ -25,6 +26,7 @@ import {
   toggleBookmarkedId,
   type InProgressExamDraft,
 } from "@/lib/practiceStorage";
+import { recordSubjectLastActivity } from "@/lib/subjectMasteryStorage";
 import { getSupabaseClient } from "@/lib/supabase";
 import {
   clearAttemptHistory,
@@ -64,6 +66,7 @@ export interface PracticeSimulatorClientProps {
 
 interface PracticeSimulatorInnerProps extends PracticeSimulatorClientProps {
   initialSubjectParam: string | null;
+  initialSubjectSlugParam: string | null;
   initialTopicParam: string | null;
   initialModeParam: string | null;
   initialTitleParam: string | null;
@@ -274,10 +277,42 @@ function subscribeUiTheme(callback: () => void): () => void {
   };
 }
 
+function recordMockActivityForSession(
+  sessionConfig: QuizSessionConfig,
+  subjectSlugParam: string | null
+): void {
+  const normalizedSlug = subjectSlugParam?.trim().toLowerCase() ?? "";
+  if (normalizedSlug) {
+    const exact = SUBJECTS.find((s) => s.slug.toLowerCase() === normalizedSlug);
+    if (exact) {
+      recordSubjectLastActivity(exact.slug, {
+        title:
+          sessionConfig.title ||
+          `${exact.name} (${sessionConfig.mode === "exam" ? "Exam" : "Practice"})`,
+        type: "mock",
+        route: `/practice?subject=${encodeURIComponent(exact.practiceSubject)}&subjectSlug=${encodeURIComponent(exact.slug)}&mode=${sessionConfig.mode}`,
+      });
+      return;
+    }
+  }
+
+  for (const s of SUBJECTS) {
+    if (!sessionConfig.subjects.includes(s.practiceSubject)) continue;
+    recordSubjectLastActivity(s.slug, {
+      title:
+        sessionConfig.title ||
+        `${s.practiceSubject} (${sessionConfig.mode === "exam" ? "Exam" : "Practice"})`,
+      type: "mock",
+      route: `/practice?subject=${encodeURIComponent(s.practiceSubject)}&subjectSlug=${encodeURIComponent(s.slug)}&mode=${sessionConfig.mode}`,
+    });
+  }
+}
+
 function PracticeSimulatorInner({
   navbar,
   footer,
   initialSubjectParam,
+  initialSubjectSlugParam,
   initialTopicParam,
   initialModeParam,
   initialTitleParam,
@@ -361,6 +396,11 @@ function PracticeSimulatorInner({
   useEffect(() => {
     configRef.current = config;
   }, [config]);
+
+  useEffect(() => {
+    if (!initialSubjectParam && !initialSubjectSlugParam) return;
+    recordMockActivityForSession(initialSetup.config, initialSubjectSlugParam);
+  }, [initialSubjectParam, initialSubjectSlugParam, initialSetup.config]);
 
   const hydrateSimulatorState = useCallback(
     async (overrideConfig?: QuizSessionConfig, isCancelled?: () => boolean) => {
@@ -457,9 +497,10 @@ function PracticeSimulatorInner({
         setActiveExamDraft(null);
         setExamSessionKey((k) => k + 1);
         setStage("exam");
+        recordMockActivityForSession(drillConfig, initialSubjectSlugParam);
       }
     },
-    [initialSetup.autoDrillCount, initialResumeParam]
+    [initialSetup.autoDrillCount, initialResumeParam, initialSubjectSlugParam]
   );
 
   const uiTheme = useSyncExternalStore<QuizUiTheme>(
@@ -620,6 +661,7 @@ function PracticeSimulatorInner({
       setDataMode(mode);
       setExamSessionKey((k) => k + 1);
       setStage("exam");
+      recordMockActivityForSession(config, initialSubjectSlugParam);
       scrollPageTop();
     } finally {
       setIsStartingExam(false);
@@ -645,6 +687,7 @@ function PracticeSimulatorInner({
       setActiveExamDraft(inProgressDraft);
       setExamSessionKey((k) => k + 1);
       setStage("exam");
+      recordMockActivityForSession(inProgressDraft.config, initialSubjectSlugParam);
       scrollPageTop();
     } finally {
       setIsResumingDraft(false);
@@ -687,6 +730,7 @@ function PracticeSimulatorInner({
       setActiveExamDraft(null);
       setIsPastAttemptReview(false);
       setStage("analytics");
+      recordMockActivityForSession(config, initialSubjectSlugParam);
       scrollPageTop();
       return true;
     } catch {
@@ -736,6 +780,7 @@ function PracticeSimulatorInner({
       setActiveExamDraft(null);
       setExamSessionKey((k) => k + 1);
       setStage("exam");
+      recordMockActivityForSession(retakeConfig, initialSubjectSlugParam);
       scrollPageTop();
     } finally {
       setIsStartingExam(false);
@@ -946,6 +991,7 @@ function PracticeSimulatorInner({
 function PracticeSimulatorWithSearchParams(props: PracticeSimulatorClientProps) {
   const searchParams = useSearchParams();
   const subjectParam = searchParams.get("subject");
+  const subjectSlugParam = searchParams.get("subjectSlug");
   const topicParam = searchParams.get("topic");
   const modeParam = searchParams.get("mode");
   const titleParam = searchParams.get("title");
@@ -957,9 +1003,10 @@ function PracticeSimulatorWithSearchParams(props: PracticeSimulatorClientProps) 
   const resumeParam = searchParams.get("resume");
   return (
     <PracticeSimulatorInner
-      key={`${subjectParam ?? ""}|${topicParam ?? ""}|${modeParam ?? ""}|${titleParam ?? ""}|${typesParam ?? ""}|${levelsParam ?? ""}|${countParam ?? ""}|${timerParam ?? ""}|${drillParam ?? ""}|${resumeParam ?? ""}`}
+      key={`${subjectParam ?? ""}|${subjectSlugParam ?? ""}|${topicParam ?? ""}|${modeParam ?? ""}|${titleParam ?? ""}|${typesParam ?? ""}|${levelsParam ?? ""}|${countParam ?? ""}|${timerParam ?? ""}|${drillParam ?? ""}|${resumeParam ?? ""}`}
       {...props}
       initialSubjectParam={subjectParam}
+      initialSubjectSlugParam={subjectSlugParam}
       initialTopicParam={topicParam}
       initialModeParam={modeParam}
       initialTitleParam={titleParam}
@@ -982,6 +1029,7 @@ export default function PracticeSimulatorClient(
         <PracticeSimulatorInner
           {...props}
           initialSubjectParam={null}
+          initialSubjectSlugParam={null}
           initialTopicParam={null}
           initialModeParam={null}
           initialTitleParam={null}

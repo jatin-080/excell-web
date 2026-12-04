@@ -1,7 +1,16 @@
+import {
+  FLASHCARDS,
+  FLASHCARD_SUBJECTS,
+  type FlashcardItem,
+  type FlashcardSubject,
+} from "@/data/flashcards";
+
 const FLASHCARD_MASTERY_KEY = "excell_flashcards_mastery_v1";
 const FLASHCARD_MASTERY_EVENT = "excell-flashcards-mastery-change";
 const FLASHCARD_DAILY_KEY = "excell_flashcards_daily_goal_v1";
 const FLASHCARD_DAILY_EVENT = "excell-flashcards-daily-change";
+export const CUSTOM_FLASHCARDS_KEY = "excell_flashcards_custom_v1";
+export const CUSTOM_FLASHCARDS_EVENT = "excell-flashcards-custom-change";
 
 export const FLASHCARD_DAILY_GOAL_TARGET = 10;
 
@@ -374,6 +383,199 @@ export function readFlashcardDailyReview(): FlashcardDailyReview {
     cachedParsedDaily = EMPTY_DAILY_REVIEW;
     return EMPTY_DAILY_REVIEW;
   }
+}
+
+export interface CustomFlashcardItem extends FlashcardItem {
+  isCustom: true;
+  sourceId: string;
+  createdAt: string;
+}
+
+export const EMPTY_CUSTOM_FLASHCARDS: CustomFlashcardItem[] = [];
+
+let cachedRawCustom: string | null | undefined = undefined;
+let cachedParsedCustom: CustomFlashcardItem[] = EMPTY_CUSTOM_FLASHCARDS;
+
+function isValidFlashcardSubject(value: unknown): value is FlashcardSubject {
+  return (
+    typeof value === "string" &&
+    (FLASHCARD_SUBJECTS as readonly string[]).includes(value)
+  );
+}
+
+function isValidCustomFlashcard(raw: unknown): raw is CustomFlashcardItem {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
+  const obj = raw as Partial<CustomFlashcardItem>;
+  return (
+    typeof obj.id === "string" &&
+    obj.id.trim().length > 0 &&
+    isValidFlashcardSubject(obj.subject) &&
+    typeof obj.topic === "string" &&
+    obj.topic.trim().length > 0 &&
+    typeof obj.concept === "string" &&
+    obj.concept.trim().length > 0 &&
+    typeof obj.formulaRule === "string" &&
+    obj.formulaRule.trim().length > 0 &&
+    typeof obj.quickNote === "string" &&
+    typeof obj.sourceId === "string" &&
+    obj.sourceId.trim().length > 0
+  );
+}
+
+export function subscribeCustomFlashcards(callback: () => void): () => void {
+  if (!isBrowser()) return () => {};
+  const handleStorage = (e: StorageEvent) => {
+    if (e.key === null || e.key === CUSTOM_FLASHCARDS_KEY) {
+      cachedRawCustom = undefined;
+      callback();
+    }
+  };
+  const handleCustom = () => {
+    cachedRawCustom = undefined;
+    callback();
+  };
+  window.addEventListener("storage", handleStorage);
+  window.addEventListener(CUSTOM_FLASHCARDS_EVENT, handleCustom);
+  return () => {
+    window.removeEventListener("storage", handleStorage);
+    window.removeEventListener(CUSTOM_FLASHCARDS_EVENT, handleCustom);
+  };
+}
+
+export function readCustomFlashcards(): CustomFlashcardItem[] {
+  if (!isBrowser()) return EMPTY_CUSTOM_FLASHCARDS;
+  try {
+    const raw = window.localStorage.getItem(CUSTOM_FLASHCARDS_KEY);
+    if (raw === cachedRawCustom) {
+      return cachedParsedCustom;
+    }
+    cachedRawCustom = raw;
+    if (!raw) {
+      cachedParsedCustom = EMPTY_CUSTOM_FLASHCARDS;
+      return EMPTY_CUSTOM_FLASHCARDS;
+    }
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      cachedParsedCustom = EMPTY_CUSTOM_FLASHCARDS;
+      return EMPTY_CUSTOM_FLASHCARDS;
+    }
+    const clean = parsed
+      .filter(isValidCustomFlashcard)
+      .map((card) => ({ ...card, isCustom: true as const }));
+    cachedParsedCustom = clean;
+    return clean;
+  } catch {
+    cachedRawCustom = undefined;
+    cachedParsedCustom = EMPTY_CUSTOM_FLASHCARDS;
+    return EMPTY_CUSTOM_FLASHCARDS;
+  }
+}
+
+export function writeCustomFlashcards(
+  cards: ReadonlyArray<CustomFlashcardItem>
+): CustomFlashcardItem[] {
+  const seenIds = new Set<string>();
+  const seenSources = new Set<string>();
+  const clean: CustomFlashcardItem[] = [];
+  for (const card of cards) {
+    if (!isValidCustomFlashcard(card)) continue;
+    if (seenIds.has(card.id) || seenSources.has(card.sourceId)) continue;
+    seenIds.add(card.id);
+    seenSources.add(card.sourceId);
+    clean.push({ ...card, isCustom: true });
+  }
+
+  if (!isBrowser()) return clean;
+  try {
+    const serialized = JSON.stringify(clean);
+    window.localStorage.setItem(CUSTOM_FLASHCARDS_KEY, serialized);
+    cachedRawCustom = serialized;
+    cachedParsedCustom = clean;
+    window.dispatchEvent(new Event(CUSTOM_FLASHCARDS_EVENT));
+  } catch {
+    // Ignore storage quota restrictions safely.
+  }
+  return clean;
+}
+
+export function hasCustomFlashcard(
+  cards: ReadonlyArray<CustomFlashcardItem>,
+  sourceId: string
+): boolean {
+  const key = sourceId.trim();
+  if (!key) return false;
+  return cards.some((card) => card.sourceId === key || card.id === key);
+}
+
+export function addCustomFlashcard(input: {
+  id?: string;
+  sourceId: string;
+  subject: FlashcardSubject;
+  topic: string;
+  concept: string;
+  formulaRule: string;
+  quickNote: string;
+}): { added: boolean; card: CustomFlashcardItem; items: CustomFlashcardItem[] } {
+  const sourceId = input.sourceId.trim();
+  const current = readCustomFlashcards();
+  const existing = current.find(
+    (c) => c.sourceId === sourceId || (input.id && c.id === input.id)
+  );
+  if (existing) {
+    return { added: false, card: existing, items: current };
+  }
+
+  const cardId =
+    input.id?.trim() ||
+    `custom-${sourceId.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
+  const card: CustomFlashcardItem = {
+    id: cardId,
+    sourceId,
+    subject: input.subject,
+    topic: input.topic.trim() || "Saved Question",
+    concept: input.concept.trim(),
+    formulaRule: input.formulaRule.trim(),
+    quickNote: input.quickNote.trim() || "Saved from study review.",
+    isCustom: true,
+    createdAt: new Date().toISOString(),
+  };
+
+  const next = writeCustomFlashcards([card, ...current]);
+  return { added: true, card, items: next };
+}
+
+export function removeCustomFlashcard(idOrSourceId: string): CustomFlashcardItem[] {
+  const target = idOrSourceId.trim();
+  if (!target) return readCustomFlashcards();
+  const current = readCustomFlashcards();
+  const removed = current.filter(
+    (c) => c.id === target || c.sourceId === target
+  );
+  const next = writeCustomFlashcards(
+    current.filter((c) => c.id !== target && c.sourceId !== target)
+  );
+
+  if (removed.length > 0) {
+    const progress = { ...readFlashcardProgress() };
+    let changed = false;
+    for (const item of removed) {
+      if (item.id in progress) {
+        delete progress[item.id];
+        changed = true;
+      }
+    }
+    if (changed) {
+      writeFlashcardProgress(progress);
+    }
+  }
+  return next;
+}
+
+export function getAllFlashcardsMerged(
+  customCards?: ReadonlyArray<CustomFlashcardItem>
+): Array<FlashcardItem | CustomFlashcardItem> {
+  const custom = customCards ?? readCustomFlashcards();
+  return [...custom, ...FLASHCARDS];
 }
 
 function incrementDailyReviewCount(): void {

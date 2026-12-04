@@ -15,6 +15,8 @@ const BACKUP_STORAGE_KEYS = [
   "excell_practice_ui_theme_v1",
   "excell_flashcards_mastery_v1",
   "excell_flashcards_daily_goal_v1",
+  "excell_flashcards_custom_v1",
+  "excell_subject_mastery_v1",
   "excell_cgpa_planner_state_v1",
   "excell_custom_weightage_builder_v1",
   "excell_exam_countdowns_v1",
@@ -22,6 +24,31 @@ const BACKUP_STORAGE_KEYS = [
   "excell_reader_settings_v1",
   "excell_study_desk_scratchpad_v1",
 ] as const;
+
+const ALL_EXCELL_EXTRA_KEYS = [
+  "excell_practice_in_progress_draft_v1",
+  "excell_practice_study_sync_user_v1",
+  "excell_practice_study_guest_dirty_v1",
+  "excell_pwa_install_dismissed_v1",
+] as const;
+
+function dispatchAllStudyEvents(): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event("storage"));
+  window.dispatchEvent(new Event("excell-flashcards-mastery-change"));
+  window.dispatchEvent(new Event("excell-flashcards-daily-change"));
+  window.dispatchEvent(new Event("excell-flashcards-custom-change"));
+  window.dispatchEvent(new Event("excell-subject-mastery-change"));
+  window.dispatchEvent(new Event("excell-cgpa-planner-change"));
+  window.dispatchEvent(new Event("excell-custom-weightage-change"));
+  window.dispatchEvent(new Event("excell-exam-countdowns-change"));
+  window.dispatchEvent(new Event("excell-exam-pinboard-change"));
+  window.dispatchEvent(new Event("excell-mistake-causes-change"));
+  window.dispatchEvent(new Event("excell-reader-settings-change"));
+  window.dispatchEvent(new Event("excell-study-desk-scratchpad-change"));
+  window.dispatchEvent(new Event("excell-topic-progress-change"));
+  window.dispatchEvent(new Event("excell-practice-draft-change"));
+}
 
 const ALLOWED_KEY_SET = new Set<string>(BACKUP_STORAGE_KEYS);
 
@@ -138,16 +165,7 @@ export function importStudyBackupJson(rawText: string): {
     }
   }
 
-  window.dispatchEvent(new Event("storage"));
-  window.dispatchEvent(new Event("excell-flashcards-mastery-change"));
-  window.dispatchEvent(new Event("excell-flashcards-daily-change"));
-  window.dispatchEvent(new Event("excell-cgpa-planner-change"));
-  window.dispatchEvent(new Event("excell-custom-weightage-change"));
-  window.dispatchEvent(new Event("excell-exam-countdowns-change"));
-  window.dispatchEvent(new Event("excell-exam-pinboard-change"));
-  window.dispatchEvent(new Event("excell-mistake-causes-change"));
-  window.dispatchEvent(new Event("excell-reader-settings-change"));
-  window.dispatchEvent(new Event("excell-topic-progress-change"));
+  dispatchAllStudyEvents();
 
   if (restoredKeys === 0) {
     return {
@@ -164,4 +182,22 @@ export function importStudyBackupJson(rawText: string): {
       restoredKeys === 1 ? "dataset" : "datasets"
     } successfully.`,
   };
+}
+
+export function clearAllLocalStudyData(): number {
+  if (typeof window === "undefined") return 0;
+  let cleared = 0;
+  const allKeys = [...BACKUP_STORAGE_KEYS, ...ALL_EXCELL_EXTRA_KEYS];
+  for (const key of allKeys) {
+    try {
+      if (window.localStorage.getItem(key) !== null) {
+        cleared += 1;
+      }
+      window.localStorage.removeItem(key);
+    } catch {
+      // Ignore storage errors cleanly.
+    }
+  }
+  dispatchAllStudyEvents();
+  return cleared;
 }

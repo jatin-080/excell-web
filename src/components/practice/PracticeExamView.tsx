@@ -660,6 +660,20 @@ export default function PracticeExamView({
         return;
       }
 
+      const lowerKey = e.key.toLowerCase();
+      if (
+        lowerKey === "a" ||
+        lowerKey === "b" ||
+        lowerKey === "c" ||
+        lowerKey === "d"
+      ) {
+        e.preventDefault();
+        shortcutActionsRef.current.selectOptionIndex(
+          lowerKey.charCodeAt(0) - 97
+        );
+        return;
+      }
+
       if (e.key === "Enter") {
         if (
           targetEl?.closest("button, a") ||
