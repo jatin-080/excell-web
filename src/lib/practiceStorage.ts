@@ -160,20 +160,32 @@ export function writeMistakeIds(ids: ReadonlyArray<string>): string[] {
 }
 
 /**
+ * Returns true when an attempted question has no authoritative grade/answer key yet.
+ */
+export function isDetailUngraded(
+  detail: Pick<QuestionAttemptDetail, "isAttempted" | "isUngraded">
+): boolean {
+  return Boolean(detail.isAttempted && detail.isUngraded === true);
+}
+
+/**
  * Reconciles the persisted Mistake Notebook after an exam submission:
- * - Adds any question answered incorrectly (`isAttempted && !isCorrect`)
+ * - Adds any question answered incorrectly (`isAttempted && !isCorrect && !isUngraded`)
  * - Removes any question subsequently answered correctly (`isAttempted && isCorrect`)
- * - Leaves unattempted questions unchanged
+ * - Leaves unattempted and ungraded questions unchanged
  */
 export function reconcileMistakesFromAttempt(
   details: ReadonlyArray<
-    Pick<QuestionAttemptDetail, "questionId" | "isAttempted" | "isCorrect">
+    Pick<
+      QuestionAttemptDetail,
+      "questionId" | "isAttempted" | "isCorrect" | "isUngraded"
+    >
   >
 ): string[] {
   const currentSet = new Set(readMistakeIds());
 
   for (const detail of details) {
-    if (!detail.isAttempted) continue;
+    if (!detail.isAttempted || isDetailUngraded(detail)) continue;
     const qId = detail.questionId.trim();
     if (!qId) continue;
 
@@ -253,7 +265,7 @@ export function buildAttemptTopicSummary(
     };
 
     entry.totalQuestions += 1;
-    if (detail.isAttempted) {
+    if (detail.isAttempted && !isDetailUngraded(detail)) {
       entry.attemptedCount += 1;
       if (detail.isCorrect) {
         entry.correctCount += 1;

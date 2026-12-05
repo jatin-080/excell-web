@@ -156,6 +156,7 @@ export interface QuestionAttemptDetail {
   selectedAnswer: UserAnswer;
   isCorrect: boolean;
   isAttempted: boolean;
+  isUngraded?: boolean;
   timeSpentSec: number;
   isMarkedForReview?: boolean;
   status?: QuestionStatus;
@@ -219,6 +220,7 @@ export interface QuizAnalyticsSummary {
   correctCount: number;
   incorrectCount: number;
   unattemptedCount: number;
+  ungradedCount: number;
   markedForReviewCount: number;
   score: number;
   maxScore: number;

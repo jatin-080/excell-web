@@ -5,25 +5,33 @@ export interface StudyBackupPayload {
   storage: Record<string, string>;
 }
 
-const BACKUP_STORAGE_KEYS = [
-  "excell_practice_attempt_history_v1",
-  "excell_practice_attempt_meta_v1",
-  "excell_practice_topic_progress_v1",
-  "excell_practice_bookmarks_v1",
-  "excell_practice_mistakes_v1",
-  "excell_practice_mistake_causes_v1",
-  "excell_practice_ui_theme_v1",
-  "excell_flashcards_mastery_v1",
-  "excell_flashcards_daily_goal_v1",
-  "excell_flashcards_custom_v1",
-  "excell_subject_mastery_v1",
-  "excell_cgpa_planner_state_v1",
-  "excell_custom_weightage_builder_v1",
-  "excell_exam_countdowns_v1",
-  "excell_exam_pinboard_v1",
-  "excell_reader_settings_v1",
-  "excell_study_desk_scratchpad_v1",
-] as const;
+type BackupKeyFormat = "json" | "raw-string";
+
+const BACKUP_KEY_FORMATS = {
+  excell_practice_attempt_history_v1: "json",
+  excell_practice_attempt_meta_v1: "json",
+  excell_practice_topic_progress_v1: "json",
+  excell_practice_bookmarks_v1: "json",
+  excell_practice_mistakes_v1: "json",
+  excell_practice_mistake_causes_v1: "json",
+  excell_practice_ui_theme_v1: "raw-string",
+  excell_flashcards_mastery_v1: "json",
+  excell_flashcards_daily_goal_v1: "json",
+  excell_flashcards_custom_v1: "json",
+  excell_subject_mastery_v1: "json",
+  excell_cgpa_planner_state_v1: "json",
+  excell_custom_weightage_builder_v1: "json",
+  excell_exam_countdowns_v1: "json",
+  excell_exam_pinboard_v1: "json",
+  excell_reader_settings_v1: "json",
+  excell_study_desk_scratchpad_v1: "raw-string",
+} as const satisfies Record<string, BackupKeyFormat>;
+
+type BackupStorageKey = keyof typeof BACKUP_KEY_FORMATS;
+
+const BACKUP_STORAGE_KEYS = Object.keys(
+  BACKUP_KEY_FORMATS
+) as BackupStorageKey[];
 
 const ALL_EXCELL_EXTRA_KEYS = [
   "excell_practice_in_progress_draft_v1",
@@ -50,7 +58,9 @@ function dispatchAllStudyEvents(): void {
   window.dispatchEvent(new Event("excell-practice-draft-change"));
 }
 
-const ALLOWED_KEY_SET = new Set<string>(BACKUP_STORAGE_KEYS);
+function isBackupStorageKey(key: string): key is BackupStorageKey {
+  return Object.prototype.hasOwnProperty.call(BACKUP_KEY_FORMATS, key);
+}
 
 export function buildStudyBackupPayload(): StudyBackupPayload {
   const storage: Record<string, string> = {};
@@ -104,12 +114,14 @@ export function downloadStudyBackupJson(): {
 export function importStudyBackupJson(rawText: string): {
   ok: boolean;
   restoredKeys: number;
+  skippedKeys: number;
   message: string;
 } {
   if (typeof window === "undefined") {
     return {
       ok: false,
       restoredKeys: 0,
+      skippedKeys: 0,
       message: "Import is only supported in the browser.",
     };
   }
@@ -121,6 +133,7 @@ export function importStudyBackupJson(rawText: string): {
     return {
       ok: false,
       restoredKeys: 0,
+      skippedKeys: 0,
       message: "Invalid JSON file. Choose a valid EXCELL backup (.json).",
     };
   }
@@ -129,6 +142,7 @@ export function importStudyBackupJson(rawText: string): {
     return {
       ok: false,
       restoredKeys: 0,
+      skippedKeys: 0,
       message: "Backup file format mismatch.",
     };
   }
@@ -144,43 +158,53 @@ export function importStudyBackupJson(rawText: string): {
     return {
       ok: false,
       restoredKeys: 0,
+      skippedKeys: 0,
       message: "Unrecognized EXCELL backup version or missing storage payload.",
     };
   }
 
   let restoredKeys = 0;
+  let skippedKeys = 0;
   for (const [key, rawVal] of Object.entries(obj.storage)) {
-    if (!ALLOWED_KEY_SET.has(key) || typeof rawVal !== "string") {
+    if (!isBackupStorageKey(key) || typeof rawVal !== "string") {
+      skippedKeys += 1;
       continue;
     }
+
+    const expectedFormat = BACKUP_KEY_FORMATS[key];
     try {
-      // Verify JSON keys are parseable before writing
-      if (key !== "excell_practice_ui_theme_v1") {
+      if (expectedFormat === "json") {
         JSON.parse(rawVal);
       }
       window.localStorage.setItem(key, rawVal);
       restoredKeys += 1;
     } catch {
-      // Skip malformed entry while restoring remaining valid keys.
+      skippedKeys += 1;
     }
   }
-
-  dispatchAllStudyEvents();
 
   if (restoredKeys === 0) {
     return {
       ok: false,
       restoredKeys: 0,
+      skippedKeys,
       message: "No valid study data keys were found in that backup file.",
     };
   }
 
+  dispatchAllStudyEvents();
+
+  const datasetLabel = restoredKeys === 1 ? "dataset" : "datasets";
+  const skippedLabel = skippedKeys === 1 ? "entry" : "entries";
+
   return {
     ok: true,
     restoredKeys,
-    message: `Restored ${restoredKeys} study ${
-      restoredKeys === 1 ? "dataset" : "datasets"
-    } successfully.`,
+    skippedKeys,
+    message:
+      skippedKeys > 0
+        ? `Restored ${restoredKeys} study ${datasetLabel} (skipped ${skippedKeys} invalid ${skippedLabel}).`
+        : `Restored ${restoredKeys} study ${datasetLabel} successfully.`,
   };
 }
 

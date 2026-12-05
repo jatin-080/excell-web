@@ -39,6 +39,7 @@ import {
   formatCorrectAnswerDisplay,
   formatDuration,
   formatUserAnswerDisplay,
+  isDetailUngraded,
 } from "@/services/quizService";
 import {
   OPTION_IDS,
@@ -175,7 +176,7 @@ export default function PracticeAnalyticsView({
   const incorrectQuestionIds = useMemo(
     () =>
       record.details
-        .filter((d) => d.isAttempted && !d.isCorrect)
+        .filter((d) => d.isAttempted && !d.isCorrect && !isDetailUngraded(d))
         .map((d) => d.questionId),
     [record.details]
   );
@@ -183,7 +184,7 @@ export default function PracticeAnalyticsView({
   const missedQuestionIds = useMemo(
     () =>
       record.details
-        .filter((d) => !d.isCorrect)
+        .filter((d) => !d.isCorrect && !isDetailUngraded(d))
         .map((d) => d.questionId),
     [record.details]
   );
@@ -201,7 +202,11 @@ export default function PracticeAnalyticsView({
     const timeTrapIds = new Set<string>();
     const fastWinIds = new Set<string>();
     for (const d of record.details) {
-      if (!d.isCorrect && d.timeSpentSec >= trapThresholdSec) {
+      if (
+        !d.isCorrect &&
+        !isDetailUngraded(d) &&
+        d.timeSpentSec >= trapThresholdSec
+      ) {
         timeTrapIds.add(d.questionId);
       } else if (
         d.isAttempted &&
@@ -417,7 +422,11 @@ export default function PracticeAnalyticsView({
           case "correct":
             return detail.isAttempted && detail.isCorrect;
           case "incorrect":
-            return detail.isAttempted && !detail.isCorrect;
+            return (
+              detail.isAttempted &&
+              !detail.isCorrect &&
+              !isDetailUngraded(detail)
+            );
           case "unattempted":
             return !detail.isAttempted;
           case "marked":
@@ -1641,13 +1650,24 @@ function ReviewQuestionCard({
   onReportQuestion: (question: QuizQuestion) => void;
 }) {
   const [revealStep, setRevealStep] = useState<0 | 1 | 2 | 3>(initialRevealStep);
+  const ungraded =
+    isDetailUngraded(detail) ||
+    (detail.isAttempted &&
+      !detail.isCorrect &&
+      question.correctAnswer === undefined &&
+      detail.correctAnswer === undefined &&
+      detail.marksAwarded === 0);
   const outcomeLabel = !detail.isAttempted
     ? "Unattempted"
+    : ungraded
+    ? "Saved — waiting to grade"
     : detail.isCorrect
     ? "Correct"
     : "Incorrect";
   const outcomeBadgeClasses = !detail.isAttempted
     ? "border-slate-300 bg-slate-100 text-slate-700"
+    : ungraded
+    ? "border-amber-200 bg-amber-50 text-amber-800"
     : detail.isCorrect
     ? "border-emerald-200 bg-emerald-50 text-emerald-800"
     : "border-rose-200 bg-rose-50 text-rose-800";
@@ -1703,7 +1723,7 @@ function ReviewQuestionCard({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          {!detail.isCorrect && (
+          {!detail.isCorrect && !ungraded && (
             <SendToFlashcardButton
               sourceId={`q:${resolvedQuestion.id}`}
               subject={resolvedQuestion.subject}
@@ -1816,6 +1836,9 @@ function ReviewQuestionCard({
             if (isExpected) {
               optClass =
                 "border-emerald-300 bg-emerald-50 font-medium text-emerald-950";
+            } else if (isChosen && ungraded) {
+              optClass =
+                "border-amber-300 bg-amber-50 font-medium text-amber-950";
             } else if (isChosen && !isExpected) {
               optClass =
                 "border-rose-300 bg-rose-50 font-medium text-rose-950";
@@ -1838,7 +1861,11 @@ function ReviewQuestionCard({
                   </span>
                 )}
                 {isChosen && !isExpected && (
-                  <span className="shrink-0 text-[0.68rem] font-bold text-rose-700">
+                  <span
+                    className={`shrink-0 text-[0.68rem] font-bold ${
+                      ungraded ? "text-amber-700" : "text-rose-700"
+                    }`}
+                  >
                     Your Pick
                   </span>
                 )}
@@ -1861,21 +1888,39 @@ function ReviewQuestionCard({
             />
           </span>
         </div>
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2">
-          <span className="font-semibold text-emerald-800">
-            Correct Answer:{" "}
+        <div
+          className={`rounded-lg border px-3 py-2 ${
+            ungraded
+              ? "border-amber-200 bg-amber-50/70"
+              : "border-emerald-200 bg-emerald-50/70"
+          }`}
+        >
+          <span
+            className={`font-semibold ${
+              ungraded ? "text-amber-900" : "text-emerald-800"
+            }`}
+          >
+            {ungraded ? "Grading Status: " : "Correct Answer: "}
           </span>
-          <span className="font-bold text-emerald-950">
-            <MathText
-              text={formatCorrectAnswerDisplay(resolvedQuestion)}
-              inline
-            />
+          <span
+            className={`font-bold ${
+              ungraded ? "text-amber-950" : "text-emerald-950"
+            }`}
+          >
+            {ungraded ? (
+              "Saved — waiting to grade"
+            ) : (
+              <MathText
+                text={formatCorrectAnswerDisplay(resolvedQuestion)}
+                inline
+              />
+            )}
           </span>
         </div>
       </div>
 
       {/* 1-Click Mistake Root-Cause Tagging on missed questions */}
-      {!detail.isCorrect && (
+      {!detail.isCorrect && !ungraded && (
         <div className="mb-3 flex flex-wrap items-center gap-1.5 rounded-lg border border-[var(--color-border)] bg-white px-3 py-2 print:hidden">
           <span className="mr-1 text-[0.7rem] font-bold tracking-wider text-[var(--color-text-muted)] uppercase">
             Tag Root Cause:

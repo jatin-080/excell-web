@@ -4,6 +4,7 @@ import { mockQuestions } from "@/data/mockQuestions";
 import {
   clearAttemptTopicSummaries,
   haveSameStudyIds,
+  isDetailUngraded,
   markStudySyncedUser,
   mergeUniqueStudyIds,
   normalizeStudyIdList,
@@ -13,6 +14,8 @@ import {
   shouldMergeGuestStudyState,
   writeSyncedStudyCache,
 } from "@/lib/practiceStorage";
+
+export { isDetailUngraded };
 import { getSupabaseClient, type Database } from "@/lib/supabase";
 import type {
   Json,
@@ -906,6 +909,7 @@ function mapSupabaseAttemptToRecord(
       row?.selected_answer ?? null
     );
     const isAttempted = selectedAnswer !== null;
+    const isUngraded = isAttempted && !row;
     const isCorrect = Boolean(row?.is_correct);
     const marksAwarded = roundTwo(Number(row?.score_awarded ?? 0));
     const maxMarks = roundTwo(Number(row?.max_marks ?? localQ?.marks ?? 0));
@@ -920,6 +924,7 @@ function mapSupabaseAttemptToRecord(
       selectedAnswer,
       isCorrect,
       isAttempted,
+      ...(isUngraded ? { isUngraded: true } : {}),
       timeSpentSec: meta?.timeSpentMap?.[qId] ?? 0,
       isMarkedForReview,
       status,
@@ -938,7 +943,8 @@ function mapSupabaseAttemptToRecord(
     attempt.correct_count ?? details.filter((d) => d.isCorrect).length;
   const incorrectCount =
     attempt.incorrect_count ??
-    details.filter((d) => d.isAttempted && !d.isCorrect).length;
+    details.filter((d) => d.isAttempted && !d.isCorrect && !isDetailUngraded(d))
+      .length;
   const attemptedCount = correctCount + incorrectCount;
   const accuracy =
     attemptedCount > 0 ? roundTwo((correctCount / attemptedCount) * 100) : 0;
@@ -1581,6 +1587,22 @@ export function formatUserAnswerDisplay(
   return text ? `${normalized} (${text})` : normalized;
 }
 
+function hasQuestionAnswerKey(question: QuizQuestion): boolean {
+  if (question.type === "MCQ") {
+    return isOptionId(question.correctAnswer);
+  }
+  if (question.type === "MSQ") {
+    return (
+      Array.isArray(question.correctAnswer) &&
+      question.correctAnswer.some(isOptionId)
+    );
+  }
+  return (
+    typeof question.correctAnswer === "number" &&
+    Number.isFinite(question.correctAnswer)
+  );
+}
+
 export function scoreQuestionAttempt(
   question: QuizQuestion,
   selectedAnswer: UserAnswer,
@@ -1611,6 +1633,31 @@ export function scoreQuestionAttempt(
       topic: question.topic,
       level: question.level,
       correctAnswer: question.correctAnswer,
+      explanation: question.explanation,
+    };
+  }
+
+  // If the question was answered but no answer key is available locally,
+  // preserve the user's response in an ungraded state with zero negative penalty.
+  if (!hasQuestionAnswerKey(question)) {
+    return {
+      questionId: question.id,
+      selectedAnswer: Array.isArray(normalizedSelected)
+        ? [...normalizedSelected].sort()
+        : normalizedSelected,
+      isCorrect: false,
+      isAttempted: true,
+      isUngraded: true,
+      isMarkedForReview,
+      status,
+      marksAwarded: 0,
+      maxMarks: question.marks,
+      negativeMarksDeducted: 0,
+      timeSpentSec: Math.max(0, Math.round(timeSpentSec)),
+      subject: question.subject,
+      topic: question.topic,
+      level: question.level,
+      correctAnswer: undefined,
       explanation: question.explanation,
     };
   }
@@ -1698,10 +1745,14 @@ export function buildQuizAttemptRecord(params: {
   const maxScore = roundTwo(
     details.reduce((sum, item) => sum + item.maxMarks, 0)
   );
-  const attemptedCount = details.filter((d) => d.isAttempted).length;
+  const gradedAttemptedCount = details.filter(
+    (d) => d.isAttempted && !isDetailUngraded(d)
+  ).length;
   const correctCount = details.filter((d) => d.isCorrect).length;
   const accuracy =
-    attemptedCount > 0 ? roundTwo((correctCount / attemptedCount) * 100) : 0;
+    gradedAttemptedCount > 0
+      ? roundTwo((correctCount / gradedAttemptedCount) * 100)
+      : 0;
 
   return {
     id: params.id,
@@ -1735,6 +1786,7 @@ export function computeQuizAnalytics(
   let correctCount = 0;
   let incorrectCount = 0;
   let unattemptedCount = 0;
+  let ungradedCount = 0;
   let markedForReviewCount = 0;
   let marksGained = 0;
   let negativeMarksLost = 0;
@@ -1761,6 +1813,7 @@ export function computeQuizAnalytics(
     const q = questionById.get(detail.questionId);
     const subject = q?.subject ?? detail.subject ?? "General";
     const topic = q?.topic ?? detail.topic ?? "Core Concept";
+    const ungraded = isDetailUngraded(detail);
 
     if (detail.isMarkedForReview) {
       markedForReviewCount += 1;
@@ -1769,6 +1822,8 @@ export function computeQuizAnalytics(
     if (!detail.isAttempted) {
       unattemptedCount += 1;
       timeOnUnattemptedSec += detail.timeSpentSec;
+    } else if (ungraded) {
+      ungradedCount += 1;
     } else if (detail.isCorrect) {
       correctCount += 1;
       marksGained += detail.marksAwarded;
@@ -1791,10 +1846,10 @@ export function computeQuizAnalytics(
       timeSpentSec: 0,
     };
     subjEntry.totalQuestions += 1;
-    if (detail.isAttempted) subjEntry.attemptedCount += 1;
+    if (detail.isAttempted && !ungraded) subjEntry.attemptedCount += 1;
     if (detail.isCorrect) subjEntry.correctCount += 1;
-    else if (detail.isAttempted) subjEntry.incorrectCount += 1;
-    else subjEntry.unattemptedCount += 1;
+    else if (detail.isAttempted && !ungraded) subjEntry.incorrectCount += 1;
+    else if (!detail.isAttempted) subjEntry.unattemptedCount += 1;
     subjEntry.score += detail.marksAwarded;
     subjEntry.maxScore += detail.maxMarks;
     subjEntry.timeSpentSec += detail.timeSpentSec;
@@ -1814,10 +1869,10 @@ export function computeQuizAnalytics(
       timeSpentSec: 0,
     };
     topicEntry.totalQuestions += 1;
-    if (detail.isAttempted) topicEntry.attemptedCount += 1;
+    if (detail.isAttempted && !ungraded) topicEntry.attemptedCount += 1;
     if (detail.isCorrect) topicEntry.correctCount += 1;
-    else if (detail.isAttempted) topicEntry.incorrectCount += 1;
-    else topicEntry.unattemptedCount += 1;
+    else if (detail.isAttempted && !ungraded) topicEntry.incorrectCount += 1;
+    else if (!detail.isAttempted) topicEntry.unattemptedCount += 1;
     topicEntry.score += detail.marksAwarded;
     topicEntry.maxScore += detail.maxMarks;
     topicEntry.timeSpentSec += detail.timeSpentSec;
@@ -1877,6 +1932,7 @@ export function computeQuizAnalytics(
     correctCount,
     incorrectCount,
     unattemptedCount,
+    ungradedCount,
     markedForReviewCount,
     score: roundTwo(record.score),
     maxScore: roundTwo(record.maxScore),
