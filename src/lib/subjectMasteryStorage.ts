@@ -1,11 +1,5 @@
-import { FLASHCARDS, type FlashcardSubject } from "@/data/flashcards";
-import type { SubjectRecord } from "@/data/subjects";
-import {
-  readCustomFlashcards,
-  readFlashcardProgress,
-  type CustomFlashcardItem,
-  type FlashcardProgressMap,
-} from "@/lib/flashcardStorage";
+import type { FlashcardSubject } from "@/data/flashcards";
+import { hasDedicatedPracticeBank, type SubjectRecord } from "@/data/subjects";
 import {
   readAttemptTopicSummariesSnapshot,
   type AttemptTopicSummary,
@@ -30,16 +24,14 @@ export interface SubjectMasteryRecord {
 export type SubjectMasteryState = Record<string, SubjectMasteryRecord>;
 
 export interface SubjectReadinessBreakdown {
-  score: number;
-  unitsPct: number;
+  hasDedicatedPracticeBank: boolean;
   masteredUnits: number;
   revisingUnits: number;
   totalUnits: number;
-  mockAccuracyPct: number | null;
+  notesCount: number;
+  pyqsCount: number;
   mockAttemptedCount: number;
-  flashcardsPct: number;
-  flashcardsGotItCount: number;
-  flashcardsTotalCount: number;
+  mockCorrectCount: number;
   hasAnyActivity: boolean;
 }
 
@@ -287,101 +279,56 @@ export function computeSubjectReadiness(
   options?: {
     masteryState?: SubjectMasteryState;
     attemptSummaries?: ReadonlyArray<AttemptTopicSummary>;
-    flashcardProgress?: FlashcardProgressMap;
-    customFlashcards?: ReadonlyArray<CustomFlashcardItem>;
   }
 ): SubjectReadinessBreakdown {
   const masteryState = options?.masteryState ?? readSubjectMasteryState();
   const attemptSummaries =
     options?.attemptSummaries ?? readAttemptTopicSummariesSnapshot();
-  const flashcardProgress =
-    options?.flashcardProgress ?? readFlashcardProgress();
-  const customFlashcards = options?.customFlashcards ?? readCustomFlashcards();
 
-  // 1. Syllabus units progress (40% weight)
+  // 1. Direct syllabus unit counts from excell_subject_mastery_v1
   const totalUnits = subject.topics.length;
-  let unitPoints = 0;
   let masteredUnits = 0;
   let revisingUnits = 0;
 
   for (const topic of subject.topics) {
     const st = getSubjectUnitStatus(masteryState, subject.slug, topic);
     if (st === "mastered") {
-      unitPoints += 1;
       masteredUnits += 1;
     } else if (st === "revising") {
-      unitPoints += 0.5;
       revisingUnits += 1;
     }
   }
 
-  const unitsPct =
-    totalUnits > 0 ? Math.round((unitPoints / totalUnits) * 100) : 0;
-
-  // 2. Practice mock accuracy for subject.practiceSubject (35% weight)
+  // 2. Direct question count — only for subjects with a dedicated question bank
+  const dedicatedBank = hasDedicatedPracticeBank(subject);
   let mockAttemptedCount = 0;
   let mockCorrectCount = 0;
-  for (const summary of attemptSummaries) {
-    for (const stat of summary.topics) {
-      if (stat.subject === subject.practiceSubject) {
-        mockAttemptedCount += stat.attemptedCount;
-        mockCorrectCount += stat.correctCount;
+  if (dedicatedBank) {
+    for (const summary of attemptSummaries) {
+      for (const stat of summary.topics) {
+        if (stat.subject === subject.practiceSubject) {
+          mockAttemptedCount += stat.attemptedCount;
+          mockCorrectCount += stat.correctCount;
+        }
       }
     }
   }
-
-  const mockAccuracyPct =
-    mockAttemptedCount > 0
-      ? Math.round((mockCorrectCount / mockAttemptedCount) * 100)
-      : null;
-
-  // 3. Flashcard mastery for subject deck (25% weight)
-  const deckSubject = resolveFlashcardDeckForSubject(subject);
-  const deckCards = [
-    ...customFlashcards.filter((c) => c.subject === deckSubject),
-    ...FLASHCARDS.filter((c) => c.subject === deckSubject),
-  ];
-
-  let flashcardsGotItCount = 0;
-  for (const card of deckCards) {
-    if (flashcardProgress[card.id]?.status === "got_it") {
-      flashcardsGotItCount += 1;
-    }
-  }
-  const flashcardsTotalCount = deckCards.length;
-  const flashcardsPct =
-    flashcardsTotalCount > 0
-      ? Math.round((flashcardsGotItCount / flashcardsTotalCount) * 100)
-      : 0;
-
-  const score = Math.min(
-    100,
-    Math.max(
-      0,
-      Math.round(
-        unitsPct * 0.4 + (mockAccuracyPct ?? 0) * 0.35 + flashcardsPct * 0.25
-      )
-    )
-  );
 
   const hasAnyActivity =
     masteredUnits > 0 ||
     revisingUnits > 0 ||
     mockAttemptedCount > 0 ||
-    flashcardsGotItCount > 0 ||
     Boolean(masteryState[subject.slug]?.lastActivity);
 
   return {
-    score,
-    unitsPct,
+    hasDedicatedPracticeBank: dedicatedBank,
     masteredUnits,
     revisingUnits,
     totalUnits,
-    mockAccuracyPct,
+    notesCount: subject.notes.length,
+    pyqsCount: subject.pyqs.length,
     mockAttemptedCount,
-    flashcardsPct,
-    flashcardsGotItCount,
-    flashcardsTotalCount,
+    mockCorrectCount,
     hasAnyActivity,
   };
 }

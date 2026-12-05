@@ -13,7 +13,12 @@ import { EXEC_EASE, EXEC_SPRING } from "@/components/MotionPrimitives";
 import PinToggleButton from "@/components/PinToggleButton";
 import SendToFlashcardButton from "@/components/SendToFlashcardButton";
 import ReaderStudyDeskShell from "@/components/readers/ReaderStudyDeskShell";
-import type { PyqPaperItem, SubjectRecord } from "@/data/subjects";
+import {
+  buildSubjectPracticeHref,
+  hasDedicatedPracticeBank,
+  type PyqPaperItem,
+  type SubjectRecord,
+} from "@/data/subjects";
 import { getPyqProgressiveCues } from "@/lib/questionHints";
 import {
   recordSubjectLastActivity,
@@ -46,9 +51,8 @@ export default function PyqReaderView({
   const streamLabel =
     subject.streamSlug === "electronics-engineering" ? "ECE" : "EEE";
 
-  const practiceHref = `/practice?subject=${encodeURIComponent(
-    subject.practiceSubject
-  )}&subjectSlug=${encodeURIComponent(subject.slug)}&mode=exam&title=${encodeURIComponent(`Timed Test: ${subject.name}`)}`;
+  const hasDedicatedBank = hasDedicatedPracticeBank(subject);
+  const practiceHref = buildSubjectPracticeHref(subject);
 
   useEffect(() => {
     recordSubjectLastActivity(subject.slug, {
@@ -291,10 +295,14 @@ export default function PyqReaderView({
               href={practiceHref}
               className="inline-flex items-center justify-center rounded-lg bg-[var(--color-accent)] px-5 py-2.5 text-sm font-semibold text-white no-underline shadow-[var(--shadow-card)] transition-colors hover:bg-[var(--color-accent-hover)]"
             >
-              Take as Timed Test →
+              {hasDedicatedBank
+                ? "Take as Timed Test →"
+                : "Practice related fundamentals →"}
             </Link>
             <span className="text-[0.72rem] text-[var(--color-text-muted)]">
-              Pre-configured for {subject.practiceSubject} (Exam Mode)
+              {hasDedicatedBank
+                ? `Pre-configured for ${subject.practiceSubject} (Exam Mode)`
+                : `Related fundamentals: ${subject.practiceSubject} (no dedicated ${subject.code} bank yet)`}
             </span>
           </div>
         </div>
@@ -591,12 +599,24 @@ export default function PyqReaderView({
       <section className="mt-8 flex flex-col gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 shadow-[var(--shadow-card)] sm:flex-row sm:items-center sm:justify-between print:hidden">
         <div>
           <h2 className="m-0 text-base font-semibold text-[var(--color-text-primary)]">
-            Ready to test your speed under exam conditions?
+            {hasDedicatedBank
+              ? "Ready to test your speed under exam conditions?"
+              : "Practice related foundational concepts?"}
           </h2>
           <p className="mt-1 mb-0 text-xs text-[var(--color-text-secondary)]">
-            Launch the CBT Exam Simulator pre-configured for{" "}
-            <strong>{subject.practiceSubject}</strong> with timer, scientific
-            calculator, and full attempt analytics.
+            {hasDedicatedBank ? (
+              <>
+                Launch the CBT Exam Simulator pre-configured for{" "}
+                <strong>{subject.practiceSubject}</strong> with timer,
+                scientific calculator, and full attempt analytics.
+              </>
+            ) : (
+              <>
+                No dedicated {subject.code} question bank yet — launch the
+                simulator for related{" "}
+                <strong>{subject.practiceSubject}</strong> fundamentals.
+              </>
+            )}
           </p>
         </div>
 
@@ -611,7 +631,9 @@ export default function PyqReaderView({
             href={practiceHref}
             className="rounded-lg bg-[var(--color-accent)] px-4 py-2 text-xs font-semibold text-white no-underline hover:bg-[var(--color-accent-hover)]"
           >
-            Take as Timed Test →
+            {hasDedicatedBank
+              ? "Take as Timed Test →"
+              : "Practice related fundamentals →"}
           </Link>
         </div>
       </section>

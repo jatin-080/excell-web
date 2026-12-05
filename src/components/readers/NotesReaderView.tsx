@@ -8,7 +8,12 @@ import { EXEC_EASE, EXEC_SPRING } from "@/components/MotionPrimitives";
 import PinToggleButton from "@/components/PinToggleButton";
 import ReaderStudyDeskShell from "@/components/readers/ReaderStudyDeskShell";
 import UnitQuickCheck from "@/components/readers/UnitQuickCheck";
-import type { SubjectNoteItem, SubjectRecord } from "@/data/subjects";
+import {
+  buildSubjectPracticeHref,
+  hasDedicatedPracticeBank,
+  type SubjectNoteItem,
+  type SubjectRecord,
+} from "@/data/subjects";
 import { getUnitExamTraps } from "@/data/unitQuickChecks";
 import {
   copyTextWithFallback,
@@ -68,9 +73,8 @@ export default function NotesReaderView({
   const streamLabel =
     subject.streamSlug === "electronics-engineering" ? "ECE" : "EEE";
 
-  const practiceHref = `/practice?subject=${encodeURIComponent(
-    subject.practiceSubject
-  )}&subjectSlug=${encodeURIComponent(subject.slug)}&mode=exam&title=${encodeURIComponent(`Timed Test: ${subject.name}`)}`;
+  const hasDedicatedBank = hasDedicatedPracticeBank(subject);
+  const practiceHref = buildSubjectPracticeHref(subject);
 
   useEffect(() => {
     recordSubjectLastActivity(subject.slug, {
@@ -412,8 +416,15 @@ export default function NotesReaderView({
                     href={practiceHref}
                     className="block rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] px-3 py-2 text-center text-xs font-semibold text-[var(--color-text-primary)] no-underline hover:border-[var(--color-accent)]"
                   >
-                    Take Timed Practice Test
+                    {hasDedicatedBank
+                      ? "Take Timed Practice Test"
+                      : "Practice related fundamentals"}
                   </Link>
+                  {!hasDedicatedBank && (
+                    <p className="m-0 text-center text-[0.65rem] leading-snug text-[var(--color-text-muted)]">
+                      Related bank: {subject.practiceSubject}
+                    </p>
+                  )}
                 </div>
               </div>
             </aside>

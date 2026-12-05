@@ -16,7 +16,11 @@ import {
   useSubjectReadiness,
 } from "@/components/SubjectReadiness";
 import type { Category } from "@/data/categories";
-import type { SubjectRecord } from "@/data/subjects";
+import {
+  buildSubjectPracticeHref,
+  hasDedicatedPracticeBank,
+  type SubjectRecord,
+} from "@/data/subjects";
 import {
   cycleSubjectUnitStatus,
   getSubjectUnitStatus,
@@ -476,11 +480,19 @@ export default function SubjectDetailView({
           {/* Quick Actions */}
           <div className="flex shrink-0 flex-wrap gap-2 lg:w-56 lg:flex-col">
             <Link
-              href={`/practice?subject=${encodeURIComponent(subject.practiceSubject)}&subjectSlug=${encodeURIComponent(subject.slug)}&count=10&timer=15&mode=exam&drill=1`}
+              href={buildSubjectPracticeHref(subject, { isQuickDrill: true })}
               className="rounded-lg border border-[var(--color-accent)] bg-[var(--color-accent)] px-4 py-2 text-center text-xs font-semibold text-white no-underline hover:bg-[var(--color-accent-hover)]"
             >
-              10-Min Practice Drill →
+              {hasDedicatedPracticeBank(subject)
+                ? "10-Min Practice Drill →"
+                : "Practice related fundamentals →"}
             </Link>
+            {!hasDedicatedPracticeBank(subject) && (
+              <p className="m-0 text-center text-[0.68rem] leading-snug text-[var(--color-text-muted)]">
+                Uses {subject.practiceSubject} fundamentals (no dedicated{" "}
+                {subject.code} bank yet)
+              </p>
+            )}
             {subject.calculatorCourseCode && (
               <Link
                 href={`/tools?course=${encodeURIComponent(subject.calculatorCourseCode)}`}
@@ -515,7 +527,7 @@ export default function SubjectDetailView({
               <span className="font-semibold">Not Started</span> →{" "}
               <span className="font-semibold text-amber-800">Revising</span> →{" "}
               <span className="font-semibold text-emerald-800">Mastered</span>{" "}
-              and update your live Subject Readiness Ring.
+              and update your study progress summary above.
             </p>
           </div>
 

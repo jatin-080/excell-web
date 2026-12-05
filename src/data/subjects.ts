@@ -4,6 +4,8 @@ export type StreamSlug = "electronics-engineering" | "electrical-engineering";
 
 export type SubjectLevel = "Foundation" | "Intermediate" | "Advanced";
 
+export type PracticeBankCoverage = "dedicated" | "related-fundamentals";
+
 export type PyqExamType =
   | "Quiz Practice"
   | "Mid-Term Practice"
@@ -68,6 +70,7 @@ export interface SubjectRecord {
   name: string;
   streamSlug: StreamSlug;
   practiceSubject: QuizSubject;
+  practiceBankCoverage: PracticeBankCoverage;
   semester: number;
   level: SubjectLevel;
   credits: number;
@@ -86,6 +89,7 @@ export const SUBJECTS: SubjectRecord[] = [
     name: "Electronic Systems Thinking and Circuits",
     streamSlug: "electronics-engineering",
     practiceSubject: "Basic Circuits",
+    practiceBankCoverage: "dedicated",
     semester: 1,
     level: "Foundation",
     credits: 4,
@@ -350,6 +354,7 @@ export const SUBJECTS: SubjectRecord[] = [
     name: "Digital Systems",
     streamSlug: "electronics-engineering",
     practiceSubject: "Digital Logic & Systems",
+    practiceBankCoverage: "dedicated",
     semester: 2,
     level: "Foundation",
     credits: 4,
@@ -552,6 +557,7 @@ export const SUBJECTS: SubjectRecord[] = [
     name: "Signals and Systems",
     streamSlug: "electronics-engineering",
     practiceSubject: "Engineering Math",
+    practiceBankCoverage: "related-fundamentals",
     semester: 3,
     level: "Intermediate",
     credits: 5,
@@ -688,6 +694,7 @@ export const SUBJECTS: SubjectRecord[] = [
     name: "Analog Electronic Systems",
     streamSlug: "electronics-engineering",
     practiceSubject: "Basic Circuits",
+    practiceBankCoverage: "related-fundamentals",
     semester: 4,
     level: "Intermediate",
     credits: 4,
@@ -812,6 +819,7 @@ export const SUBJECTS: SubjectRecord[] = [
     name: "Digital Signal Processing",
     streamSlug: "electronics-engineering",
     practiceSubject: "Engineering Math",
+    practiceBankCoverage: "related-fundamentals",
     semester: 5,
     level: "Intermediate",
     credits: 5,
@@ -951,6 +959,7 @@ export const SUBJECTS: SubjectRecord[] = [
     name: "VLSI & CMOS Circuit Design",
     streamSlug: "electronics-engineering",
     practiceSubject: "Digital Logic & Systems",
+    practiceBankCoverage: "related-fundamentals",
     semester: 6,
     level: "Advanced",
     credits: 4,
@@ -1074,6 +1083,7 @@ export const SUBJECTS: SubjectRecord[] = [
     name: "Introduction to C Programming",
     streamSlug: "electronics-engineering",
     practiceSubject: "C Programming",
+    practiceBankCoverage: "dedicated",
     semester: 1,
     level: "Foundation",
     credits: 4,
@@ -1194,6 +1204,7 @@ export const SUBJECTS: SubjectRecord[] = [
     name: "Electrical and Electronic Circuits",
     streamSlug: "electrical-engineering",
     practiceSubject: "Basic Circuits",
+    practiceBankCoverage: "related-fundamentals",
     semester: 1,
     level: "Foundation",
     credits: 4,
@@ -1317,6 +1328,7 @@ export const SUBJECTS: SubjectRecord[] = [
     name: "Network Theory & Two-Port Analysis",
     streamSlug: "electrical-engineering",
     practiceSubject: "Basic Circuits",
+    practiceBankCoverage: "related-fundamentals",
     semester: 3,
     level: "Intermediate",
     credits: 4,
@@ -1434,6 +1446,7 @@ export const SUBJECTS: SubjectRecord[] = [
     name: "Transformers & Electric Machines",
     streamSlug: "electrical-engineering",
     practiceSubject: "Basic Circuits",
+    practiceBankCoverage: "related-fundamentals",
     semester: 4,
     level: "Intermediate",
     credits: 4,
@@ -1555,6 +1568,7 @@ export const SUBJECTS: SubjectRecord[] = [
     name: "Control Engineering",
     streamSlug: "electrical-engineering",
     practiceSubject: "Engineering Math",
+    practiceBankCoverage: "related-fundamentals",
     semester: 5,
     level: "Intermediate",
     credits: 4,
@@ -1678,6 +1692,7 @@ export const SUBJECTS: SubjectRecord[] = [
     name: "Power Systems Analysis & Protection",
     streamSlug: "electrical-engineering",
     practiceSubject: "Basic Circuits",
+    practiceBankCoverage: "related-fundamentals",
     semester: 6,
     level: "Advanced",
     credits: 4,
@@ -1791,6 +1806,7 @@ export const SUBJECTS: SubjectRecord[] = [
     name: "Electromagnetic Fields and Transmission Lines",
     streamSlug: "electrical-engineering",
     practiceSubject: "Engineering Math",
+    practiceBankCoverage: "related-fundamentals",
     semester: 5,
     level: "Advanced",
     credits: 4,
@@ -1938,6 +1954,45 @@ export function findPyqPaperById(paperId: string): PyqPaperLookup | undefined {
 export interface SubjectNoteLookup {
   subject: SubjectRecord;
   note: SubjectNoteItem;
+}
+
+export function hasDedicatedPracticeBank(
+  subject: Pick<SubjectRecord, "practiceBankCoverage">
+): boolean {
+  return subject.practiceBankCoverage === "dedicated";
+}
+
+export function buildSubjectPracticeHref(
+  subject: Pick<
+    SubjectRecord,
+    "slug" | "name" | "practiceSubject" | "practiceBankCoverage"
+  >,
+  options?: { isQuickDrill?: boolean }
+): string {
+  const params = new URLSearchParams({
+    subject: subject.practiceSubject,
+    mode: "exam",
+  });
+
+  if (hasDedicatedPracticeBank(subject)) {
+    params.set("subjectSlug", subject.slug);
+    params.set(
+      "title",
+      options?.isQuickDrill
+        ? `10-Min Drill: ${subject.name}`
+        : `Timed Test: ${subject.name}`
+    );
+  } else {
+    params.set("title", `Related Fundamentals: ${subject.practiceSubject}`);
+  }
+
+  if (options?.isQuickDrill) {
+    params.set("count", "10");
+    params.set("timer", "15");
+    params.set("drill", "1");
+  }
+
+  return `/practice?${params.toString()}`;
 }
 
 export function findSubjectNoteById(

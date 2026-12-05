@@ -17,7 +17,7 @@ import PracticeInstructionsView from "@/components/practice/PracticeInstructions
 import PracticeSetupView, {
   type PracticeSetupMode,
 } from "@/components/practice/PracticeSetupView";
-import { SUBJECTS } from "@/data/subjects";
+import { SUBJECTS, hasDedicatedPracticeBank } from "@/data/subjects";
 import {
   clearInProgressExamDraft,
   readInProgressExamDraft,
@@ -285,6 +285,9 @@ function recordMockActivityForSession(
   if (normalizedSlug) {
     const exact = SUBJECTS.find((s) => s.slug.toLowerCase() === normalizedSlug);
     if (exact) {
+      if (!hasDedicatedPracticeBank(exact)) {
+        return;
+      }
       recordSubjectLastActivity(exact.slug, {
         title:
           sessionConfig.title ||
@@ -297,6 +300,7 @@ function recordMockActivityForSession(
   }
 
   for (const s of SUBJECTS) {
+    if (!hasDedicatedPracticeBank(s)) continue;
     if (!sessionConfig.subjects.includes(s.practiceSubject)) continue;
     recordSubjectLastActivity(s.slug, {
       title:

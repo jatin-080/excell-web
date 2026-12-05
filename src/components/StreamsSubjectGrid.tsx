@@ -29,11 +29,11 @@ export default function StreamsSubjectGrid() {
             id="streams-subjects-heading"
             className="m-0 text-xl font-bold tracking-tight text-[var(--color-text-primary)]"
           >
-            All Subjects &amp; Live Readiness
+            All Subjects &amp; Study Progress
           </h2>
           <p className="mt-1 mb-0 text-sm text-[var(--color-text-secondary)]">
-            Jump directly into any subject hub to track unit checklists, mock
-            accuracy, and flashcard mastery.
+            Jump directly into any subject hub to track syllabus unit checklists,
+            notes, PYQs, and practiced question counts.
           </p>
         </div>
 
