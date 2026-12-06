@@ -27,7 +27,7 @@ import { readInProgressExamDraft } from "@/lib/practiceStorage";
 export type CommandCategory =
   | "Quick Actions"
   | "Subjects"
-  | "PYQ Sets"
+  | "Question sets"
   | "Unit Notes"
   | "Flashcard Decks"
   | "Tools & Calculators";
@@ -45,7 +45,7 @@ export interface CommandItem {
 const CATEGORY_ORDER: readonly CommandCategory[] = [
   "Quick Actions",
   "Subjects",
-  "PYQ Sets",
+  "Question sets",
   "Unit Notes",
   "Flashcard Decks",
   "Tools & Calculators",
@@ -135,10 +135,10 @@ function buildCommandIndex(): CommandItem[] {
     for (const pyq of subj.pyqs) {
       items.push({
         id: `pyq-${pyq.id}`,
-        category: "PYQ Sets",
+        category: "Question sets",
         title: pyq.title,
         subtitle: `${subj.code} · ${subj.name} (${pyq.sampleQuestions.length} Qs)`,
-        badge: `${pyq.year} PYQ`,
+        badge: "Original set",
         href: `/pyqs?paper=${encodeURIComponent(pyq.id)}`,
         keywords: [
           pyq.title,
@@ -277,7 +277,7 @@ function buildCommandIndex(): CommandItem[] {
     },
     {
       id: "tool-practice-sim",
-      title: "CBT Practice & Mock Test Simulator",
+      title: "Practice questions",
       subtitle: "Timed exam mode, scientific calculator & analytics",
       badge: "Exam",
       href: "/practice",
@@ -513,12 +513,13 @@ export function CommandSearchProvider({ children }: { children: ReactNode }) {
     (item: CommandItem) => {
       setIsOpen(false);
       triggerRouteProgress();
+      const navigate = (href: string) => { if (!navigator.onLine) window.location.assign(href); else router.push(href); };
       if (item.id === "cmd-resume") {
         const hasDraft = Boolean(readInProgressExamDraft());
-        router.push(hasDraft ? "/practice?resume=1" : "/practice");
+        navigate(hasDraft ? "/practice?resume=1" : "/practice");
         return;
       }
-      router.push(item.href);
+      navigate(item.href);
     },
     [router]
   );
@@ -653,7 +654,7 @@ export function CommandSearchProvider({ children }: { children: ReactNode }) {
                 </svg>
 
                 <label htmlFor="global-command-search-input" className="sr-only">
-                  Search subjects, PYQs, notes, flashcards, and tools
+                  Search subjects, notes, questions, flashcards, and tools
                 </label>
                 <input
                   ref={inputRef}

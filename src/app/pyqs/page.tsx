@@ -5,9 +5,9 @@ import ResourceBrowserClient from "@/components/ResourceBrowserClient";
 import { buildPageMetadata } from "@/lib/siteConfig";
 
 export const metadata: Metadata = buildPageMetadata({
-  title: "PYQ Reader & Practice Question Sets | EXCELL",
+  title: "Original Question Sets | EXCELL",
   description:
-    "Browse original engineering previous year practice question sets with KaTeX math, step-by-step derivations, and timed practice tests.",
+    "Original engineering practice questions with worked answers. These are not past university exam papers.",
   path: "/pyqs",
 });
 
@@ -18,8 +18,8 @@ export default function PyqsPage() {
       <main id="main-content" className="flex-1">
         <ResourceBrowserClient
           mode="pyqs"
-          title="Previous Year Question Sets (PYQs)"
-          subtitle="Original and syllabus-aligned practice question sets organized by stream and subject."
+          title="Question sets"
+          subtitle="Original questions with worked answers. These are practice material, not past university papers."
         />
       </main>
       <Footer />

@@ -1,3 +1,4 @@
+import { studyStorage } from "@/lib/studyStorage";
 /**
  * Grading configuration and calculation engine for EXCELL.
  * Pure, brand-neutral implementation of course evaluation formulas,
@@ -1347,7 +1348,7 @@ export function subscribeCustomWeightComponents(
 ): () => void {
   if (typeof window === "undefined") return () => {};
   const handleStorage = (e: StorageEvent) => {
-    if (e.key === null || e.key === CUSTOM_WEIGHTAGE_STORAGE_KEY) {
+    if (e.key === null || e.key === studyStorage.key(CUSTOM_WEIGHTAGE_STORAGE_KEY)) {
       cachedCustomWeightsRaw = undefined;
       callback();
     }
@@ -1367,7 +1368,7 @@ export function subscribeCustomWeightComponents(
 export function readCustomWeightComponents(): CustomWeightComponent[] {
   if (typeof window === "undefined") return DEFAULT_CUSTOM_COMPONENTS;
   try {
-    const raw = window.localStorage.getItem(CUSTOM_WEIGHTAGE_STORAGE_KEY);
+    const raw = studyStorage.getItem(CUSTOM_WEIGHTAGE_STORAGE_KEY);
     if (raw === cachedCustomWeightsRaw) return cachedCustomWeightsVal;
     cachedCustomWeightsRaw = raw;
     if (!raw) {
@@ -1396,7 +1397,7 @@ export function writeCustomWeightComponents(
   try {
     const cleaned = sanitizeComponents(components) ?? DEFAULT_CUSTOM_COMPONENTS;
     const serialized = JSON.stringify(cleaned);
-    window.localStorage.setItem(CUSTOM_WEIGHTAGE_STORAGE_KEY, serialized);
+    studyStorage.setItem(CUSTOM_WEIGHTAGE_STORAGE_KEY, serialized);
     cachedCustomWeightsRaw = serialized;
     cachedCustomWeightsVal = cleaned;
     window.dispatchEvent(new Event(CUSTOM_WEIGHTAGE_EVENT));

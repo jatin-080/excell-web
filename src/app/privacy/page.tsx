@@ -19,7 +19,7 @@ export default function PrivacyPage() {
       sections={[
         {
           heading: "1. Local Browser Storage (Guest Mode)",
-          body: "Practice attempt summaries, question bookmarks, mistake notebook entries, flashcard mastery states, UI preferences, and locally submitted feedback reports are stored exclusively in your browser's localStorage. Clearing your browser site data removes these records immediately.",
+          body: "Study data is saved in this browser, separately for guests and each signed-in account. When you sign in, online practice attempts, bookmarks and mistake lists can also be stored in your Supabase account. Flashcard schedules, reader positions, formula boards, focus timers and scratchpad text remain on this device. Feedback drafts stay local until you send them through your email app. Clearing browser site data removes local copies, but does not delete cloud records.",
         },
         {
           heading: "2. Optional Account Synchronization",

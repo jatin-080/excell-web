@@ -367,6 +367,7 @@ export type Database = {
       quiz_attempts: {
         Row: QuizAttemptRow;
         Insert: {
+          id?: string;
           question_ids: string[];
           user_id?: string;
         };
@@ -410,6 +411,7 @@ export type Database = {
       };
     };
     Functions: {
+      apply_study_changes: { Args: { p_changes: Json }; Returns: UserStudyStateRow };
       submit_quiz_attempt: {
         Args: {
           p_attempt_id: string;

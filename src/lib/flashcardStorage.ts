@@ -1,3 +1,4 @@
+import { studyStorage } from "@/lib/studyStorage";
 import {
   FLASHCARDS,
   FLASHCARD_SUBJECTS,
@@ -147,7 +148,7 @@ function parseStoredProgress(): {
     };
   }
   try {
-    const raw = window.localStorage.getItem(FLASHCARD_MASTERY_KEY);
+    const raw = studyStorage.getItem(FLASHCARD_MASTERY_KEY);
     if (raw === cachedRawProgress) {
       return {
         progress: cachedParsedProgress,
@@ -199,7 +200,7 @@ function parseStoredProgress(): {
 export function subscribeFlashcardMastery(callback: () => void): () => void {
   if (!isBrowser()) return () => {};
   const handleStorage = (e: StorageEvent) => {
-    if (e.key === null || e.key === FLASHCARD_MASTERY_KEY) {
+    if (e.key == null || e.key === studyStorage.key(FLASHCARD_MASTERY_KEY)) {
       cachedRawProgress = undefined;
       callback();
     }
@@ -230,7 +231,7 @@ export function writeFlashcardProgress(
   if (!isBrowser()) return map;
   try {
     const serialized = JSON.stringify(map);
-    window.localStorage.setItem(FLASHCARD_MASTERY_KEY, serialized);
+    studyStorage.setItem(FLASHCARD_MASTERY_KEY, serialized);
     const mastery: FlashcardMasteryMap = {};
     for (const [k, v] of Object.entries(map)) {
       mastery[k] = v.status;
@@ -318,7 +319,7 @@ export function recordLeitnerBoxRating(
 export function clearFlashcardMastery(): void {
   if (!isBrowser()) return;
   try {
-    window.localStorage.removeItem(FLASHCARD_MASTERY_KEY);
+    studyStorage.removeItem(FLASHCARD_MASTERY_KEY);
     cachedRawProgress = null;
     cachedParsedProgress = EMPTY_FLASHCARD_PROGRESS;
     cachedParsedMastery = EMPTY_FLASHCARD_MASTERY;
@@ -331,7 +332,7 @@ export function clearFlashcardMastery(): void {
 export function subscribeFlashcardDailyReview(callback: () => void): () => void {
   if (!isBrowser()) return () => {};
   const handleStorage = (e: StorageEvent) => {
-    if (e.key === null || e.key === FLASHCARD_DAILY_KEY) {
+    if (e.key == null || e.key === studyStorage.key(FLASHCARD_DAILY_KEY)) {
       cachedRawDaily = undefined;
       callback();
     }
@@ -352,7 +353,7 @@ export function readFlashcardDailyReview(): FlashcardDailyReview {
   if (!isBrowser()) return EMPTY_DAILY_REVIEW;
   const today = getTodayDateString();
   try {
-    const raw = window.localStorage.getItem(FLASHCARD_DAILY_KEY);
+    const raw = studyStorage.getItem(FLASHCARD_DAILY_KEY);
     if (raw === cachedRawDaily) {
       return cachedParsedDaily.date === today
         ? cachedParsedDaily
@@ -425,7 +426,7 @@ function isValidCustomFlashcard(raw: unknown): raw is CustomFlashcardItem {
 export function subscribeCustomFlashcards(callback: () => void): () => void {
   if (!isBrowser()) return () => {};
   const handleStorage = (e: StorageEvent) => {
-    if (e.key === null || e.key === CUSTOM_FLASHCARDS_KEY) {
+    if (e.key == null || e.key === studyStorage.key(CUSTOM_FLASHCARDS_KEY)) {
       cachedRawCustom = undefined;
       callback();
     }
@@ -445,7 +446,7 @@ export function subscribeCustomFlashcards(callback: () => void): () => void {
 export function readCustomFlashcards(): CustomFlashcardItem[] {
   if (!isBrowser()) return EMPTY_CUSTOM_FLASHCARDS;
   try {
-    const raw = window.localStorage.getItem(CUSTOM_FLASHCARDS_KEY);
+    const raw = studyStorage.getItem(CUSTOM_FLASHCARDS_KEY);
     if (raw === cachedRawCustom) {
       return cachedParsedCustom;
     }
@@ -488,7 +489,7 @@ export function writeCustomFlashcards(
   if (!isBrowser()) return clean;
   try {
     const serialized = JSON.stringify(clean);
-    window.localStorage.setItem(CUSTOM_FLASHCARDS_KEY, serialized);
+    studyStorage.setItem(CUSTOM_FLASHCARDS_KEY, serialized);
     cachedRawCustom = serialized;
     cachedParsedCustom = clean;
     window.dispatchEvent(new Event(CUSTOM_FLASHCARDS_EVENT));
@@ -588,7 +589,7 @@ function incrementDailyReviewCount(): void {
       reviewedCount: (cur.date === today ? cur.reviewedCount : 0) + 1,
     };
     const serialized = JSON.stringify(next);
-    window.localStorage.setItem(FLASHCARD_DAILY_KEY, serialized);
+    studyStorage.setItem(FLASHCARD_DAILY_KEY, serialized);
     cachedRawDaily = serialized;
     cachedParsedDaily = next;
     window.dispatchEvent(new Event(FLASHCARD_DAILY_EVENT));

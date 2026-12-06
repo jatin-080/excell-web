@@ -1,5 +1,7 @@
 "use client";
+import { studyStorage } from "@/lib/studyStorage";
 
+import { syncStudyState } from "@/services/quizService";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 interface BeforeInstallPromptEvent extends Event {
@@ -38,7 +40,7 @@ function subscribeDismissed(callback: () => void): () => void {
 function getIsDismissed(): boolean {
   if (typeof window === "undefined") return false;
   try {
-    return window.localStorage.getItem(DISMISSED_STORAGE_KEY) === "1";
+    return studyStorage.getItem(DISMISSED_STORAGE_KEY) === "1";
   } catch {
     return false;
   }
@@ -79,6 +81,24 @@ export default function PwaManager() {
       .catch(() => {
         // Ignore registration rejections gracefully in restricted environments.
       });
+  }, []);
+
+  useEffect(() => {
+    const sync = () => { void syncStudyState(); };
+    // Use cached documents for offline navigation rather than uncached RSC requests.
+    const navigateOffline = (event: MouseEvent) => {
+      if (navigator.onLine || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = event.target instanceof Element ? event.target.closest("a") : null;
+      if (!link || link.target || link.hasAttribute("download")) return;
+      const url = new URL(link.href, window.location.href);
+      if (url.origin !== window.location.origin || (url.pathname === window.location.pathname && url.search === window.location.search)) return;
+      event.preventDefault(); event.stopPropagation(); window.location.assign(url.href);
+    };
+    sync();
+    const retry = window.setInterval(() => { if (navigator.onLine) sync(); }, 30000);
+    window.addEventListener("online",sync);
+    document.addEventListener("click",navigateOffline,true);
+    return () => { window.clearInterval(retry); window.removeEventListener("online",sync); document.removeEventListener("click",navigateOffline,true); };
   }, []);
 
   // Capture browser install prompt
@@ -125,7 +145,7 @@ export default function PwaManager() {
   function handleDismiss() {
     setDeferredPrompt(null);
     try {
-      window.localStorage.setItem(DISMISSED_STORAGE_KEY, "1");
+      studyStorage.setItem(DISMISSED_STORAGE_KEY, "1");
       window.dispatchEvent(new Event(DISMISSED_EVENT));
     } catch {
       // Ignore storage errors safely.
@@ -146,7 +166,7 @@ export default function PwaManager() {
           Install EXCELL App
         </p>
         <p className="m-0 truncate text-[0.7rem] text-[var(--color-text-secondary)]">
-          Offline access to flashcards, notes &amp; calculators
+          Keep EXCELL handy. Download an offline pack in Tools.
         </p>
       </div>
 

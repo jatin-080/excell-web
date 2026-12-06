@@ -1,7 +1,13 @@
 "use client";
 
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import AdSlot from "@/components/AdSlot";
 import { useHideGlobalNavbar } from "@/components/AppShellProviders";
 import FeedbackModal from "@/components/FeedbackModal";
@@ -76,7 +82,7 @@ const NAT_KEYPAD_KEYS = [
 ];
 
 function createInitialStatusMap(
-  questions: QuizQuestion[]
+  questions: QuizQuestion[],
 ): Record<string, QuestionStatus> {
   const map: Record<string, QuestionStatus> = {};
   questions.forEach((q, idx) => {
@@ -86,7 +92,7 @@ function createInitialStatusMap(
 }
 
 function createInitialTimeMap(
-  questions: QuizQuestion[]
+  questions: QuizQuestion[],
 ): Record<string, number> {
   const map: Record<string, number> = {};
   questions.forEach((q) => {
@@ -98,7 +104,7 @@ function createInitialTimeMap(
 function getPaletteBadgeClasses(
   status: QuestionStatus,
   isCurrent: boolean,
-  isTcs: boolean
+  isTcs: boolean,
 ): string {
   const ring = isCurrent
     ? isTcs
@@ -154,14 +160,14 @@ export default function PracticeExamView({
     if (!initialDraft) return 0;
     return Math.max(
       0,
-      Math.min(initialDraft.currentIdx, Math.max(0, questions.length - 1))
+      Math.min(initialDraft.currentIdx, Math.max(0, questions.length - 1)),
     );
   });
   const [answers, setAnswers] = useState<Record<string, UserAnswer>>(
-    () => initialDraft?.answers ?? {}
+    () => initialDraft?.answers ?? {},
   );
   const [natDraftMap, setNatDraftMap] = useState<Record<string, string>>(
-    () => initialDraft?.natDraftMap ?? {}
+    () => initialDraft?.natDraftMap ?? {},
   );
   const [statusMap, setStatusMap] = useState<Record<string, QuestionStatus>>(
     () => {
@@ -173,7 +179,7 @@ export default function PracticeExamView({
         if (savedStatus) merged[q.id] = savedStatus;
       }
       return merged;
-    }
+    },
   );
   const [timeSpentMap, setTimeSpentMap] = useState<Record<string, number>>(
     () => {
@@ -182,15 +188,19 @@ export default function PracticeExamView({
       const merged: Record<string, number> = { ...base };
       for (const q of questions) {
         const savedTime = initialDraft.timeSpentMap[q.id];
-        if (typeof savedTime === "number" && Number.isFinite(savedTime) && savedTime >= 0) {
+        if (
+          typeof savedTime === "number" &&
+          Number.isFinite(savedTime) &&
+          savedTime >= 0
+        ) {
           merged[q.id] = savedTime;
         }
       }
       return merged;
-    }
+    },
   );
   const [elapsedSec, setElapsedSec] = useState<number>(() =>
-    initialDraft ? Math.max(0, Math.round(initialDraft.elapsedSec)) : 0
+    initialDraft ? Math.max(0, Math.round(initialDraft.elapsedSec)) : 0,
   );
   const [revealStepMap, setRevealStepMap] = useState<
     Record<string, 0 | 1 | 2 | 3>
@@ -198,7 +208,7 @@ export default function PracticeExamView({
   const [calculatorOpen, setCalculatorOpen] = useState<boolean>(false);
   const [scratchpadOpen, setScratchpadOpen] = useState<boolean>(false);
   const [scratchpadNotes, setScratchpadNotes] = useState<string>(
-    () => initialDraft?.scratchpadNotes ?? ""
+    () => initialDraft?.scratchpadNotes ?? "",
   );
   const [mobilePaletteOpen, setMobilePaletteOpen] = useState<boolean>(false);
   const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
@@ -213,20 +223,21 @@ export default function PracticeExamView({
       typeof document !== "undefined" &&
       Boolean(document.fullscreenEnabled) &&
       typeof document.documentElement?.requestFullscreen === "function",
-    () => false
+    () => false,
   );
 
   const isFullscreen = useSyncExternalStore(
     subscribeFullscreenChange,
-    () => typeof document !== "undefined" && Boolean(document.fullscreenElement),
-    () => false
+    () =>
+      typeof document !== "undefined" && Boolean(document.fullscreenElement),
+    () => false,
   );
 
   const shortcutsContainerRef = useRef<HTMLDivElement | null>(null);
 
   // Refs mirror latest mutable values so timer auto-submit and auto-save never drop seconds or answers.
   const activeQuestionIdRef = useRef<string>(
-    questions[currentIdx]?.id ?? questions[0]?.id ?? ""
+    questions[currentIdx]?.id ?? questions[0]?.id ?? "",
   );
   const currentIdxRef = useRef<number>(currentIdx);
   const answersRef = useRef<Record<string, UserAnswer>>(answers);
@@ -353,6 +364,25 @@ export default function PracticeExamView({
   async function executeSubmit(totalTime: number) {
     setSubmitError(null);
     try {
+      const saved = writeInProgressExamDraft({
+        version: 1,
+        savedAt: new Date().toISOString(),
+        attemptId: attemptIdRef.current,
+        config: configRef.current,
+        questionIds: questionIdsRef.current,
+        uiTheme: uiThemeRef.current,
+        currentIdx: currentIdxRef.current,
+        answers: answersRef.current,
+        natDraftMap: natDraftMapRef.current,
+        statusMap: statusMapRef.current,
+        timeSpentMap: timeSpentRef.current,
+        elapsedSec: totalTime,
+        scratchpadNotes: scratchpadNotesRef.current,
+      });
+      if (!saved)
+        throw new Error(
+          "Your answers could not be saved on this device. Keep this test open, free some browser storage, and retry.",
+        );
       const ok = await onSubmitRef.current({
         answers: answersRef.current,
         timeSpentMap: timeSpentRef.current,
@@ -362,13 +392,15 @@ export default function PracticeExamView({
       if (ok === false) {
         submittedRef.current = false;
         setSubmitError(
-          "Could not submit your test right now. Your progress is safely saved locally — click Retry Submit."
+          "Could not submit your test right now. Keep this test open and click Retry Submit.",
         );
       }
-    } catch {
+    } catch (error) {
       submittedRef.current = false;
       setSubmitError(
-        "Submission failed unexpectedly. Your answers remain saved locally — click Retry Submit."
+        error instanceof Error
+          ? error.message
+          : "Could not submit. Keep this test open and retry.",
       );
     }
   }
@@ -380,23 +412,27 @@ export default function PracticeExamView({
 
   // Unified 1-second live clock + per-question time tracker + continuous draft checkpoint.
   useEffect(() => {
+    let lastTick = Date.now();
     const interval = window.setInterval(() => {
-      if (submittedRef.current) return;
+      const now = Date.now();
+      const delta = Math.max(0, Math.floor((now - lastTick) / 1000));
+      lastTick += delta * 1000;
+      if (submittedRef.current || delta === 0) return;
 
-      const nextElapsed = elapsedSecRef.current + 1;
+      const nextElapsed = elapsedSecRef.current + delta;
       elapsedSecRef.current = nextElapsed;
       setElapsedSec(nextElapsed);
 
       const qId = activeQuestionIdRef.current;
       if (qId) {
-        const nextQTime = (timeSpentRef.current[qId] ?? 0) + 1;
+        const nextQTime = (timeSpentRef.current[qId] ?? 0) + delta;
         timeSpentRef.current = {
           ...timeSpentRef.current,
           [qId]: nextQTime,
         };
         setTimeSpentMap((prev) => ({
           ...prev,
-          [qId]: (prev[qId] ?? 0) + 1,
+          [qId]: (prev[qId] ?? 0) + delta,
         }));
       }
 
@@ -447,7 +483,7 @@ export default function PracticeExamView({
 
   const subjectsInExam = useMemo(
     () => Array.from(new Set(questions.map((q) => q.subject))),
-    [questions]
+    [questions],
   );
 
   const shortcutActionsRef = useRef<{
@@ -497,7 +533,8 @@ export default function PracticeExamView({
           const hasSelection = nextList.length > 0;
           setStatusMap((prev) => {
             const wasMarked =
-              prev[q.id] === "marked_review" || prev[q.id] === "answered_marked";
+              prev[q.id] === "marked_review" ||
+              prev[q.id] === "answered_marked";
             if (hasSelection) {
               return {
                 ...prev,
@@ -524,7 +561,7 @@ export default function PracticeExamView({
           setStatusMap((prev) =>
             prev[targetQ.id] === "not_visited"
               ? { ...prev, [targetQ.id]: "not_answered" }
-              : prev
+              : prev,
           );
           setCurrentIdx(currentIdx + 1);
           setMobilePaletteOpen(false);
@@ -554,7 +591,7 @@ export default function PracticeExamView({
           setStatusMap((prev) =>
             prev[targetQ.id] === "not_visited"
               ? { ...prev, [targetQ.id]: "not_answered" }
-              : prev
+              : prev,
           );
         }
         setCurrentIdx(currentIdx - 1);
@@ -567,7 +604,7 @@ export default function PracticeExamView({
           setStatusMap((prev) =>
             prev[targetQ.id] === "not_visited"
               ? { ...prev, [targetQ.id]: "not_answered" }
-              : prev
+              : prev,
           );
         }
         setCurrentIdx(currentIdx + 1);
@@ -641,7 +678,13 @@ export default function PracticeExamView({
         return;
       }
 
-      if (calculatorOpen || exitModalOpen || submitModalOpen || feedbackModalOpen) return;
+      if (
+        calculatorOpen ||
+        exitModalOpen ||
+        submitModalOpen ||
+        feedbackModalOpen
+      )
+        return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 
       const targetEl = e.target instanceof HTMLElement ? e.target : null;
@@ -669,16 +712,13 @@ export default function PracticeExamView({
       ) {
         e.preventDefault();
         shortcutActionsRef.current.selectOptionIndex(
-          lowerKey.charCodeAt(0) - 97
+          lowerKey.charCodeAt(0) - 97,
         );
         return;
       }
 
       if (e.key === "Enter") {
-        if (
-          targetEl?.closest("button, a") ||
-          activeEl?.closest("button, a")
-        ) {
+        if (targetEl?.closest("button, a") || activeEl?.closest("button, a")) {
           return;
         }
         e.preventDefault();
@@ -732,7 +772,7 @@ export default function PracticeExamView({
   const canRevealInline =
     config.mode === "practice" && activeQuestion.correctAnswer !== undefined;
   const currentRevealStep: 0 | 1 | 2 | 3 =
-    config.mode === "practice" ? revealStepMap[activeQuestion.id] ?? 0 : 0;
+    config.mode === "practice" ? (revealStepMap[activeQuestion.id] ?? 0) : 0;
   const isAnswerRevealed = canRevealInline && currentRevealStep === 3;
 
   const livePreviewScore = isAnswerRevealed
@@ -740,7 +780,7 @@ export default function PracticeExamView({
         activeQuestion,
         currentAnswer,
         currentQTimeSec,
-        statusMap[activeQuestion.id]
+        statusMap[activeQuestion.id],
       )
     : null;
 
@@ -943,73 +983,73 @@ export default function PracticeExamView({
               : "border-b border-[var(--color-border)] bg-[var(--color-bg-surface)]"
           }`}
         >
-        <div className="flex items-center gap-2">
-          <span
-            className={`inline-flex h-5 w-5 shrink-0 items-center justify-center text-[0.68rem] font-bold ${getPaletteBadgeClasses(
-              "answered",
-              false,
-              isTcs
-            )}`}
-          >
-            {statusCounts.answered}
-          </span>
-          <span className="truncate text-[0.7rem]">Answered</span>
-        </div>
+          <div className="flex items-center gap-2">
+            <span
+              className={`inline-flex h-5 w-5 shrink-0 items-center justify-center text-[0.68rem] font-bold ${getPaletteBadgeClasses(
+                "answered",
+                false,
+                isTcs,
+              )}`}
+            >
+              {statusCounts.answered}
+            </span>
+            <span className="truncate text-[0.7rem]">Answered</span>
+          </div>
 
-        <div className="flex items-center gap-2">
-          <span
-            className={`inline-flex h-5 w-5 shrink-0 items-center justify-center text-[0.68rem] font-bold ${getPaletteBadgeClasses(
-              "not_answered",
-              false,
-              isTcs
-            )}`}
-          >
-            {statusCounts.not_answered}
-          </span>
-          <span className="truncate text-[0.7rem]">Not Answered</span>
-        </div>
+          <div className="flex items-center gap-2">
+            <span
+              className={`inline-flex h-5 w-5 shrink-0 items-center justify-center text-[0.68rem] font-bold ${getPaletteBadgeClasses(
+                "not_answered",
+                false,
+                isTcs,
+              )}`}
+            >
+              {statusCounts.not_answered}
+            </span>
+            <span className="truncate text-[0.7rem]">Not Answered</span>
+          </div>
 
-        <div className="flex items-center gap-2">
-          <span
-            className={`inline-flex h-5 w-5 shrink-0 items-center justify-center text-[0.68rem] font-bold ${getPaletteBadgeClasses(
-              "not_visited",
-              false,
-              isTcs
-            )}`}
-          >
-            {statusCounts.not_visited}
-          </span>
-          <span className="truncate text-[0.7rem]">Not Visited</span>
-        </div>
+          <div className="flex items-center gap-2">
+            <span
+              className={`inline-flex h-5 w-5 shrink-0 items-center justify-center text-[0.68rem] font-bold ${getPaletteBadgeClasses(
+                "not_visited",
+                false,
+                isTcs,
+              )}`}
+            >
+              {statusCounts.not_visited}
+            </span>
+            <span className="truncate text-[0.7rem]">Not Visited</span>
+          </div>
 
-        <div className="flex items-center gap-2">
-          <span
-            className={`inline-flex h-5 w-5 shrink-0 items-center justify-center text-[0.68rem] font-bold ${getPaletteBadgeClasses(
-              "marked_review",
-              false,
-              isTcs
-            )}`}
-          >
-            {statusCounts.marked_review}
-          </span>
-          <span className="truncate text-[0.7rem]">Marked Review</span>
-        </div>
+          <div className="flex items-center gap-2">
+            <span
+              className={`inline-flex h-5 w-5 shrink-0 items-center justify-center text-[0.68rem] font-bold ${getPaletteBadgeClasses(
+                "marked_review",
+                false,
+                isTcs,
+              )}`}
+            >
+              {statusCounts.marked_review}
+            </span>
+            <span className="truncate text-[0.7rem]">Marked Review</span>
+          </div>
 
-        <div className="col-span-2 flex items-center gap-2">
-          <span
-            className={`inline-flex h-5 w-5 shrink-0 items-center justify-center text-[0.68rem] font-bold ${getPaletteBadgeClasses(
-              "answered_marked",
-              false,
-              isTcs
-            )}`}
-          >
-            {statusCounts.answered_marked}
-            <span className="absolute -right-0.5 -bottom-0.5 h-2 w-2 rounded-full border border-white bg-emerald-500" />
-          </span>
-          <span className="text-[0.7rem]">
-            Answered &amp; Marked (Considered for evaluation)
-          </span>
-        </div>
+          <div className="col-span-2 flex items-center gap-2">
+            <span
+              className={`inline-flex h-5 w-5 shrink-0 items-center justify-center text-[0.68rem] font-bold ${getPaletteBadgeClasses(
+                "answered_marked",
+                false,
+                isTcs,
+              )}`}
+            >
+              {statusCounts.answered_marked}
+              <span className="absolute -right-0.5 -bottom-0.5 h-2 w-2 rounded-full border border-white bg-emerald-500" />
+            </span>
+            <span className="text-[0.7rem]">
+              Answered &amp; Marked (Considered for evaluation)
+            </span>
+          </div>
         </div>
       </div>
 
@@ -1036,7 +1076,7 @@ export default function PracticeExamView({
                 className={`relative flex h-8 cursor-pointer items-center justify-center text-xs font-bold transition-transform hover:scale-105 lg:h-7 ${getPaletteBadgeClasses(
                   st,
                   isCurrent,
-                  isTcs
+                  isTcs,
                 )}`}
               >
                 {idx + 1}
@@ -1099,8 +1139,8 @@ export default function PracticeExamView({
                 isTcs
                   ? "bg-white/15 text-white"
                   : config.mode === "exam"
-                  ? "bg-amber-100 text-amber-800"
-                  : "bg-emerald-100 text-emerald-800"
+                    ? "bg-amber-100 text-amber-800"
+                    : "bg-emerald-100 text-emerald-800"
               }`}
             >
               {config.mode === "exam" ? "Exam Mode" : "Practice Mode"}
@@ -1128,8 +1168,8 @@ export default function PracticeExamView({
                       ? "bg-white text-[#1e4064]"
                       : "bg-[var(--color-bg-surface)] text-[var(--color-accent)] shadow-xs"
                     : isTcs
-                    ? "bg-transparent text-blue-100 hover:text-white"
-                    : "bg-transparent text-[var(--color-text-secondary)]"
+                      ? "bg-transparent text-blue-100 hover:text-white"
+                      : "bg-transparent text-[var(--color-text-secondary)]"
                 }`}
               >
                 EXCELL UI
@@ -1141,8 +1181,8 @@ export default function PracticeExamView({
                   uiTheme === "tcs"
                     ? "bg-white text-[#1e4064]"
                     : isTcs
-                    ? "bg-transparent text-blue-100 hover:text-white"
-                    : "bg-transparent text-[var(--color-text-secondary)]"
+                      ? "bg-transparent text-blue-100 hover:text-white"
+                      : "bg-transparent text-[var(--color-text-secondary)]"
                 }`}
               >
                 TCS iON Classic
@@ -1160,8 +1200,8 @@ export default function PracticeExamView({
                     ? "border border-white bg-white text-[#1e4064]"
                     : "border border-white/30 bg-white/15 text-white hover:bg-white/25"
                   : calculatorOpen
-                  ? "border border-[var(--color-accent)] bg-[var(--color-accent)] text-white"
-                  : "border border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-primary)] hover:border-[var(--color-accent)]"
+                    ? "border border-[var(--color-accent)] bg-[var(--color-accent)] text-white"
+                    : "border border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-primary)] hover:border-[var(--color-accent)]"
               }`}
             >
               Sci Calc
@@ -1178,8 +1218,8 @@ export default function PracticeExamView({
                     ? "border border-white bg-white text-[#1e4064]"
                     : "border border-white/30 bg-white/15 text-white hover:bg-white/25"
                   : scratchpadOpen
-                  ? "border border-[var(--color-accent)] bg-[var(--color-accent)] text-white"
-                  : "border border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-primary)] hover:border-[var(--color-accent)]"
+                    ? "border border-[var(--color-accent)] bg-[var(--color-accent)] text-white"
+                    : "border border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-primary)] hover:border-[var(--color-accent)]"
               }`}
             >
               Scratchpad
@@ -1191,14 +1231,16 @@ export default function PracticeExamView({
                 type="button"
                 onClick={handleToggleFullscreen}
                 aria-pressed={isFullscreen}
-                aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+                aria-label={
+                  isFullscreen ? "Exit fullscreen" : "Enter fullscreen"
+                }
                 title={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
                 className={`inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1.5 text-xs font-semibold ${
                   isTcs
                     ? "border border-white/30 bg-white/10 text-white hover:bg-white/20"
                     : isFullscreen
-                    ? "border border-[var(--color-accent)] bg-[var(--color-accent-light)] text-[var(--color-accent)]"
-                    : "border border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)] hover:text-[var(--color-text-primary)]"
+                      ? "border border-[var(--color-accent)] bg-[var(--color-accent-light)] text-[var(--color-accent)]"
+                      : "border border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)] hover:text-[var(--color-text-primary)]"
                 }`}
               >
                 <svg
@@ -1235,7 +1277,10 @@ export default function PracticeExamView({
             )}
 
             {/* Desktop Keyboard Shortcuts Popover (?) */}
-            <div ref={shortcutsContainerRef} className="relative hidden lg:block">
+            <div
+              ref={shortcutsContainerRef}
+              className="relative hidden lg:block"
+            >
               <button
                 type="button"
                 aria-label="Keyboard shortcuts"
@@ -1247,8 +1292,8 @@ export default function PracticeExamView({
                   isTcs
                     ? "border border-white/35 bg-white/10 text-white hover:bg-white/25"
                     : shortcutsOpen
-                    ? "border border-[var(--color-accent)] bg-[var(--color-accent)] text-white"
-                    : "border border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)] hover:text-[var(--color-text-primary)]"
+                      ? "border border-[var(--color-accent)] bg-[var(--color-accent)] text-white"
+                      : "border border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)] hover:text-[var(--color-text-primary)]"
                 }`}
               >
                 ?
@@ -1323,17 +1368,17 @@ export default function PracticeExamView({
                 isTimeCritical
                   ? "Less than 1 minute remaining"
                   : isTimeWarning
-                  ? "Less than 5 minutes remaining"
-                  : undefined
+                    ? "Less than 5 minutes remaining"
+                    : undefined
               }
               className={`rounded px-2.5 py-1 font-mono text-xs font-bold sm:text-sm ${
                 isTimeCritical
                   ? "bg-rose-700 text-white"
                   : isTimeWarning
-                  ? "border border-amber-500 bg-amber-200 text-amber-950"
-                  : isTcs
-                  ? "bg-[#1e4064] text-white"
-                  : "border border-[var(--color-border)] bg-[var(--color-bg-muted)] text-[var(--color-text-primary)]"
+                    ? "border border-amber-500 bg-amber-200 text-amber-950"
+                    : isTcs
+                      ? "bg-[#1e4064] text-white"
+                      : "border border-[var(--color-border)] bg-[var(--color-bg-muted)] text-[var(--color-text-primary)]"
               }`}
             >
               {config.mode === "exam"
@@ -1382,8 +1427,8 @@ export default function PracticeExamView({
                           ? "border border-[#2c5b8c] bg-[#2c5b8c] text-white"
                           : "border border-[var(--color-accent)] bg-[var(--color-accent)] text-white"
                         : isTcs
-                        ? "border border-[#cbd5e1] bg-white text-[#334155] hover:bg-[#f8fafc]"
-                        : "border border-[var(--color-border)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+                          ? "border border-[#cbd5e1] bg-white text-[#334155] hover:bg-[#f8fafc]"
+                          : "border border-[var(--color-border)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
                     }`}
                   >
                     {subj}
@@ -1527,8 +1572,8 @@ export default function PracticeExamView({
                         ? "border-[#2c5b8c] bg-[#dbeafe] text-[#1e3a8a]"
                         : "border-[var(--color-accent)] bg-[var(--color-accent-light)] text-[var(--color-accent)]"
                       : isTcs
-                      ? "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-                      : "border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]/60 hover:text-[var(--color-text-primary)]"
+                        ? "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                        : "border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]/60 hover:text-[var(--color-text-primary)]"
                   }`}
                 >
                   <motion.svg
@@ -1638,8 +1683,8 @@ export default function PracticeExamView({
                                 ? "border-[#2c5b8c] bg-[#e8f2fc] font-medium"
                                 : "border-[var(--color-accent)] bg-[var(--color-accent-light)]/75 font-medium"
                               : isTcs
-                              ? "border-[#cbd5e1] bg-white hover:bg-[#f8fafc]"
-                              : "border-[var(--color-border)] bg-[var(--color-bg-base)] hover:border-[var(--color-accent)]/50"
+                                ? "border-[#cbd5e1] bg-white hover:bg-[#f8fafc]"
+                                : "border-[var(--color-border)] bg-[var(--color-bg-base)] hover:border-[var(--color-accent)]/50"
                           }`}
                         >
                           <input
@@ -1693,8 +1738,8 @@ export default function PracticeExamView({
                                 ? "border-[#2c5b8c] bg-[#e8f2fc] font-medium"
                                 : "border-[var(--color-accent)] bg-[var(--color-accent-light)]/75 font-medium"
                               : isTcs
-                              ? "border-[#cbd5e1] bg-white hover:bg-[#f8fafc]"
-                              : "border-[var(--color-border)] bg-[var(--color-bg-base)] hover:border-[var(--color-accent)]/50"
+                                ? "border-[#cbd5e1] bg-white hover:bg-[#f8fafc]"
+                                : "border-[var(--color-border)] bg-[var(--color-bg-base)] hover:border-[var(--color-accent)]/50"
                           }`}
                         >
                           <input
@@ -1783,16 +1828,14 @@ export default function PracticeExamView({
                       type="button"
                       data-reveal-step-btn="true"
                       onClick={() =>
-                        handleSetRevealStep(
-                          currentRevealStep >= 1 ? 0 : 1
-                        )
+                        handleSetRevealStep(currentRevealStep >= 1 ? 0 : 1)
                       }
                       className={`inline-flex cursor-pointer items-center gap-1.5 px-2.5 py-1 text-xs font-semibold transition-colors ${
                         isTcs
                           ? "rounded border border-[#cbd5e1] bg-[#f8fafc] text-[#1e3a8a] hover:bg-[#e2e8f0]"
                           : currentRevealStep >= 1
-                          ? "rounded-lg border border-amber-300 bg-amber-50 text-amber-900"
-                          : "rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]/60 hover:text-[var(--color-accent)]"
+                            ? "rounded-lg border border-amber-300 bg-amber-50 text-amber-900"
+                            : "rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]/60 hover:text-[var(--color-accent)]"
                       }`}
                     >
                       <span>
@@ -1874,8 +1917,8 @@ export default function PracticeExamView({
                     !livePreviewScore.isAttempted
                       ? "border-slate-300 bg-slate-50"
                       : livePreviewScore.isCorrect
-                      ? "border-emerald-300 bg-emerald-50"
-                      : "border-rose-300 bg-rose-50"
+                        ? "border-emerald-300 bg-emerald-50"
+                        : "border-rose-300 bg-rose-50"
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1884,15 +1927,15 @@ export default function PracticeExamView({
                         !livePreviewScore.isAttempted
                           ? "text-slate-700"
                           : livePreviewScore.isCorrect
-                          ? "text-emerald-800"
-                          : "text-rose-800"
+                            ? "text-emerald-800"
+                            : "text-rose-800"
                       }`}
                     >
                       {!livePreviewScore.isAttempted
                         ? "Step 3 · Full Solution (No response selected)"
                         : livePreviewScore.isCorrect
-                        ? "✓ Step 3 · Correct Response"
-                        : "✕ Step 3 · Incorrect Response"}
+                          ? "✓ Step 3 · Correct Response"
+                          : "✕ Step 3 · Incorrect Response"}
                     </span>
                     <span className="text-xs font-semibold text-slate-800">
                       Correct Answer:{" "}
@@ -2008,10 +2051,10 @@ export default function PracticeExamView({
                   {currentRevealStep === 0
                     ? "Step 1: Hint"
                     : currentRevealStep === 1
-                    ? "Step 2: Formula"
-                    : currentRevealStep === 2
-                    ? "Step 3: Solution"
-                    : "Hide Solution"}
+                      ? "Step 2: Formula"
+                      : currentRevealStep === 2
+                        ? "Step 3: Solution"
+                        : "Hide Solution"}
                 </button>
               ) : (
                 config.mode === "practice" && (
@@ -2242,7 +2285,8 @@ export default function PracticeExamView({
               Confirm Final Submission
             </h2>
             <p className="mt-0 mb-4 text-sm text-slate-600">
-              Review your question status summary before submitting your attempt:
+              Review your question status summary before submitting your
+              attempt:
             </p>
 
             <div className="mb-4 grid grid-cols-2 gap-2.5 rounded-lg border border-slate-200 bg-slate-50 p-3.5 text-xs sm:grid-cols-3">

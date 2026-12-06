@@ -23,7 +23,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: "EXCELL — Engineering Study Resources for Indian Students",
   description:
-    "Free PYQs, notes, formula flashcards, and interactive calculators for Electronics and Electrical Engineering students in India. Structured, clean, and mobile-first.",
+    "Original question sets, notes, formula flashcards, and interactive calculators for Electronics and Electrical Engineering students in India. Structured, clean, and mobile-first.",
   manifest: "/manifest.json",
   icons: {
     icon: [
@@ -41,7 +41,7 @@ export const metadata: Metadata = {
     title: SITE_NAME,
   },
   keywords: [
-    "engineering PYQs",
+    "engineering practice questions",
     "electronics engineering notes",
     "electrical engineering resources",
     "India engineering study material",
@@ -57,7 +57,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "EXCELL — Engineering Study Resources",
     description:
-      "PYQs, notes, formula flashcards, practice tests, and engineering calculators for students in India.",
+      "Original question sets, notes, formula flashcards, practice tests, and engineering calculators for students in India.",
     url: SITE_URL,
     siteName: SITE_NAME,
     locale: "en_IN",
@@ -75,7 +75,7 @@ export const metadata: Metadata = {
     card: "summary",
     title: "EXCELL — Engineering Study Resources",
     description:
-      "PYQs, notes, formula flashcards, practice tests, and engineering calculators for students in India.",
+      "Original question sets, notes, formula flashcards, practice tests, and engineering calculators for students in India.",
     images: [DEFAULT_OG_IMAGE],
   },
 };

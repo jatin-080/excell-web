@@ -1,3 +1,4 @@
+import { studyStorage } from "@/lib/studyStorage";
 export interface ExamCountdownEntry {
   id: string;
   label: string;
@@ -33,7 +34,7 @@ function isValidEntry(raw: unknown): raw is ExamCountdownEntry {
 export function subscribeExamCountdowns(callback: () => void): () => void {
   if (!isBrowser()) return () => {};
   const handleStorage = (event: StorageEvent) => {
-    if (event.key === null || event.key === EXAM_COUNTDOWN_STORAGE_KEY) {
+    if (event.key == null || event.key === studyStorage.key(EXAM_COUNTDOWN_STORAGE_KEY)) {
       cachedRaw = undefined;
       callback();
     }
@@ -53,7 +54,7 @@ export function subscribeExamCountdowns(callback: () => void): () => void {
 export function readExamCountdowns(): ExamCountdownEntry[] {
   if (!isBrowser()) return EMPTY_COUNTDOWNS;
   try {
-    const raw = window.localStorage.getItem(EXAM_COUNTDOWN_STORAGE_KEY);
+    const raw = studyStorage.getItem(EXAM_COUNTDOWN_STORAGE_KEY);
     if (raw === cachedRaw) {
       return cachedParsed;
     }
@@ -91,7 +92,7 @@ export function writeExamCountdowns(
   if (!isBrowser()) return clean;
   try {
     const serialized = JSON.stringify(clean);
-    window.localStorage.setItem(EXAM_COUNTDOWN_STORAGE_KEY, serialized);
+    studyStorage.setItem(EXAM_COUNTDOWN_STORAGE_KEY, serialized);
     cachedRaw = serialized;
     cachedParsed = clean;
     window.dispatchEvent(new Event(EXAM_COUNTDOWN_EVENT));

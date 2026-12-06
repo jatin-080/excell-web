@@ -11,7 +11,7 @@ import {
 
 const STUDY_LINKS = [
   { href: "/streams", label: "Streams" },
-  { href: "/pyqs", label: "PYQs" },
+  { href: "/pyqs", label: "Question sets" },
   { href: "/resources", label: "Notes" },
   { href: "/flashcards", label: "Flashcards" },
   { href: "/pinboard", label: "Pinboard" },

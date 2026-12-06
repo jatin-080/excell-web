@@ -31,10 +31,10 @@ export interface TwosComplementResult {
 }
 
 const BASE_PATTERNS: Record<NumberBase, RegExp> = {
-  2: /^[+-]?[01]+$/,
-  8: /^[+-]?[0-7]+$/,
-  10: /^[+-]?[0-9]+$/,
-  16: /^[+-]?[0-9a-fA-F]+$/,
+  2: /^[01]+$/,
+  8: /^[0-7]+$/,
+  10: /^[0-9]+$/,
+  16: /^[0-9a-fA-F]+$/,
 };
 
 export function parseNumberInput(raw: string, base: NumberBase): ParsedBaseInput {

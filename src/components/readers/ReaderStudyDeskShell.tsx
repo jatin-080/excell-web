@@ -3,12 +3,12 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import Link from "next/link";
 import {
-  useEffect,
   useMemo,
   useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import FocusTimer from "@/components/FocusTimer";
 import FocusAudioControl from "@/components/FocusAudioControl";
 import { EXEC_EASE } from "@/components/MotionPrimitives";
 import {
@@ -56,19 +56,6 @@ const PAPER_TINT_WRAPPERS: Record<ReaderPaperTint, string> = {
   night: "reader-paper-night bg-[#141821] text-[#e6e9ef]",
 };
 
-const POMODORO_PRESETS = [
-  { id: "focus", label: "25m Focus", sec: 25 * 60 },
-  { id: "short", label: "5m Break", sec: 5 * 60 },
-  { id: "long", label: "15m Break", sec: 15 * 60 },
-] as const;
-
-function formatTimerMmSs(totalSec: number): string {
-  const safe = Math.max(0, Math.floor(totalSec));
-  const m = Math.floor(safe / 60);
-  const s = safe % 60;
-  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-}
-
 export default function ReaderStudyDeskShell({
   readProgress,
   shortcutHints,
@@ -76,11 +63,6 @@ export default function ReaderStudyDeskShell({
 }: ReaderStudyDeskShellProps) {
   const shouldReduce = useReducedMotion();
   const [studyDeskOpen, setStudyDeskOpen] = useState(false);
-
-  // Pomodoro state
-  const [pomoPresetSec, setPomoPresetSec] = useState<number>(25 * 60);
-  const [pomoRemainingSec, setPomoRemainingSec] = useState<number>(25 * 60);
-  const [pomoRunning, setPomoRunning] = useState<boolean>(false);
 
   // Quick Calculator state
   const [calcInput, setCalcInput] = useState("220 * 4.7 / 12");
@@ -104,20 +86,6 @@ export default function ReaderStudyDeskShell({
     () => EMPTY_PINBOARD
   );
 
-  useEffect(() => {
-    if (!pomoRunning) return;
-    const id = window.setInterval(() => {
-      setPomoRemainingSec((prev) => {
-        if (prev <= 1) {
-          setPomoRunning(false);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [pomoRunning]);
-
   const quickCalcEval = useMemo(() => {
     const trimmed = calcInput.trim();
     if (!trimmed) return { ok: true as const, display: "0" };
@@ -133,12 +101,6 @@ export default function ReaderStudyDeskShell({
   }, [calcInput, calcAngleUnit]);
 
   const safeProgress = Math.max(0, Math.min(1, readProgress));
-
-  function handleSelectPomodoro(seconds: number) {
-    setPomoRunning(false);
-    setPomoPresetSec(seconds);
-    setPomoRemainingSec(seconds);
-  }
 
   return (
     <div
@@ -332,54 +294,7 @@ export default function ReaderStudyDeskShell({
                   </button>
                 </div>
 
-                {/* 1. Pomodoro Timer */}
-                <section className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-base)] p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[0.68rem] font-bold tracking-wider text-[var(--color-text-muted)] uppercase">
-                      Pomodoro Timer
-                    </span>
-                    <span className="font-mono text-lg font-bold tabular-nums text-[var(--color-accent)]">
-                      {formatTimerMmSs(pomoRemainingSec)}
-                    </span>
-                  </div>
-
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                    {POMODORO_PRESETS.map((preset) => (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        onClick={() => handleSelectPomodoro(preset.sec)}
-                        className={`cursor-pointer rounded border px-2 py-0.5 text-[0.68rem] font-semibold ${
-                          pomoPresetSec === preset.sec
-                            ? "border-[var(--color-accent)] bg-[var(--color-accent-light)] text-[var(--color-accent)]"
-                            : "border-[var(--color-border)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)]"
-                        }`}
-                      >
-                        {preset.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="mt-2.5 flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setPomoRunning((v) => !v)}
-                      className="flex-1 cursor-pointer rounded-lg border-0 bg-[var(--color-accent)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[var(--color-accent-hover)]"
-                    >
-                      {pomoRunning ? "Pause" : "Start Timer"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPomoRunning(false);
-                        setPomoRemainingSec(pomoPresetSec);
-                      }}
-                      className="cursor-pointer rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text-secondary)]"
-                    >
-                      Reset
-                    </button>
-                  </div>
-                </section>
+                <FocusTimer />
 
                 {/* 2. Zero-MB Web Audio Synthesizer */}
                 <FocusAudioControl compact />

@@ -1,3 +1,5 @@
+import { queueStudyChanges } from "@/lib/studySyncQueue";
+import { studyStorage } from "@/lib/studyStorage";
 import type {
   QuestionAttemptDetail,
   QuestionStatus,
@@ -57,7 +59,7 @@ export function haveSameStudyIds(
 function readIdList(storageKey: string): string[] {
   if (!isBrowser()) return [];
   try {
-    const raw = window.localStorage.getItem(storageKey);
+    const raw = studyStorage.getItem(storageKey);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     return normalizeStudyIdList(parsed);
@@ -74,9 +76,10 @@ function writeIdList(
   const normalized = normalizeStudyIdList(ids);
   if (!isBrowser()) return normalized;
   try {
-    window.localStorage.setItem(storageKey, JSON.stringify(normalized));
+    if (markDirty) queueStudyChanges(storageKey === BOOKMARKS_STORAGE_KEY ? "bookmarked_ids" : "mistake_ids", readIdList(storageKey), normalized);
+    studyStorage.setItem(storageKey, JSON.stringify(normalized));
     if (markDirty) {
-      window.localStorage.setItem(STUDY_GUEST_DIRTY_KEY, "1");
+      studyStorage.setItem(STUDY_GUEST_DIRTY_KEY, "1");
     }
   } catch {
     // Ignore storage quota or private browsing restrictions gracefully.
@@ -87,8 +90,8 @@ function writeIdList(
 export function markStudySyncedUser(userId: string): void {
   if (!isBrowser()) return;
   try {
-    window.localStorage.setItem(STUDY_SYNC_USER_KEY, userId);
-    window.localStorage.removeItem(STUDY_GUEST_DIRTY_KEY);
+    studyStorage.setItem(STUDY_SYNC_USER_KEY, userId);
+    studyStorage.removeItem(STUDY_GUEST_DIRTY_KEY);
   } catch {
     // Ignore storage quota or private browsing restrictions gracefully.
   }
@@ -97,9 +100,9 @@ export function markStudySyncedUser(userId: string): void {
 export function shouldMergeGuestStudyState(userId: string): boolean {
   if (!isBrowser()) return false;
   try {
-    const lastSyncedUser = window.localStorage.getItem(STUDY_SYNC_USER_KEY);
+    const lastSyncedUser = studyStorage.getItem(STUDY_SYNC_USER_KEY);
     const isGuestDirty =
-      window.localStorage.getItem(STUDY_GUEST_DIRTY_KEY) === "1";
+      studyStorage.getItem(STUDY_GUEST_DIRTY_KEY) === "1";
     return lastSyncedUser !== userId || isGuestDirty;
   } catch {
     return false;
@@ -344,9 +347,9 @@ export function subscribeAttemptTopicSummaries(callback: () => void): () => void
   if (!isBrowser()) return () => {};
   const handleStorage = (event: StorageEvent) => {
     if (
-      event.key === null ||
-      event.key === TOPIC_PROGRESS_STORAGE_KEY ||
-      event.key === ATTEMPT_HISTORY_STORAGE_KEY
+      event.key == null ||
+      event.key === studyStorage.key(TOPIC_PROGRESS_STORAGE_KEY) ||
+      event.key === studyStorage.key(ATTEMPT_HISTORY_STORAGE_KEY)
     ) {
       cachedTopicProgressRaw = undefined;
       cachedAttemptHistoryFallbackRaw = undefined;
@@ -369,10 +372,10 @@ export function subscribeAttemptTopicSummaries(callback: () => void): () => void
 export function readAttemptTopicSummariesSnapshot(): AttemptTopicSummary[] {
   if (!isBrowser()) return EMPTY_ATTEMPT_TOPIC_SUMMARIES;
   try {
-    const raw = window.localStorage.getItem(TOPIC_PROGRESS_STORAGE_KEY);
+    const raw = studyStorage.getItem(TOPIC_PROGRESS_STORAGE_KEY);
     const historyRaw = raw
       ? null
-      : window.localStorage.getItem(ATTEMPT_HISTORY_STORAGE_KEY);
+      : studyStorage.getItem(ATTEMPT_HISTORY_STORAGE_KEY);
 
     if (
       raw === cachedTopicProgressRaw &&
@@ -419,7 +422,7 @@ export function readAttemptTopicSummariesSnapshot(): AttemptTopicSummary[] {
 export function readAttemptTopicSummaries(): AttemptTopicSummary[] {
   if (!isBrowser()) return [];
   try {
-    const raw = window.localStorage.getItem(TOPIC_PROGRESS_STORAGE_KEY);
+    const raw = studyStorage.getItem(TOPIC_PROGRESS_STORAGE_KEY);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -453,7 +456,7 @@ export function writeAttemptTopicSummaries(
   if (isBrowser()) {
     try {
       const serialized = JSON.stringify(sorted);
-      window.localStorage.setItem(TOPIC_PROGRESS_STORAGE_KEY, serialized);
+      studyStorage.setItem(TOPIC_PROGRESS_STORAGE_KEY, serialized);
       cachedTopicProgressRaw = serialized;
       cachedAttemptHistoryFallbackRaw = null;
       cachedTopicSummaries = sorted;
@@ -476,7 +479,7 @@ export function recordAttemptTopicSummary(
 export function clearAttemptTopicSummaries(): void {
   if (!isBrowser()) return;
   try {
-    window.localStorage.removeItem(TOPIC_PROGRESS_STORAGE_KEY);
+    studyStorage.removeItem(TOPIC_PROGRESS_STORAGE_KEY);
     cachedTopicProgressRaw = null;
     cachedAttemptHistoryFallbackRaw = undefined;
     cachedTopicSummaries = EMPTY_ATTEMPT_TOPIC_SUMMARIES;
@@ -675,7 +678,7 @@ export function subscribeInProgressExamDraft(
 ): () => void {
   if (!isBrowser()) return () => {};
   const handleStorage = (event: StorageEvent) => {
-    if (event.key === null || event.key === IN_PROGRESS_EXAM_STORAGE_KEY) {
+    if (event.key == null || event.key === studyStorage.key(IN_PROGRESS_EXAM_STORAGE_KEY)) {
       cachedDraftRaw = undefined;
       callback();
     }
@@ -695,7 +698,7 @@ export function subscribeInProgressExamDraft(
 export function readInProgressExamDraft(): InProgressExamDraft | null {
   if (!isBrowser()) return null;
   try {
-    const raw = window.localStorage.getItem(IN_PROGRESS_EXAM_STORAGE_KEY);
+    const raw = studyStorage.getItem(IN_PROGRESS_EXAM_STORAGE_KEY);
     if (raw === cachedDraftRaw) {
       return cachedDraftValue;
     }
@@ -718,23 +721,24 @@ export function readInProgressExamDraft(): InProgressExamDraft | null {
   }
 }
 
-export function writeInProgressExamDraft(draft: InProgressExamDraft): void {
-  if (!isBrowser()) return;
+export function writeInProgressExamDraft(draft: InProgressExamDraft): boolean {
+  if (!isBrowser()) return false;
   try {
     const serialized = JSON.stringify(draft);
-    window.localStorage.setItem(IN_PROGRESS_EXAM_STORAGE_KEY, serialized);
+    studyStorage.setItem(IN_PROGRESS_EXAM_STORAGE_KEY, serialized);
     cachedDraftRaw = serialized;
     cachedDraftValue = draft;
     window.dispatchEvent(new Event(IN_PROGRESS_EXAM_EVENT));
+    return true;
   } catch {
-    // Ignore storage quota errors cleanly.
+    return false;
   }
 }
 
 export function clearInProgressExamDraft(): void {
   if (!isBrowser()) return;
   try {
-    window.localStorage.removeItem(IN_PROGRESS_EXAM_STORAGE_KEY);
+    studyStorage.removeItem(IN_PROGRESS_EXAM_STORAGE_KEY);
     cachedDraftRaw = null;
     cachedDraftValue = null;
     window.dispatchEvent(new Event(IN_PROGRESS_EXAM_EVENT));
@@ -804,7 +808,7 @@ function isValidMistakeCause(val: unknown): val is MistakeRootCause {
 export function subscribeMistakeCauses(callback: () => void): () => void {
   if (!isBrowser()) return () => {};
   const handleStorage = (event: StorageEvent) => {
-    if (event.key === null || event.key === MISTAKE_CAUSES_STORAGE_KEY) {
+    if (event.key == null || event.key === studyStorage.key(MISTAKE_CAUSES_STORAGE_KEY)) {
       cachedCausesRaw = undefined;
       callback();
     }
@@ -824,7 +828,7 @@ export function subscribeMistakeCauses(callback: () => void): () => void {
 export function readMistakeCauses(): MistakeCauseMap {
   if (!isBrowser()) return EMPTY_MISTAKE_CAUSES;
   try {
-    const raw = window.localStorage.getItem(MISTAKE_CAUSES_STORAGE_KEY);
+    const raw = studyStorage.getItem(MISTAKE_CAUSES_STORAGE_KEY);
     if (raw === cachedCausesRaw) {
       return cachedCausesVal;
     }
@@ -868,8 +872,8 @@ export function setQuestionMistakeCause(
   if (!isBrowser()) return current;
   try {
     const serialized = JSON.stringify(current);
-    window.localStorage.setItem(MISTAKE_CAUSES_STORAGE_KEY, serialized);
-    window.localStorage.setItem(STUDY_GUEST_DIRTY_KEY, "1");
+    studyStorage.setItem(MISTAKE_CAUSES_STORAGE_KEY, serialized);
+    studyStorage.setItem(STUDY_GUEST_DIRTY_KEY, "1");
     cachedCausesRaw = serialized;
     cachedCausesVal = current;
     window.dispatchEvent(new Event(MISTAKE_CAUSES_EVENT));

@@ -1,5 +1,8 @@
 "use client";
 
+import { FocusSessionBar } from "@/components/FocusTimer";
+import StudySaveNotice from "@/components/StudySaveNotice";
+import StudyAccountBoundary from "@/components/StudyAccountBoundary";
 import { MotionConfig } from "framer-motion";
 import {
   createContext,
@@ -62,12 +65,12 @@ export default function AppShellProviders({
   );
 
   return (
-    <MotionConfig reducedMotion="user">
+    <StudyAccountBoundary><MotionConfig reducedMotion="user">
       <NavbarHostContext.Provider value={navbarHostValue}>
         <CommandSearchProvider>
-          <KeyboardShortcutsProvider>{children}</KeyboardShortcutsProvider>
+          <KeyboardShortcutsProvider>{children}<FocusSessionBar /><StudySaveNotice /></KeyboardShortcutsProvider>
         </CommandSearchProvider>
       </NavbarHostContext.Provider>
-    </MotionConfig>
+    </MotionConfig></StudyAccountBoundary>
   );
 }

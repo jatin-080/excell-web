@@ -1,5 +1,6 @@
 "use client";
 
+import { clearAllLocalStudyData } from "@/lib/studyBackup";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -24,16 +25,7 @@ export default function AppError({
   function handleResetLocalCache() {
     if (typeof window === "undefined") return;
     try {
-      const keysToRemove: string[] = [];
-      for (let i = 0; i < window.localStorage.length; i++) {
-        const key = window.localStorage.key(i);
-        if (key && key.startsWith("excell_")) {
-          keysToRemove.push(key);
-        }
-      }
-      for (const key of keysToRemove) {
-        window.localStorage.removeItem(key);
-      }
+      clearAllLocalStudyData();
       setCacheCleared(true);
     } catch {
       // Ignore storage access errors cleanly.
