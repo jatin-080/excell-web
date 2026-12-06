@@ -1,3 +1,4 @@
+import { studyStorage } from "@/lib/studyStorage";
 export type PinboardSourceType = "note" | "flashcard" | "pyq";
 
 export interface PinnedFormulaItem {
@@ -42,7 +43,7 @@ function isValidPinItem(raw: unknown): raw is PinnedFormulaItem {
 export function subscribePinboard(callback: () => void): () => void {
   if (!isBrowser()) return () => {};
   const handleStorage = (event: StorageEvent) => {
-    if (event.key === null || event.key === PINBOARD_STORAGE_KEY) {
+    if (event.key == null || event.key === studyStorage.key(PINBOARD_STORAGE_KEY)) {
       cachedRaw = undefined;
       callback();
     }
@@ -62,7 +63,7 @@ export function subscribePinboard(callback: () => void): () => void {
 export function readPinboardItems(): PinnedFormulaItem[] {
   if (!isBrowser()) return EMPTY_PINBOARD;
   try {
-    const raw = window.localStorage.getItem(PINBOARD_STORAGE_KEY);
+    const raw = studyStorage.getItem(PINBOARD_STORAGE_KEY);
     if (raw === cachedRaw) {
       return cachedParsed;
     }
@@ -93,7 +94,7 @@ export function writePinboardItems(
   if (!isBrowser()) return clean;
   try {
     const serialized = JSON.stringify(clean);
-    window.localStorage.setItem(PINBOARD_STORAGE_KEY, serialized);
+    studyStorage.setItem(PINBOARD_STORAGE_KEY, serialized);
     cachedRaw = serialized;
     cachedParsed = clean;
     window.dispatchEvent(new Event(PINBOARD_CHANGE_EVENT));

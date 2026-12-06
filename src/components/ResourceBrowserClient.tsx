@@ -28,7 +28,7 @@ function ResourceBrowserSkeleton() {
     <div
       aria-busy="true"
       aria-label="Loading study resources"
-      className="mx-auto w-full max-w-[1800px] px-4 py-8 sm:px-6 sm:py-10 lg:px-10 xl:px-12"
+      className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10 lg:px-10 xl:px-12"
     >
       <div className="mb-6 space-y-2.5">
         <div className="h-8 w-64 rounded-lg bg-[var(--color-bg-muted)]" />
@@ -83,16 +83,6 @@ function BrowserInner({
     });
   }, [streamFilter, kindFilter, normalizedQuery]);
 
-  const totalPyqs = useMemo(
-    () => matchingSubjects.reduce((sum, s) => sum + s.pyqs.length, 0),
-    [matchingSubjects]
-  );
-
-  const totalNotes = useMemo(
-    () => matchingSubjects.reduce((sum, s) => sum + s.notes.length, 0),
-    [matchingSubjects]
-  );
-
   const hasActiveFilter =
     streamFilter !== "all" ||
     normalizedQuery.length > 0 ||
@@ -105,7 +95,7 @@ function BrowserInner({
   }
 
   return (
-    <div className="mx-auto w-full max-w-[1800px] px-4 py-8 sm:px-6 sm:py-10 lg:px-10 xl:px-12">
+    <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10 lg:px-10 xl:px-12">
       {notFoundNotice && !dismissedNotFound && (
         <div
           role="status"
@@ -123,80 +113,9 @@ function BrowserInner({
         </div>
       )}
 
-      {mode === "notes" && (
-        <div className="mb-6 flex flex-col gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)] sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <span className="text-[0.68rem] font-semibold tracking-wider text-[var(--color-accent)] uppercase">
-              Quick-Recall &amp; Cheat Sheet Builder
-            </span>
-            <p className="mt-0.5 mb-0 text-sm text-[var(--color-text-secondary)]">
-              Review high-yield formula flip-cards or compile pinned equations
-              on your Exam-Eve Pinboard.
-            </p>
-          </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <Link
-              href="/pinboard"
-              className="inline-flex items-center justify-center rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] px-3.5 py-2 text-xs font-semibold text-[var(--color-text-primary)] no-underline hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
-            >
-              Exam-Eve Pinboard →
-            </Link>
-            <Link
-              href="/flashcards"
-              className="inline-flex items-center justify-center rounded-lg border border-[var(--color-accent)] bg-[var(--color-accent-light)] px-4 py-2 text-xs font-semibold text-[var(--color-accent)] no-underline hover:bg-[var(--color-accent)] hover:text-white"
-            >
-              Open Formula Flashcards →
-            </Link>
-          </div>
-        </div>
-      )}
-
-      {/* Page Header + Subtle Summary Stat */}
-      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="m-0 text-2xl font-bold tracking-tight text-[var(--color-text-primary)] sm:text-3xl">
-            {title}
-          </h1>
-          <p className="mt-1.5 mb-0 max-w-2xl text-base text-[var(--color-text-secondary)]">
-            {subtitle}
-          </p>
-        </div>
-
-        <div
-          aria-label="Available material summary"
-          className="flex shrink-0 items-center self-start divide-x divide-[var(--color-border)] rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] shadow-[var(--shadow-card)] sm:self-auto"
-        >
-          <div className="px-4 py-2 text-center">
-            <div className="text-base font-bold tabular-nums text-[var(--color-text-primary)]">
-              {matchingSubjects.length}
-            </div>
-            <div className="text-[0.7rem] font-medium text-[var(--color-text-muted)]">
-              {matchingSubjects.length === 1 ? "Subject" : "Subjects"}
-            </div>
-          </div>
-
-          {kindFilter !== "notes" && (
-            <div className="px-4 py-2 text-center">
-              <div className="text-base font-bold tabular-nums text-[var(--color-accent)]">
-                {totalPyqs}
-              </div>
-              <div className="text-[0.7rem] font-medium text-[var(--color-text-muted)]">
-                {totalPyqs === 1 ? "Practice Set" : "Practice Sets"}
-              </div>
-            </div>
-          )}
-
-          {kindFilter !== "pyqs" && (
-            <div className="px-4 py-2 text-center">
-              <div className="text-base font-bold tabular-nums text-[var(--color-accent)]">
-                {totalNotes}
-              </div>
-              <div className="text-[0.7rem] font-medium text-[var(--color-text-muted)]">
-                {totalNotes === 1 ? "Unit Note" : "Unit Notes"}
-              </div>
-            </div>
-          )}
-        </div>
+      <div className="mb-8 max-w-2xl">
+        <h1 className="mb-2 text-3xl font-semibold tracking-tight">{title}</h1>
+        <p className="text-[var(--color-text-secondary)]">{subtitle}</p>
       </div>
 
       {/* Filters */}
@@ -229,7 +148,7 @@ function BrowserInner({
                   : "border-[var(--color-border)] bg-[var(--color-bg-muted)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]/40 hover:text-[var(--color-text-primary)]"
               }`}
             >
-              {cat.icon}
+              {cat.name.replace(" Engineering", "")}
             </button>
           ))}
 
@@ -251,7 +170,7 @@ function BrowserInner({
                       : "border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]/40 hover:text-[var(--color-text-primary)]"
                   }`}
                 >
-                  {k === "all" ? "All Material" : k.toUpperCase()}
+                  {k === "all" ? "All Material" : (k === "pyqs" ? "Question sets" : "Notes")}
                 </button>
               ))}
             </>
@@ -290,134 +209,18 @@ function BrowserInner({
       ) : (
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
           {matchingSubjects.map((subject) => {
-            const streamBadge =
-              subject.streamSlug === "electronics-engineering" ? "ECE" : "EEE";
-            const showPyqs = kindFilter !== "notes" && subject.pyqs.length > 0;
-            const showNotes = kindFilter !== "pyqs" && subject.notes.length > 0;
-
-            const primaryHref =
-              mode === "pyqs" && subject.pyqs[0]
-                ? `/pyqs?paper=${encodeURIComponent(subject.pyqs[0].id)}`
-                : mode === "notes" && subject.notes[0]
-                ? `/resources?note=${encodeURIComponent(subject.notes[0].id)}`
-                : `/streams/${subject.streamSlug}/${subject.slug}`;
-
-            const primaryCtaLabel =
-              mode === "pyqs"
-                ? "Open PYQ Reader →"
-                : mode === "notes"
-                ? "Open Unit Notes →"
-                : "Open subject →";
-
-            return (
-              <article
-                key={subject.slug}
-                className="relative flex h-full flex-col justify-between rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 shadow-[var(--shadow-card)] transition-[border-color,box-shadow,transform] duration-150 ease-out hover:-translate-y-0.5 hover:border-[var(--color-accent)]/60 hover:shadow-[var(--shadow-card-hover)] sm:p-6"
-              >
-                <div>
-                  {/* Card Meta Header */}
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="inline-flex items-center rounded-md bg-[var(--color-accent-light)] px-2.5 py-0.5 font-mono text-xs font-semibold tracking-wide text-[var(--color-accent)]">
-                        {subject.code}
-                      </span>
-                      <span className="inline-flex items-center rounded-md border border-[var(--color-border)] bg-[var(--color-bg-muted)] px-2 py-0.5 text-[0.7rem] font-semibold text-[var(--color-text-secondary)]">
-                        {streamBadge}
-                      </span>
-                    </div>
-                    <span className="text-xs font-medium text-[var(--color-text-muted)]">
-                      Sem {subject.semester} · {subject.level}
-                    </span>
-                  </div>
-
-                  {/* Subject Title & Overview */}
-                  <h2 className="mt-3 mb-1.5 text-[1.0625rem] leading-snug font-semibold text-[var(--color-text-primary)]">
-                    <Link
-                      href={primaryHref}
-                      className="text-inherit no-underline transition-colors duration-150 hover:text-[var(--color-accent)]"
-                    >
-                      {subject.name}
-                    </Link>
-                  </h2>
-
-                  <p className="mt-0 mb-4 line-clamp-2 text-xs leading-relaxed text-[var(--color-text-secondary)]">
-                    {subject.overview}
-                  </p>
-
-                  {/* Practice Question Sets */}
-                  {showPyqs && (
-                    <div className="space-y-2.5">
-                      {mode === "search" && (
-                        <p className="mt-0 mb-1.5 text-[0.68rem] font-semibold tracking-wider text-[var(--color-text-muted)] uppercase">
-                          Practice Question Sets
-                        </p>
-                      )}
-                      {subject.pyqs.map((pyq) => (
-                        <Link
-                          key={pyq.id}
-                          href={`/pyqs?paper=${encodeURIComponent(pyq.id)}`}
-                          className="group flex flex-col gap-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] px-3.5 py-2.5 text-sm no-underline transition-colors duration-150 hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-surface)] sm:flex-row sm:items-center sm:justify-between sm:gap-3"
-                        >
-                          <span className="min-w-0 font-medium leading-snug break-words text-[var(--color-text-primary)] group-hover:text-[var(--color-accent)]">
-                            {pyq.title}
-                          </span>
-                          <span className="shrink-0 text-xs font-medium whitespace-nowrap text-[var(--color-accent)]">
-                            {pyq.year} · {pyq.sampleQuestions.length} Qs →
-                          </span>
-                        </Link>
-                      ))}
-                    </div>
-                  )}
-
-                  {/* Unit Notes */}
-                  {showNotes && (
-                    <div className={`${showPyqs ? "mt-4" : ""} space-y-2.5`}>
-                      {mode === "search" && (
-                        <p className="mt-0 mb-1.5 text-[0.68rem] font-semibold tracking-wider text-[var(--color-text-muted)] uppercase">
-                          Unit Notes &amp; Summaries
-                        </p>
-                      )}
-                      {subject.notes.map((note) => (
-                        <Link
-                          key={note.id}
-                          href={`/resources?note=${encodeURIComponent(note.id)}`}
-                          className="group flex flex-col gap-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-muted)]/55 px-3.5 py-2.5 text-sm no-underline transition-colors duration-150 hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-surface)] sm:flex-row sm:items-center sm:justify-between sm:gap-3"
-                        >
-                          <span className="min-w-0 font-medium leading-snug break-words text-[var(--color-text-primary)] group-hover:text-[var(--color-accent)]">
-                            <span className="font-semibold text-[var(--color-accent)]">
-                              {note.unit}
-                            </span>
-                            <span className="mx-1.5 text-[var(--color-text-muted)]">
-                              ·
-                            </span>
-                            {note.title}
-                          </span>
-                          <span className="shrink-0 text-xs font-medium whitespace-nowrap text-[var(--color-text-secondary)] group-hover:text-[var(--color-accent)]">
-                            {note.readTimeMinutes} min read →
-                          </span>
-                        </Link>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* Card Footer */}
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border)]/75 pt-3 text-xs">
-                  <span className="text-[var(--color-text-muted)]">
-                    {subject.credits} Credits · {subject.pyqs.length}{" "}
-                    {subject.pyqs.length === 1 ? "PYQ" : "PYQs"} ·{" "}
-                    {subject.notes.length}{" "}
-                    {subject.notes.length === 1 ? "Note" : "Notes"}
-                  </span>
-                  <Link
-                    href={primaryHref}
-                    className="font-semibold text-[var(--color-accent)] no-underline hover:text-[var(--color-accent-hover)]"
-                  >
-                    {primaryCtaLabel}
-                  </Link>
-                </div>
-              </article>
-            );
+            const subjectHref = `/streams/${subject.streamSlug}/${subject.slug}?tab=${mode === "pyqs" ? "pyqs" : "notes"}`;
+            const matchingNotes = normalizedQuery ? subject.notes.filter((note) => note.title.toLowerCase().includes(normalizedQuery)) : [];
+            return <article key={subject.slug} className="flex flex-col rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-6">
+              <p className="mt-0 mb-2 text-xs text-[var(--color-text-muted)]">{subject.streamSlug === "electronics-engineering" ? "Electronics" : "Electrical"}</p>
+              <h2 className="mt-0 mb-3 text-lg font-semibold"><Link href={subjectHref} className="text-inherit no-underline hover:underline">{subject.name}</Link></h2>
+              <p className="mt-0 mb-5 text-sm leading-relaxed text-[var(--color-text-secondary)]">{subject.topics.slice(0, 3).join(" · ")}</p>
+              {matchingNotes.length > 0 && kindFilter !== "pyqs" && <ul className="mb-5 space-y-2 pl-4 text-sm">{matchingNotes.map((note) => <li key={note.id}><Link href={`/resources?note=${encodeURIComponent(note.id)}`}>{note.title} · {note.readTimeMinutes} min</Link></li>)}</ul>}
+              <div className="mt-auto flex items-center justify-between gap-4 text-sm">
+                <span className="text-xs text-[var(--color-text-muted)]">{mode === "pyqs" ? `${subject.pyqs.length} original sets` : `${subject.notes.length} short notes`}</span>
+                <Link href={subjectHref} className="font-medium">{mode === "pyqs" ? "Choose a set" : "Choose a topic"} →</Link>
+              </div>
+            </article>;
           })}
         </div>
       )}

@@ -64,7 +64,7 @@ export default function OfflineStatusPill() {
 
   const positionClasses = isExamHidden
     ? "top-14 left-3 sm:left-4"
-    : "bottom-4 left-4";
+    : "bottom-20 left-4";
 
   return (
     <AnimatePresence>
@@ -98,7 +98,7 @@ export default function OfflineStatusPill() {
             />
             <span className="truncate">
               {status === "offline"
-                ? "Offline Mode — local progress saved"
+                ? "Offline · using this device"
                 : "Back online"}
             </span>
           </div>

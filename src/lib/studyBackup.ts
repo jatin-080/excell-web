@@ -1,3 +1,9 @@
+import {
+  writeBookmarkedIds,
+  writeMistakeIds,
+  normalizeStudyIdList,
+} from "@/lib/practiceStorage";
+import { studyStorage } from "@/lib/studyStorage";
 export interface StudyBackupPayload {
   app: "EXCELL";
   version: 1;
@@ -5,7 +11,7 @@ export interface StudyBackupPayload {
   storage: Record<string, string>;
 }
 
-const BACKUP_STORAGE_KEYS = [
+export const BACKUP_STORAGE_KEYS = [
   "excell_practice_attempt_history_v1",
   "excell_practice_attempt_meta_v1",
   "excell_practice_topic_progress_v1",
@@ -23,16 +29,21 @@ const BACKUP_STORAGE_KEYS = [
   "excell_exam_pinboard_v1",
   "excell_reader_settings_v1",
   "excell_study_desk_scratchpad_v1",
+  "excell_focus_session_v1",
+  "excell_reader_positions_v1",
+  "excell_quick_checks_v1",
 ] as const;
 
 const ALL_EXCELL_EXTRA_KEYS = [
   "excell_practice_in_progress_draft_v1",
+  "excell_study_changes_v1",
+  "excell_practice_remote_ids_v1",
   "excell_practice_study_sync_user_v1",
   "excell_practice_study_guest_dirty_v1",
   "excell_pwa_install_dismissed_v1",
 ] as const;
 
-function dispatchAllStudyEvents(): void {
+export function dispatchAllStudyEvents(): void {
   if (typeof window === "undefined") return;
   window.dispatchEvent(new Event("storage"));
   window.dispatchEvent(new Event("excell-flashcards-mastery-change"));
@@ -57,7 +68,7 @@ export function buildStudyBackupPayload(): StudyBackupPayload {
   if (typeof window !== "undefined") {
     for (const key of BACKUP_STORAGE_KEYS) {
       try {
-        const val = window.localStorage.getItem(key);
+        const val = studyStorage.getItem(key);
         if (val !== null) {
           storage[key] = val;
         }
@@ -149,19 +160,33 @@ export function importStudyBackupJson(rawText: string): {
   }
 
   let restoredKeys = 0;
+  let skippedKeys = 0;
   for (const [key, rawVal] of Object.entries(obj.storage)) {
     if (!ALLOWED_KEY_SET.has(key) || typeof rawVal !== "string") {
+      skippedKeys += 1;
       continue;
     }
     try {
       // Verify JSON keys are parseable before writing
-      if (key !== "excell_practice_ui_theme_v1") {
+      if (
+        key !== "excell_practice_ui_theme_v1" &&
+        key !== "excell_study_desk_scratchpad_v1"
+      ) {
         JSON.parse(rawVal);
       }
-      window.localStorage.setItem(key, rawVal);
+      if (
+        key === "excell_practice_bookmarks_v1" ||
+        key === "excell_practice_mistakes_v1"
+      ) {
+        const ids = JSON.parse(rawVal);
+        if (!Array.isArray(ids)) throw new Error("Invalid saved question list");
+        if (key === "excell_practice_bookmarks_v1")
+          writeBookmarkedIds(normalizeStudyIdList(ids));
+        else writeMistakeIds(normalizeStudyIdList(ids));
+      } else studyStorage.setItem(key, rawVal);
       restoredKeys += 1;
     } catch {
-      // Skip malformed entry while restoring remaining valid keys.
+      skippedKeys += 1;
     }
   }
 
@@ -180,7 +205,7 @@ export function importStudyBackupJson(rawText: string): {
     restoredKeys,
     message: `Restored ${restoredKeys} study ${
       restoredKeys === 1 ? "dataset" : "datasets"
-    } successfully.`,
+    } successfully.${skippedKeys ? ` ${skippedKeys} invalid or unsupported entries were skipped.` : ""}`,
   };
 }
 
@@ -190,10 +215,10 @@ export function clearAllLocalStudyData(): number {
   const allKeys = [...BACKUP_STORAGE_KEYS, ...ALL_EXCELL_EXTRA_KEYS];
   for (const key of allKeys) {
     try {
-      if (window.localStorage.getItem(key) !== null) {
+      if (studyStorage.getItem(key) !== null) {
         cleared += 1;
       }
-      window.localStorage.removeItem(key);
+      studyStorage.removeItem(key);
     } catch {
       // Ignore storage errors cleanly.
     }

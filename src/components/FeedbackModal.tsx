@@ -1,13 +1,11 @@
 "use client";
+import { studyStorage } from "@/lib/studyStorage";
 
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { EXEC_EASE, EXEC_SPRING } from "@/components/MotionPrimitives";
 
-export type FeedbackType =
-  | "question-issue"
-  | "request-subject"
-  | "general-bug";
+export type FeedbackType = "question-issue" | "request-subject" | "general-bug";
 
 export interface FeedbackReportRecord {
   id: string;
@@ -61,20 +59,22 @@ function generateReportId(): string {
 }
 
 function saveFeedbackReportLocally(
-  record: FeedbackReportRecord
+  record: FeedbackReportRecord,
 ): FeedbackReportRecord[] {
   if (typeof window === "undefined") return [record];
   try {
-    const raw = window.localStorage.getItem(FEEDBACK_STORAGE_KEY);
+    const raw = studyStorage.getItem(FEEDBACK_STORAGE_KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : [];
     const existing = Array.isArray(parsed)
       ? (parsed as FeedbackReportRecord[])
       : [];
     const next = [record, ...existing].slice(0, MAX_STORED_REPORTS);
-    window.localStorage.setItem(FEEDBACK_STORAGE_KEY, JSON.stringify(next));
+    studyStorage.setItem(FEEDBACK_STORAGE_KEY, JSON.stringify(next));
     return next;
   } catch {
-    return [record];
+    throw new Error(
+      "The draft could not be saved. Copy your message before closing this window.",
+    );
   }
 }
 
@@ -143,8 +143,47 @@ function FeedbackModalInner({
     useState<FeedbackReportRecord | null>(null);
   const [copiedReport, setCopiedReport] = useState<boolean>(false);
 
+  const panelRef = useRef<HTMLDivElement | null>(null);
   const detailsInputRef = useRef<HTMLTextAreaElement | null>(null);
   const subjectInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const trapFocus = (event: KeyboardEvent) => {
+      if (event.key !== "Tab") return;
+      const nodes = Array.from(
+        panelRef.current?.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), a[href], input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex="0"]',
+        ) ?? [],
+      ).filter((node) => node.getClientRects().length > 0);
+      const first = nodes[0],
+        last = nodes[nodes.length - 1];
+      if (!first) return;
+      if (
+        event.shiftKey &&
+        (document.activeElement === first ||
+          !panelRef.current?.contains(document.activeElement))
+      ) {
+        event.preventDefault();
+        last.focus();
+      } else if (
+        !event.shiftKey &&
+        (document.activeElement === last ||
+          !panelRef.current?.contains(document.activeElement))
+      ) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", trapFocus);
+    return () => {
+      document.removeEventListener("keydown", trapFocus);
+      document.body.style.overflow = overflow;
+      previous?.focus();
+    };
+  }, []);
 
   useEffect(() => {
     const raf = window.requestAnimationFrame(() => {
@@ -177,7 +216,9 @@ function FeedbackModalInner({
     const trimmedQuestionId = questionId.trim();
 
     if (feedbackType === "request-subject" && !trimmedSubject) {
-      setFormError("Please enter the subject or topic name you would like added.");
+      setFormError(
+        "Please enter the subject or topic name you would like added.",
+      );
       return;
     }
 
@@ -197,7 +238,14 @@ function FeedbackModalInner({
       createdAt: new Date().toISOString(),
     };
 
-    saveFeedbackReportLocally(record);
+    try {
+      saveFeedbackReportLocally(record);
+    } catch (error) {
+      setFormError(
+        error instanceof Error ? error.message : "Could not save draft.",
+      );
+      return;
+    }
     setFormError(null);
     setCopiedReport(false);
     setSubmittedRecord(record);
@@ -239,6 +287,7 @@ function FeedbackModalInner({
     >
       <motion.div
         key="feedback-modal-panel"
+        ref={panelRef}
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
           if (e.key !== "Escape") {
@@ -249,9 +298,7 @@ function FeedbackModalInner({
           shouldReduce ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 8 }
         }
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={
-          shouldReduce ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: 6 }
-        }
+        exit={shouldReduce ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: 6 }}
         transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
         className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 shadow-[var(--shadow-tray)] sm:p-6"
       >
@@ -266,7 +313,7 @@ function FeedbackModalInner({
               className="m-0 text-lg font-bold text-[var(--color-text-primary)]"
             >
               {submittedRecord
-                ? "Report Saved Locally"
+                ? "Draft saved on this device"
                 : "Report Issue or Request Subject"}
             </h2>
           </div>
@@ -320,13 +367,13 @@ function FeedbackModalInner({
                 </motion.span>
                 <div className="min-w-0 flex-1">
                   <p className="m-0 text-sm font-bold text-emerald-950">
-                    Thank you — your report has been recorded.
+                    Your report draft is saved on this device.
                   </p>
                   <p className="mt-1 mb-0 text-xs leading-relaxed text-emerald-900">
                     Saved cleanly to local browser storage under reference{" "}
                     <strong className="font-mono">{submittedRecord.id}</strong>.
-                    You can copy the formatted report details below to share or
-                    archive.
+                    It has not been sent. Open your email app below, or copy the
+                    details to share.
                   </p>
                 </div>
               </div>
@@ -337,13 +384,19 @@ function FeedbackModalInner({
                 </pre>
               </div>
 
+              <a
+                href={`mailto:editorial@excell.in?subject=${encodeURIComponent(`EXCELL report ${submittedRecord.id}`)}&body=${encodeURIComponent(formatReportForClipboard(submittedRecord))}`}
+                className="inline-block rounded-lg bg-[var(--color-accent)] px-4 py-2 text-sm text-white no-underline"
+              >
+                Open email app to send
+              </a>
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                 <button
                   type="button"
                   onClick={handleResetForAnother}
                   className="cursor-pointer rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] px-3.5 py-2 text-xs font-semibold text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
                 >
-                  Submit Another
+                  Write another draft
                 </button>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -357,7 +410,9 @@ function FeedbackModalInner({
                     }`}
                   >
                     <span>
-                      {copiedReport ? "✓ Copied Details" : "Copy Report Details"}
+                      {copiedReport
+                        ? "✓ Copied Details"
+                        : "Copy Report Details"}
                     </span>
                   </button>
 
@@ -488,8 +543,8 @@ function FeedbackModalInner({
                     feedbackType === "question-issue"
                       ? "Describe the calculation, formula, or answer key correction..."
                       : feedbackType === "request-subject"
-                      ? "List the units, PYQs, or calculator tools you would like to see..."
-                      : "Describe what went wrong and what browser/device you are using..."
+                        ? "List the units, PYQs, or calculator tools you would like to see..."
+                        : "Describe what went wrong and what browser/device you are using..."
                   }
                   className="w-full resize-y rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] p-3 text-xs leading-relaxed text-[var(--color-text-primary)] focus:border-[var(--color-border-focus)] focus:bg-[var(--color-bg-surface)] focus:outline-none"
                 />
@@ -524,7 +579,7 @@ function FeedbackModalInner({
 
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border)] pt-3">
                 <span className="text-[0.68rem] text-[var(--color-text-muted)]">
-                  Local mode: saved to browser storage
+                  Saves a local draft; sending is a separate step
                 </span>
                 <div className="flex items-center gap-2">
                   <button
@@ -538,7 +593,7 @@ function FeedbackModalInner({
                     type="submit"
                     className="cursor-pointer rounded-lg border-0 bg-[var(--color-accent)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--color-accent-hover)]"
                   >
-                    Submit Report
+                    Save report draft
                   </button>
                 </div>
               </div>

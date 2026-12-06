@@ -1,16 +1,20 @@
+import {
+  queueStudyChanges,
+  readStudyChanges,
+  acknowledgeStudyChanges,
+  applyStudyChanges,
+} from "@/lib/studySyncQueue";
+import { getStudyOwner, getStudyRevision } from "@/lib/studyStorage";
+import { studyStorage } from "@/lib/studyStorage";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import importedQuestionsRaw from "@/data/importedQuestions.json";
 import { mockQuestions } from "@/data/mockQuestions";
 import {
   clearAttemptTopicSummaries,
-  haveSameStudyIds,
-  markStudySyncedUser,
-  mergeUniqueStudyIds,
   normalizeStudyIdList,
   readBookmarkedIds,
   readMistakeIds,
   recordAttemptTopicSummary,
-  shouldMergeGuestStudyState,
   writeSyncedStudyCache,
 } from "@/lib/practiceStorage";
 import { getSupabaseClient, type Database } from "@/lib/supabase";
@@ -260,7 +264,7 @@ export function formatDuration(totalSeconds: number): string {
 export function readSavedUiTheme(): QuizUiTheme {
   if (!isBrowser()) return "excell";
   try {
-    const raw = window.localStorage.getItem(UI_THEME_STORAGE_KEY);
+    const raw = studyStorage.getItem(UI_THEME_STORAGE_KEY);
     return raw === "tcs" ? "tcs" : "excell";
   } catch {
     return "excell";
@@ -270,7 +274,7 @@ export function readSavedUiTheme(): QuizUiTheme {
 export function saveUiTheme(theme: QuizUiTheme): void {
   if (!isBrowser()) return;
   try {
-    window.localStorage.setItem(UI_THEME_STORAGE_KEY, theme);
+    studyStorage.setItem(UI_THEME_STORAGE_KEY, theme);
   } catch {
     // Ignore storage quota or private mode restrictions safely.
   }
@@ -286,7 +290,7 @@ export function parseNatInput(raw: string): number | null {
 
 export function normalizeAnswerForQuestion(
   type: QuestionType,
-  raw: unknown
+  raw: unknown,
 ): UserAnswer {
   if (raw === null || raw === undefined) return null;
 
@@ -316,7 +320,7 @@ export function normalizeAnswerForQuestion(
 
 function parseCorrectAnswerJson(
   type: QuestionType,
-  raw: Json | null | undefined
+  raw: Json | null | undefined,
 ): CorrectAnswer | undefined {
   if (raw === null || raw === undefined) return undefined;
 
@@ -345,7 +349,7 @@ function parseCorrectAnswerJson(
 }
 
 function inferQuestionTypeFromCorrectAnswer(
-  raw: Json | null | undefined
+  raw: Json | null | undefined,
 ): QuestionType {
   if (Array.isArray(raw)) return "MSQ";
   if (typeof raw === "number") return "NAT";
@@ -354,7 +358,7 @@ function inferQuestionTypeFromCorrectAnswer(
 }
 
 function mapCatalogRowToQuestion(
-  row: QuizQuestionCatalogRow
+  row: QuizQuestionCatalogRow,
 ): QuizQuestion | null {
   if (
     !isQuizSubject(row.subject) ||
@@ -426,6 +430,7 @@ async function getAuthenticatedContext(): Promise<{
     if (error || !data.session?.user?.id) {
       return null;
     }
+    if (getStudyOwner() !== data.session.user.id) return null;
     return { client, userId: data.session.user.id };
   } catch {
     return null;
@@ -441,7 +446,7 @@ function buildFilterOptionsFromQuestions(
   questions: ReadonlyArray<{
     subject: QuizSubject;
     examType: string;
-  }>
+  }>,
 ): QuizFilterOptions {
   const questionCountBySubject: Record<string, number> = {};
   const examTypeSet = new Set<string>();
@@ -455,12 +460,10 @@ function buildFilterOptionsFromQuestions(
   }
 
   const subjects = CANONICAL_SUBJECTS.filter(
-    (subj) => (questionCountBySubject[subj] ?? 0) > 0
+    (subj) => (questionCountBySubject[subj] ?? 0) > 0,
   );
   const examTypes: QuizExamType[] = [
-    ...(examTypeSet.size > 0
-      ? Array.from(examTypeSet)
-      : ["Engineering Mock"]),
+    ...(examTypeSet.size > 0 ? Array.from(examTypeSet) : ["Engineering Mock"]),
     "Custom Practice",
   ];
 
@@ -515,7 +518,7 @@ function filterLocalQuestions(config: QuizSessionConfig): QuizQuestion[] {
   if (config.questionIds && config.questionIds.length > 0) {
     const idSet = new Set(config.questionIds);
     const byId = new Map<string, QuizQuestion>(
-      LOCAL_QUESTIONS.map((q) => [q.id, q])
+      LOCAL_QUESTIONS.map((q) => [q.id, q]),
     );
     return config.questionIds
       .map((id) => byId.get(id))
@@ -542,7 +545,10 @@ function filterLocalQuestions(config: QuizSessionConfig): QuizQuestion[] {
   return LOCAL_QUESTIONS.filter((question) => {
     if (config.levels && config.levels.length > 0) {
       if (!config.levels.includes(question.level)) return false;
-    } else if (config.level !== "All Levels" && question.level !== config.level) {
+    } else if (
+      config.level !== "All Levels" &&
+      question.level !== config.level
+    ) {
       return false;
     }
 
@@ -604,7 +610,7 @@ export async function getAvailableFilters(): Promise<QuizFilterOptions> {
  * Offline / Missing Env Vars / Guest: filters local 30-question `mockQuestions`.
  */
 export async function fetchQuizQuestions(
-  config: QuizSessionConfig
+  config: QuizSessionConfig,
 ): Promise<QuizQuestion[]> {
   const auth = await getAuthenticatedContext();
   if (auth) {
@@ -679,12 +685,12 @@ export async function fetchQuizQuestions(
  */
 export async function fetchQuestionsByIds(
   ids: string[],
-  attemptId?: string
+  attemptId?: string,
 ): Promise<QuizQuestion[]> {
   if (ids.length === 0) return [];
 
   const localById = new Map<string, QuizQuestion>(
-    LOCAL_QUESTIONS.map((q) => [q.id, q])
+    LOCAL_QUESTIONS.map((q) => [q.id, q]),
   );
 
   const auth = await getAuthenticatedContext();
@@ -755,13 +761,17 @@ export async function fetchQuestionsByIds(
                 explanation,
               });
             }
-          } else if (ansRow && isQuizSubject(ansRow.subject) && isQuizLevel(ansRow.level)) {
+          } else if (
+            ansRow &&
+            isQuizSubject(ansRow.subject) &&
+            isQuizLevel(ansRow.level)
+          ) {
             const inferredType = inferQuestionTypeFromCorrectAnswer(
-              ansRow.correct_answer
+              ansRow.correct_answer,
             );
             const parsedKey = parseCorrectAnswerJson(
               inferredType,
-              ansRow.correct_answer
+              ansRow.correct_answer,
             );
             if (inferredType === "NAT") {
               resolved.push({
@@ -773,7 +783,8 @@ export async function fetchQuestionsByIds(
                 type: "NAT",
                 prompt: `Archived question (${id})`,
                 options: [],
-                correctAnswer: typeof parsedKey === "number" ? parsedKey : undefined,
+                correctAnswer:
+                  typeof parsedKey === "number" ? parsedKey : undefined,
                 explanation: ansRow.explanation ?? undefined,
                 marks: Number(ansRow.max_marks),
                 negativeMarks: 0,
@@ -794,8 +805,8 @@ export async function fetchQuestionsByIds(
                       ? parsedKey
                       : undefined
                     : Array.isArray(parsedKey)
-                    ? parsedKey
-                    : undefined,
+                      ? parsedKey
+                      : undefined,
                 explanation: ansRow.explanation ?? undefined,
                 marks: Number(ansRow.max_marks),
                 negativeMarks:
@@ -823,7 +834,7 @@ export async function fetchQuestionsByIds(
 function readAttemptMetaMap(): Record<string, StoredAttemptMeta> {
   if (!isBrowser()) return {};
   try {
-    const raw = window.localStorage.getItem(ATTEMPT_META_STORAGE_KEY);
+    const raw = studyStorage.getItem(ATTEMPT_META_STORAGE_KEY);
     if (!raw) return {};
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
@@ -846,13 +857,15 @@ function writeAttemptMeta(attemptId: string, meta: StoredAttemptMeta): void {
     for (const [id, val] of entries.slice(0, MAX_STORED_ATTEMPTS - 1)) {
       next[id] = val;
     }
-    window.localStorage.setItem(ATTEMPT_META_STORAGE_KEY, JSON.stringify(next));
+    studyStorage.setItem(ATTEMPT_META_STORAGE_KEY, JSON.stringify(next));
   } catch {
     // Ignore storage quota restrictions safely.
   }
 }
 
-function isValidAttemptRecord(candidate: unknown): candidate is QuizAttemptRecord {
+function isValidAttemptRecord(
+  candidate: unknown,
+): candidate is QuizAttemptRecord {
   if (!candidate || typeof candidate !== "object") return false;
   const rec = candidate as Partial<QuizAttemptRecord>;
   return (
@@ -870,7 +883,7 @@ function isValidAttemptRecord(candidate: unknown): candidate is QuizAttemptRecor
 function readLocalAttemptHistory(): QuizAttemptRecord[] {
   if (!isBrowser()) return [];
   try {
-    const raw = window.localStorage.getItem(ATTEMPT_HISTORY_STORAGE_KEY);
+    const raw = studyStorage.getItem(ATTEMPT_HISTORY_STORAGE_KEY);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -878,7 +891,7 @@ function readLocalAttemptHistory(): QuizAttemptRecord[] {
       .filter(isValidAttemptRecord)
       .sort(
         (a, b) =>
-          new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+          new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
       );
   } catch {
     return [];
@@ -888,10 +901,10 @@ function readLocalAttemptHistory(): QuizAttemptRecord[] {
 function mapSupabaseAttemptToRecord(
   attempt: QuizAttemptRow,
   answerRows: QuizAttemptAnswerRow[],
-  meta?: StoredAttemptMeta
+  meta?: StoredAttemptMeta,
 ): QuizAttemptRecord {
   const answerByQuestionId = new Map(
-    answerRows.map((row) => [row.question_id, row])
+    answerRows.map((row) => [row.question_id, row]),
   );
   const localById = new Map(LOCAL_QUESTIONS.map((q) => [q.id, q]));
 
@@ -899,11 +912,10 @@ function mapSupabaseAttemptToRecord(
     const row = answerByQuestionId.get(qId);
     const localQ = localById.get(qId);
     const qType =
-      localQ?.type ??
-      inferQuestionTypeFromCorrectAnswer(row?.correct_answer);
+      localQ?.type ?? inferQuestionTypeFromCorrectAnswer(row?.correct_answer);
     const selectedAnswer = normalizeAnswerForQuestion(
       qType,
-      row?.selected_answer ?? null
+      row?.selected_answer ?? null,
     );
     const isAttempted = selectedAnswer !== null;
     const isCorrect = Boolean(row?.is_correct);
@@ -947,15 +959,13 @@ function mapSupabaseAttemptToRecord(
     new Set(
       details
         .map((d) => d.subject)
-        .filter((s): s is string => typeof s === "string" && s.length > 0)
-    )
+        .filter((s): s is string => typeof s === "string" && s.length > 0),
+    ),
   );
   const inferredLevels = Array.from(
     new Set(
-      details
-        .map((d) => d.level)
-        .filter((l): l is QuizLevel => isQuizLevel(l))
-    )
+      details.map((d) => d.level).filter((l): l is QuizLevel => isQuizLevel(l)),
+    ),
   );
 
   const fallbackConfig: QuizSessionConfig = meta?.config ?? {
@@ -987,6 +997,7 @@ function mapSupabaseAttemptToRecord(
  * Offline / Missing Env Vars / Guest: reads from `localStorage`.
  */
 export async function getAttemptHistory(): Promise<QuizAttemptRecord[]> {
+  const requestRevision = getStudyRevision();
   const localAttempts = readLocalAttemptHistory();
   const auth = await getAuthenticatedContext();
   if (auth) {
@@ -1022,8 +1033,8 @@ export async function getAttemptHistory(): Promise<QuizAttemptRecord[]> {
             mapSupabaseAttemptToRecord(
               attempt,
               answersByAttempt.get(attempt.id) ?? [],
-              metaMap[attempt.id]
-            )
+              metaMap[attempt.id],
+            ),
           );
           const remoteIdSet = new Set(remoteRecords.map((rec) => rec.id));
           const merged = [
@@ -1031,10 +1042,16 @@ export async function getAttemptHistory(): Promise<QuizAttemptRecord[]> {
             ...localAttempts.filter((rec) => !remoteIdSet.has(rec.id)),
           ].sort(
             (a, b) =>
-              new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+              new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
           );
 
-          return merged.slice(0, MAX_STORED_ATTEMPTS);
+          if (requestRevision !== getStudyRevision()) return [];
+          const cached = merged.slice(0, MAX_STORED_ATTEMPTS);
+          studyStorage.setItem(
+            ATTEMPT_HISTORY_STORAGE_KEY,
+            JSON.stringify(cached),
+          );
+          return cached;
         }
       }
     } catch {
@@ -1049,23 +1066,22 @@ export async function getAttemptHistory(): Promise<QuizAttemptRecord[]> {
  * Persists a completed quiz attempt record to localStorage and returns updated history.
  */
 export async function saveQuizAttempt(
-  record: QuizAttemptRecord
+  record: QuizAttemptRecord,
 ): Promise<QuizAttemptRecord[]> {
   const existing = readLocalAttemptHistory();
   const deduped = existing.filter((item) => item.id !== record.id);
-  const updated = [{ ...record, source: "local" as const }, ...deduped].slice(
-    0,
-    MAX_STORED_ATTEMPTS
-  );
+  const updated = [record, ...deduped].slice(0, MAX_STORED_ATTEMPTS);
 
   if (isBrowser()) {
     try {
-      window.localStorage.setItem(
+      studyStorage.setItem(
         ATTEMPT_HISTORY_STORAGE_KEY,
-        JSON.stringify(updated)
+        JSON.stringify(updated),
       );
     } catch {
-      // Ignore storage quota errors gracefully.
+      throw new Error(
+        "Your result could not be saved on this device. Free some browser storage, keep this test open, and retry.",
+      );
     }
   }
 
@@ -1078,187 +1094,115 @@ export async function saveQuizAttempt(
 export async function clearAttemptHistory(): Promise<void> {
   if (!isBrowser()) return;
   try {
-    window.localStorage.removeItem(ATTEMPT_HISTORY_STORAGE_KEY);
-    window.localStorage.removeItem(ATTEMPT_META_STORAGE_KEY);
+    studyStorage.removeItem(ATTEMPT_HISTORY_STORAGE_KEY);
+    studyStorage.removeItem(ATTEMPT_META_STORAGE_KEY);
     clearAttemptTopicSummaries();
   } catch {
     // Ignore errors safely.
   }
 }
 
-/**
- * Synchronizes `bookmarkedIds` and `mistakeIds` between `localStorage` and
- * `public.user_study_state`. On first sign-in (or after guest edits), local
- * items are unioned with cloud items so no guest progress is lost.
- */
+// Acknowledged operations are removed by ID, so edits made while a request is
+// in flight remain queued. The server applies each operation once, atomically.
+const syncFlights = new Map<
+  string,
+  Promise<{
+    bookmarkedIds: string[];
+    mistakeIds: string[];
+    mode: "supabase" | "local";
+  }>
+>();
 export async function syncStudyState(): Promise<{
   bookmarkedIds: string[];
   mistakeIds: string[];
   mode: "supabase" | "local";
 }> {
-  const localBookmarks = readBookmarkedIds();
-  const localMistakes = readMistakeIds();
-  const auth = await getAuthenticatedContext();
-
-  if (!auth) {
-    return {
-      bookmarkedIds: localBookmarks,
-      mistakeIds: localMistakes,
-      mode: "local",
-    };
-  }
-
+  const owner = getStudyOwner();
+  const existing = syncFlights.get(owner);
+  if (existing) return existing;
+  const flight = syncStudyChanges();
+  syncFlights.set(owner, flight);
   try {
-    const { data, error } = await auth.client
-      .from("user_study_state")
-      .select("bookmarked_ids, mistake_ids")
-      .eq("user_id", auth.userId)
-      .maybeSingle();
-
-    if (error) {
-      return {
-        bookmarkedIds: localBookmarks,
-        mistakeIds: localMistakes,
-        mode: "local",
-      };
-    }
-
-    if (!data) {
-      const { error: upsertError } = await auth.client
-        .from("user_study_state")
-        .upsert(
-          {
-            user_id: auth.userId,
-            bookmarked_ids: localBookmarks,
-            mistake_ids: localMistakes,
-          },
-          { onConflict: "user_id" }
-        );
-
-      if (!upsertError) {
-        writeSyncedStudyCache(localBookmarks, localMistakes, auth.userId);
-      }
-
-      return {
-        bookmarkedIds: localBookmarks,
-        mistakeIds: localMistakes,
-        mode: upsertError ? "local" : "supabase",
-      };
-    }
-
-    const remoteBookmarks = normalizeStudyIdList(data.bookmarked_ids);
-    const remoteMistakes = normalizeStudyIdList(data.mistake_ids);
-
-    if (shouldMergeGuestStudyState(auth.userId)) {
-      const mergedBookmarks = mergeUniqueStudyIds(localBookmarks, remoteBookmarks);
-      const mergedMistakes = mergeUniqueStudyIds(localMistakes, remoteMistakes);
-
-      const needsCloudWrite =
-        !haveSameStudyIds(mergedBookmarks, remoteBookmarks) ||
-        !haveSameStudyIds(mergedMistakes, remoteMistakes);
-
-      if (needsCloudWrite) {
-        const { error: upsertError } = await auth.client
-          .from("user_study_state")
-          .upsert(
-            {
-              user_id: auth.userId,
-              bookmarked_ids: mergedBookmarks,
-              mistake_ids: mergedMistakes,
-            },
-            { onConflict: "user_id" }
-          );
-
-        if (upsertError) {
-          return {
-            bookmarkedIds: mergedBookmarks,
-            mistakeIds: mergedMistakes,
-            mode: "local",
-          };
-        }
-      }
-
-      writeSyncedStudyCache(mergedBookmarks, mergedMistakes, auth.userId);
-      return {
-        bookmarkedIds: mergedBookmarks,
-        mistakeIds: mergedMistakes,
-        mode: "supabase",
-      };
-    }
-
-    writeSyncedStudyCache(remoteBookmarks, remoteMistakes, auth.userId);
-    return {
-      bookmarkedIds: remoteBookmarks,
-      mistakeIds: remoteMistakes,
-      mode: "supabase",
-    };
-  } catch {
-    return {
-      bookmarkedIds: localBookmarks,
-      mistakeIds: localMistakes,
-      mode: "local",
-    };
+    return await flight;
+  } finally {
+    syncFlights.delete(owner);
   }
 }
-
-async function persistStudyFieldToCloud(
-  field: "bookmarked_ids" | "mistake_ids",
-  ids: ReadonlyArray<string>
-): Promise<void> {
+async function syncStudyChanges(): Promise<{
+  bookmarkedIds: string[];
+  mistakeIds: string[];
+  mode: "supabase" | "local";
+}> {
+  const local = () => ({
+    bookmarkedIds: readBookmarkedIds(),
+    mistakeIds: readMistakeIds(),
+    mode: "local" as const,
+  });
+  const revision = getStudyRevision();
   const auth = await getAuthenticatedContext();
-  if (!auth) return;
-
-  const normalized = normalizeStudyIdList(ids);
-
+  if (!auth || revision !== getStudyRevision()) return local();
+  const legacyDirty =
+    readStudyChanges().length === 0 &&
+    studyStorage.getItem("excell_practice_study_guest_dirty_v1") === "1";
+  const legacyBookmarks = readBookmarkedIds();
+  const legacyMistakes = readMistakeIds();
   try {
-    const payload =
-      field === "bookmarked_ids"
-        ? { bookmarked_ids: normalized }
-        : { mistake_ids: normalized };
-
-    const { data: updatedRows, error: updateError } = await auth.client
-      .from("user_study_state")
-      .update(payload)
-      .eq("user_id", auth.userId)
-      .select("user_id");
-
-    if (!updateError && Array.isArray(updatedRows) && updatedRows.length > 0) {
-      markStudySyncedUser(auth.userId);
-      return;
-    }
-
-    if (!updateError && (!updatedRows || updatedRows.length === 0)) {
-      const { error: upsertError } = await auth.client
-        .from("user_study_state")
-        .upsert(
-          {
-            user_id: auth.userId,
-            bookmarked_ids:
-              field === "bookmarked_ids" ? normalized : readBookmarkedIds(),
-            mistake_ids:
-              field === "mistake_ids" ? normalized : readMistakeIds(),
-          },
-          { onConflict: "user_id" }
+    // Flush another batch if the user changed a bookmark during the request.
+    for (let batch = 0; batch < 4; batch++) {
+      const changes = readStudyChanges();
+      const { data, error } = await auth.client.rpc("apply_study_changes", {
+        p_changes: changes as unknown as Json,
+      });
+      if (error || !data || revision !== getStudyRevision()) return local();
+      acknowledgeStudyChanges(changes);
+      // Preserve edits made by the old client before the operation journal existed.
+      if (batch === 0 && legacyDirty) {
+        queueStudyChanges(
+          "bookmarked_ids",
+          normalizeStudyIdList(data.bookmarked_ids),
+          legacyBookmarks,
         );
-      if (!upsertError) {
-        markStudySyncedUser(auth.userId);
+        queueStudyChanges(
+          "mistake_ids",
+          normalizeStudyIdList(data.mistake_ids),
+          legacyMistakes,
+        );
       }
+      const pending = readStudyChanges();
+      const bookmarks = applyStudyChanges(
+        normalizeStudyIdList(data.bookmarked_ids),
+        "bookmarked_ids",
+        pending,
+      );
+      const mistakes = applyStudyChanges(
+        normalizeStudyIdList(data.mistake_ids),
+        "mistake_ids",
+        pending,
+      );
+      writeSyncedStudyCache(bookmarks, mistakes, auth.userId);
+      if (pending.length === 0)
+        return {
+          bookmarkedIds: bookmarks,
+          mistakeIds: mistakes,
+          mode: "supabase",
+        };
     }
   } catch {
-    // Keep guest dirty marker so the next online sync reconciles cleanly.
+    /* Keep operations queued until reconnect. */
   }
+  return local();
 }
-
 export async function syncBookmarkedIdsToCloud(
-  ids: ReadonlyArray<string>
+  _ids: ReadonlyArray<string>,
 ): Promise<void> {
-  await persistStudyFieldToCloud("bookmarked_ids", ids);
+  void _ids;
+  await syncStudyState();
 }
-
 export async function syncMistakeIdsToCloud(
-  ids: ReadonlyArray<string>
+  _ids: ReadonlyArray<string>,
 ): Promise<void> {
-  await persistStudyFieldToCloud("mistake_ids", ids);
+  void _ids;
+  await syncStudyState();
 }
 
 /**
@@ -1268,7 +1212,7 @@ export async function syncMistakeIdsToCloud(
  * Offline / Missing Env Vars / Guest: generates a local attempt ID.
  */
 export async function startQuizAttempt(
-  questionIds: string[]
+  questionIds: string[],
 ): Promise<{ attemptId: string; mode: "supabase" | "local" }> {
   const distinctIds = Array.from(new Set(questionIds)).slice(0, 100);
   const auth = await getAuthenticatedContext();
@@ -1292,8 +1236,8 @@ export async function startQuizAttempt(
   return { attemptId: `attempt-${Date.now()}`, mode: "local" };
 }
 
-function hydrateQuestionsWithLocalFallback(
-  questions: QuizQuestion[]
+export function hydrateQuestionsWithLocalFallback(
+  questions: QuizQuestion[],
 ): QuizQuestion[] {
   const localById = new Map(LOCAL_QUESTIONS.map((q) => [q.id, q]));
   return questions.map((q) => {
@@ -1301,7 +1245,17 @@ function hydrateQuestionsWithLocalFallback(
       return q;
     }
     const localMatch = localById.get(q.id);
-    if (!localMatch) return q;
+    // IDs can survive content edits. A cached key is safe only for the exact
+    // bundled question; otherwise leave grading pending until reconnection.
+    if (
+      !localMatch ||
+      q.type !== localMatch.type ||
+      q.prompt !== localMatch.prompt ||
+      JSON.stringify(q.options) !== JSON.stringify(localMatch.options) ||
+      q.marks !== localMatch.marks ||
+      q.negativeMarks !== localMatch.negativeMarks
+    )
+      return q;
     const hint = q.hint ?? localMatch.hint;
     if (q.type === "MCQ" && localMatch.type === "MCQ") {
       return {
@@ -1333,7 +1287,7 @@ function hydrateQuestionsWithLocalFallback(
 
 function hydrateQuestionsFromServerAnswers(
   questions: QuizQuestion[],
-  answerRows: QuizAttemptAnswerRow[]
+  answerRows: QuizAttemptAnswerRow[],
 ): QuizQuestion[] {
   const answerById = new Map(answerRows.map((row) => [row.question_id, row]));
   return questions.map((q) => {
@@ -1387,7 +1341,10 @@ export async function submitQuizAttempt(params: {
   history: QuizAttemptRecord[];
   mode: "supabase" | "local";
 }> {
+  const requestRevision = getStudyRevision();
   const auth = await getAuthenticatedContext();
+  let resolvedAttemptId = params.attemptId;
+  let submittedOnServer = false;
 
   if (auth && params.questions.length > 0) {
     try {
@@ -1395,17 +1352,28 @@ export async function submitQuizAttempt(params: {
 
       if (!attemptId) {
         const distinctIds = Array.from(
-          new Set(params.questions.map((q) => q.id))
+          new Set(params.questions.map((q) => q.id)),
         ).slice(0, 100);
+        const mappingKey = "excell_practice_remote_ids_v1";
+        const mappings = JSON.parse(
+          studyStorage.getItem(mappingKey) || "{}",
+        ) as Record<string, string>;
+        const localKey = params.attemptId || distinctIds.join("|");
+        const plannedId = isUuid(mappings[localKey])
+          ? mappings[localKey]
+          : crypto.randomUUID();
+        // Persist the id before the request: a lost response can be retried safely.
+        mappings[localKey] = plannedId;
+        studyStorage.setItem(mappingKey, JSON.stringify(mappings));
+        resolvedAttemptId = plannedId;
         const { data: created, error: createError } = await auth.client
           .from("quiz_attempts")
-          .insert({ question_ids: distinctIds })
+          .insert({ id: plannedId, question_ids: distinctIds })
           .select()
           .single();
 
-        if (!createError && created?.id) {
-          attemptId = created.id;
-        }
+        if (!createError && created?.id) attemptId = created.id;
+        else if (createError?.code === "23505") attemptId = plannedId;
       }
 
       if (attemptId) {
@@ -1413,7 +1381,7 @@ export async function submitQuizAttempt(params: {
         for (const q of params.questions) {
           const normalized = normalizeAnswerForQuestion(
             q.type,
-            params.answers[q.id] ?? null
+            params.answers[q.id] ?? null,
           );
           if (normalized !== null) {
             pAnswers[q.id] = normalized;
@@ -1425,10 +1393,11 @@ export async function submitQuizAttempt(params: {
           {
             p_attempt_id: attemptId,
             p_answers: pAnswers,
-          }
+          },
         );
 
         if (!rpcError && gradedAttempt) {
+          submittedOnServer = true;
           const { data: answerRows, error: answersError } = await auth.client
             .from("quiz_attempt_answers")
             .select("*")
@@ -1440,42 +1409,50 @@ export async function submitQuizAttempt(params: {
               timeSpentMap: params.timeSpentMap,
               statusMap: params.statusMap,
             };
+            if (requestRevision !== getStudyRevision())
+              throw new Error(
+                "Account changed. Reopen the test in its original study space.",
+              );
             writeAttemptMeta(gradedAttempt.id, meta);
 
             const record = mapSupabaseAttemptToRecord(
               gradedAttempt,
               answerRows,
-              meta
+              meta,
             );
+            await saveQuizAttempt(record);
             recordAttemptTopicSummary(record);
             const reviewQuestions = hydrateQuestionsFromServerAnswers(
               params.questions,
-              answerRows
+              answerRows,
             );
             const history = await getAttemptHistory();
 
             return {
               record,
               reviewQuestions,
-              history:
-                history.length > 0
-                  ? history
-                  : [record],
+              history: history.length > 0 ? history : [record],
               mode: "supabase",
             };
           }
         }
       }
-    } catch {
-      // Fall back cleanly to local grading & localStorage.
+    } catch (error) {
+      if (submittedOnServer) throw error;
+      // Local grading is allowed only with known keys, checked below.
     }
+    if (submittedOnServer)
+      throw new Error(
+        "Your test was graded, but the result could not be downloaded. Keep this test open and retry; it will not be submitted twice.",
+      );
   }
 
+  if (requestRevision !== getStudyRevision())
+    throw new Error(
+      "Account changed. Reopen the test in its original study space.",
+    );
   const hydratedQuestions = hydrateQuestionsWithLocalFallback(params.questions);
-  const localAttemptId =
-    params.attemptId && !isUuid(params.attemptId)
-      ? params.attemptId
-      : `attempt-${Date.now()}`;
+  const localAttemptId = resolvedAttemptId ?? `attempt-${crypto.randomUUID()}`;
 
   const record = buildQuizAttemptRecord({
     id: localAttemptId,
@@ -1521,12 +1498,15 @@ export async function fetchServerTopicAnalytics(): Promise<
 
 export function hasAnswerValue(
   question: QuizQuestion,
-  selectedAnswer: UserAnswer
+  selectedAnswer: UserAnswer,
 ): boolean {
   return normalizeAnswerForQuestion(question.type, selectedAnswer) !== null;
 }
 
-function getOptionText(question: QuizQuestion, optionId: OptionId): string | null {
+function getOptionText(
+  question: QuizQuestion,
+  optionId: OptionId,
+): string | null {
   const idx = OPTION_IDS.indexOf(optionId);
   if (idx < 0 || idx >= question.options.length) return null;
   return question.options[idx] ?? null;
@@ -1557,7 +1537,7 @@ export function formatCorrectAnswerDisplay(question: QuizQuestion): string {
 
 export function formatUserAnswerDisplay(
   question: QuizQuestion,
-  selectedAnswer: UserAnswer
+  selectedAnswer: UserAnswer,
 ): string {
   const normalized = normalizeAnswerForQuestion(question.type, selectedAnswer);
   if (normalized === null) {
@@ -1581,15 +1561,43 @@ export function formatUserAnswerDisplay(
   return text ? `${normalized} (${text})` : normalized;
 }
 
+export class PendingGradingError extends Error {
+  constructor() {
+    super(
+      "This test needs a connection to grade. Keep this test open and retry when you’re online; no score has been assigned.",
+    );
+    this.name = "PendingGradingError";
+  }
+}
+
+export function hasAnswerKey(question: QuizQuestion): boolean {
+  if (question.type === "MCQ")
+    return (
+      typeof question.correctAnswer === "string" &&
+      /^[A-D]$/.test(question.correctAnswer)
+    );
+  if (question.type === "MSQ")
+    return (
+      Array.isArray(question.correctAnswer) &&
+      question.correctAnswer.length > 0 &&
+      question.correctAnswer.every((key) => /^[A-D]$/.test(key))
+    );
+  return (
+    typeof question.correctAnswer === "number" &&
+    Number.isFinite(question.correctAnswer)
+  );
+}
+
 export function scoreQuestionAttempt(
   question: QuizQuestion,
   selectedAnswer: UserAnswer,
   timeSpentSec: number,
-  status?: QuestionStatus
+  status?: QuestionStatus,
 ): QuestionAttemptDetail {
+  if (!hasAnswerKey(question)) throw new PendingGradingError();
   const normalizedSelected = normalizeAnswerForQuestion(
     question.type,
-    selectedAnswer
+    selectedAnswer,
   );
   const isAttempted = normalizedSelected !== null;
   const isMarkedForReview =
@@ -1629,7 +1637,7 @@ export function scoreQuestionAttempt(
     ) {
       const normalizedUser = Array.from(new Set(normalizedSelected)).sort();
       const normalizedExpected = Array.from(
-        new Set(question.correctAnswer)
+        new Set(question.correctAnswer),
       ).sort();
       isCorrect =
         normalizedUser.length === normalizedExpected.length &&
@@ -1688,15 +1696,15 @@ export function buildQuizAttemptRecord(params: {
       question,
       params.answers[question.id] ?? null,
       params.timeSpentMap[question.id] ?? 0,
-      params.statusMap[question.id] ?? "not_visited"
-    )
+      params.statusMap[question.id] ?? "not_visited",
+    ),
   );
 
   const score = roundTwo(
-    details.reduce((sum, item) => sum + item.marksAwarded, 0)
+    details.reduce((sum, item) => sum + item.marksAwarded, 0),
   );
   const maxScore = roundTwo(
-    details.reduce((sum, item) => sum + item.maxMarks, 0)
+    details.reduce((sum, item) => sum + item.maxMarks, 0),
   );
   const attemptedCount = details.filter((d) => d.isAttempted).length;
   const correctCount = details.filter((d) => d.isCorrect).length;
@@ -1718,7 +1726,7 @@ export function buildQuizAttemptRecord(params: {
 
 function classifyBand(
   accuracyPct: number,
-  attemptedCount: number
+  attemptedCount: number,
 ): PerformanceBand {
   if (attemptedCount === 0) return "Needs Revision";
   if (accuracyPct >= 75) return "Strong";
@@ -1728,7 +1736,7 @@ function classifyBand(
 
 export function computeQuizAnalytics(
   record: QuizAttemptRecord,
-  questions: QuizQuestion[]
+  questions: QuizQuestion[],
 ): QuizAnalyticsSummary {
   const questionById = new Map(questions.map((q) => [q.id, q]));
 
@@ -1831,7 +1839,7 @@ export function computeQuizAnalytics(
     totalQuestions > 0 ? roundTwo(record.totalTimeSec / totalQuestions) : 0;
 
   const subjectBreakdown: SubjectPerformanceItem[] = Array.from(
-    subjectMap.values()
+    subjectMap.values(),
   ).map((item) => {
     const accuracyPct =
       item.attemptedCount > 0
@@ -1852,7 +1860,7 @@ export function computeQuizAnalytics(
   });
 
   const topicBreakdown: TopicPerformanceItem[] = Array.from(
-    topicMap.values()
+    topicMap.values(),
   ).map((item) => {
     const accuracyPct =
       item.attemptedCount > 0

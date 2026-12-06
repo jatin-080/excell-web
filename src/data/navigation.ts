@@ -17,18 +17,25 @@ export interface PrimaryNavLink {
 }
 
 export const PRIMARY_NAV_LINKS: PrimaryNavLink[] = [
-  { href: "/", label: "Home", matchPrefixes: ["/"] },
   {
     href: "/streams",
-    label: "Streams",
-    matchPrefixes: ["/streams", "/electronics", "/electrical"],
+    label: "Study",
+    matchPrefixes: [
+      "/streams",
+      "/subjects",
+      "/resources",
+      "/pyqs",
+      "/search",
+      "/electronics",
+      "/electrical",
+    ],
   },
-  { href: "/pyqs", label: "PYQs", matchPrefixes: ["/pyqs"] },
-  { href: "/resources", label: "Notes", matchPrefixes: ["/resources"] },
-  { href: "/flashcards", label: "Flashcards", matchPrefixes: ["/flashcards"] },
-  { href: "/pinboard", label: "Pinboard", matchPrefixes: ["/pinboard"] },
-  { href: "/practice", label: "Practice", matchPrefixes: ["/practice"] },
-  { href: "/progress", label: "Progress", matchPrefixes: ["/progress"] },
+  {
+    href: "/practice",
+    label: "Practice",
+    matchPrefixes: ["/practice", "/flashcards", "/progress"],
+  },
+  { href: "/pinboard", label: "Saved", matchPrefixes: ["/pinboard"] },
   { href: "/tools", label: "Tools", matchPrefixes: ["/tools"] },
 ];
 
@@ -47,14 +54,16 @@ export const STREAMS_TRAY_ITEMS: NavTrayItem[] = [
   },
   {
     href: "/pyqs",
-    title: "PYQ Browser",
-    description: "Original practice question sets organized by subject and term.",
-    badge: "PYQs",
+    title: "Question sets",
+    description:
+      "Original practice question sets organized by subject and term.",
+    badge: "Practice",
   },
   {
     href: "/resources",
     title: "Subject Notes",
-    description: "Concise unit-wise notes, core derivations, and formula sheets.",
+    description:
+      "Concise unit-wise notes, core derivations, and formula sheets.",
     badge: "Notes",
   },
 ];
@@ -66,16 +75,16 @@ export const STREAMS_TRAY_FOOTER: NavTrayFooterLink = {
 
 export const TOOLS_TRAY_ITEMS: NavTrayItem[] = [
   {
-    href: "/tools",
-    title: "Grade Calculator",
-    description: "Compute final scores, letter grades, and eligibility checks.",
-    badge: "Calc",
+    href: "/tools/focus",
+    title: "Focus",
+    description: "A study timer and optional background sound.",
+    badge: "Focus",
   },
   {
-    href: "/tools/predictor",
-    title: "Grade Predictor",
-    description: "Project required End Term and remaining assessment scores.",
-    badge: "Target",
+    href: "/tools/grades",
+    title: "Grades & targets",
+    description: "Compute final scores, letter grades, and eligibility checks.",
+    badge: "Calc",
   },
   {
     href: "/tools/cgpa",
@@ -86,13 +95,14 @@ export const TOOLS_TRAY_ITEMS: NavTrayItem[] = [
   {
     href: "/tools/quiz-evaluator",
     title: "Quiz Evaluator",
-    description: "Upload or paste a transcript for upcoming automated checks.",
+    description: "Paste your responses and answer key to check a quiz.",
     badge: "Beta",
   },
   {
     href: "/tools/calculators",
     title: "Engg. Calculators",
-    description: "Number base, K-Map SOP, resistor color code, RC/RL, and op-amp tools.",
+    description:
+      "Number base, K-Map SOP, resistor color code, RC/RL, and op-amp tools.",
     badge: "ECE/EE",
   },
 ];

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useSyncExternalStore } from "react";
+import { studyStorage } from "@/lib/studyStorage";
 import MathText from "@/components/MathText";
 import type { SubjectNoteItem, SubjectRecord } from "@/data/subjects";
 import { getUnitQuickCheckQuestions } from "@/data/unitQuickChecks";
@@ -14,19 +15,58 @@ const OPTION_LETTERS = ["A", "B", "C", "D"] as const;
 
 export default function UnitQuickCheck({ subject, note }: UnitQuickCheckProps) {
   const questions = getUnitQuickCheckQuestions(subject, note);
-  const [selectedByQ, setSelectedByQ] = useState<Record<string, number>>({});
+  const storageKey = "excell_quick_checks_v1";
+  const raw = useSyncExternalStore(
+    (listener) => {
+      window.addEventListener("storage", listener);
+      window.addEventListener("excell-quick-check-change", listener);
+      return () => {
+        window.removeEventListener("storage", listener);
+        window.removeEventListener("excell-quick-check-change", listener);
+      };
+    },
+    () => {
+      try {
+        return studyStorage.getItem(storageKey);
+      } catch {
+        return null;
+      }
+    },
+    () => null,
+  );
+  const selectedByQ = useMemo<Record<string, number>>(() => {
+    try {
+      const value = JSON.parse(raw || "{}");
+      return value && typeof value === "object" && !Array.isArray(value)
+        ? value
+        : {};
+    } catch {
+      return {};
+    }
+  }, [raw]);
+  function saveAnswers(answers: Record<string, number>) {
+    try {
+      studyStorage.setItem(storageKey, JSON.stringify(answers));
+      window.dispatchEvent(new Event("excell-quick-check-change"));
+    } catch {
+      /* Global notice reports failure. */
+    }
+  }
 
   const answeredCount = questions.filter((q) => q.id in selectedByQ).length;
   const correctCount = questions.filter(
-    (q) => selectedByQ[q.id] === q.correctIndex
+    (q) => selectedByQ[q.id] === q.correctIndex,
   ).length;
 
   function handleSelectOption(questionId: string, optionIdx: number) {
-    setSelectedByQ((prev) => ({ ...prev, [questionId]: optionIdx }));
+    if (questionId in selectedByQ) return;
+    saveAnswers({ ...selectedByQ, [questionId]: optionIdx });
   }
 
   function handleRetryAll() {
-    setSelectedByQ({});
+    const remaining = { ...selectedByQ };
+    for (const question of questions) delete remaining[question.id];
+    saveAnswers(remaining);
   }
 
   return (
@@ -39,13 +79,13 @@ export default function UnitQuickCheck({ subject, note }: UnitQuickCheckProps) {
       <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <span className="inline-block rounded bg-[var(--color-accent-light)] px-2 py-0.5 text-[0.65rem] font-bold tracking-wider text-[var(--color-accent)] uppercase">
-            Active Recall · Quick Check
+            Quick check
           </span>
           <h2 className="mt-1.5 mb-0 text-base font-bold text-[var(--color-text-primary)]">
-            End-of-Unit Concept Check ({questions.length} Questions)
+            What do you remember?
           </h2>
           <p className="mt-0.5 mb-0 text-xs text-[var(--color-text-secondary)]">
-            Test your understanding of {note.unit} with instant inline feedback.
+            Your first answer is kept until you choose Retry.
           </p>
         </div>
 
@@ -89,7 +129,9 @@ export default function UnitQuickCheck({ subject, note }: UnitQuickCheckProps) {
                 </div>
                 {isAnswered && (
                   <span
-                    data-quick-check-feedback-badge={isCorrect ? "correct" : "incorrect"}
+                    data-quick-check-feedback-badge={
+                      isCorrect ? "correct" : "incorrect"
+                    }
                     className={`rounded-full border px-2 py-0.5 text-[0.68rem] font-semibold ${
                       isCorrect
                         ? "border-emerald-300 bg-emerald-50 text-emerald-800"
@@ -131,6 +173,7 @@ export default function UnitQuickCheck({ subject, note }: UnitQuickCheckProps) {
                       type="button"
                       data-quick-check-option={`${q.id}-${optIdx}`}
                       aria-pressed={isPicked}
+                      disabled={isAnswered}
                       onClick={() => handleSelectOption(q.id, optIdx)}
                       className={`flex w-full cursor-pointer items-start gap-2 rounded-lg border px-3 py-2 text-left text-xs leading-relaxed transition-colors ${optStyle}`}
                     >
@@ -155,7 +198,9 @@ export default function UnitQuickCheck({ subject, note }: UnitQuickCheckProps) {
                   }`}
                 >
                   <strong className="font-semibold">
-                    {isCorrect ? "Spot on:" : `Correct (${OPTION_LETTERS[q.correctIndex]}):`}
+                    {isCorrect
+                      ? "Spot on:"
+                      : `Correct (${OPTION_LETTERS[q.correctIndex]}):`}
                   </strong>{" "}
                   <MathText text={q.explanation} inline />
                 </div>

@@ -1,3 +1,4 @@
+import { studyStorage } from "@/lib/studyStorage";
 export type PlannerGradeLetter = "S" | "A" | "B" | "C" | "D" | "E" | "U";
 
 export interface PlannerGradeOption {
@@ -359,7 +360,7 @@ export function normalizeCgpaPlannerState(
 export function subscribeCgpaPlannerState(callback: () => void): () => void {
   if (typeof window === "undefined") return () => {};
   const handleStorage = (e: StorageEvent) => {
-    if (e.key === null || e.key === CGPA_PLANNER_STORAGE_KEY) {
+    if (e.key == null || e.key === studyStorage.key(CGPA_PLANNER_STORAGE_KEY)) {
       cachedCgpaRaw = undefined;
       callback();
     }
@@ -379,7 +380,7 @@ export function subscribeCgpaPlannerState(callback: () => void): () => void {
 export function readCgpaPlannerState(): CgpaPlannerPersistedState {
   if (typeof window === "undefined") return DEFAULT_CGPA_PLANNER_STATE;
   try {
-    const raw = window.localStorage.getItem(CGPA_PLANNER_STORAGE_KEY);
+    const raw = studyStorage.getItem(CGPA_PLANNER_STORAGE_KEY);
     if (raw === cachedCgpaRaw) return cachedCgpaValue;
     cachedCgpaRaw = raw;
     if (!raw) {
@@ -405,7 +406,7 @@ export function writeCgpaPlannerState(next: CgpaPlannerPersistedState): void {
   try {
     const normalized = normalizeCgpaPlannerState(next);
     const serialized = JSON.stringify(normalized);
-    window.localStorage.setItem(CGPA_PLANNER_STORAGE_KEY, serialized);
+    studyStorage.setItem(CGPA_PLANNER_STORAGE_KEY, serialized);
     cachedCgpaRaw = serialized;
     cachedCgpaValue = normalized;
     window.dispatchEvent(new Event(CGPA_PLANNER_EVENT));

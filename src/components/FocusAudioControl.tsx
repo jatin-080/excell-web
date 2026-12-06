@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useId, useSyncExternalStore } from "react";
 import {
   getFocusAudioServerSnapshot,
   getFocusAudioSnapshot,
@@ -18,6 +18,7 @@ export interface FocusAudioControlProps {
 export default function FocusAudioControl({
   compact = false,
 }: FocusAudioControlProps) {
+  const volumeId = useId();
   const audio = useSyncExternalStore(
     subscribeFocusAudio,
     getFocusAudioSnapshot,
@@ -36,6 +37,7 @@ export default function FocusAudioControl({
           <button
             type="button"
             onClick={toggleFocusAudio}
+            disabled={!audio.supported}
             aria-pressed={audio.isPlaying}
             className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
               audio.isPlaying
@@ -59,12 +61,10 @@ export default function FocusAudioControl({
                 <polygon points="4,2.5 13,8 4,13.5" />
               )}
             </svg>
-            <span>{audio.isPlaying ? "Mute Focus Audio" : "Play Focus Audio"}</span>
+            <span>{!audio.supported ? "Audio unavailable in this browser" : audio.isPlaying ? "Mute sound" : "Play sound"}</span>
           </button>
 
-          <span className="text-[0.68rem] font-medium text-[var(--color-text-muted)]">
-            0 KB Synth
-          </span>
+
         </div>
 
         <div
@@ -76,6 +76,7 @@ export default function FocusAudioControl({
             [
               { id: "brown", label: "Brown" },
               { id: "white", label: "White" },
+              { id: "pink", label: "Pink" },
             ] as ReadonlyArray<{ id: FocusNoiseMode; label: string }>
           ).map((item) => {
             const active = audio.mode === item.id;
@@ -83,6 +84,7 @@ export default function FocusAudioControl({
               <button
                 key={item.id}
                 type="button"
+                aria-pressed={active}
                 onClick={() => setFocusAudioMode(item.id)}
                 className={`cursor-pointer rounded-md border-0 px-2 py-0.5 text-[0.68rem] font-semibold transition-colors ${
                   active
@@ -99,13 +101,13 @@ export default function FocusAudioControl({
 
       <div className="mt-2.5 flex items-center gap-2.5">
         <label
-          htmlFor="focus-audio-volume"
+          htmlFor={volumeId}
           className="shrink-0 text-[0.68rem] font-semibold text-[var(--color-text-secondary)]"
         >
           Volume
         </label>
         <input
-          id="focus-audio-volume"
+          id={volumeId}
           type="range"
           min={0}
           max={100}

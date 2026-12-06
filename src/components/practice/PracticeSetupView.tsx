@@ -65,6 +65,7 @@ export interface PracticeSetupViewProps {
   onLaunchCustomMock: (options: {
     questionCount: number;
     durationMinutes: number;
+    subject?: string;
   }) => void;
   onResumeDraft?: () => void;
   onDiscardDraft?: () => void;
@@ -76,11 +77,12 @@ export interface PracticeSetupViewProps {
 
 const DURATION_OPTIONS_MIN = [15, 30, 45, 60];
 const CUSTOM_TIMER_PRESETS_MIN = [10, 15, 25, 45, 60];
-const QUESTION_TYPES: Array<{ id: QuestionType; label: string; hint: string }> = [
-  { id: "MCQ", label: "MCQ", hint: "Single choice" },
-  { id: "MSQ", label: "MSQ", hint: "Multiple select" },
-  { id: "NAT", label: "NAT", hint: "Numerical" },
-];
+const QUESTION_TYPES: Array<{ id: QuestionType; label: string; hint: string }> =
+  [
+    { id: "MCQ", label: "MCQ", hint: "Single choice" },
+    { id: "MSQ", label: "MSQ", hint: "Multiple select" },
+    { id: "NAT", label: "NAT", hint: "Numerical" },
+  ];
 const DIFFICULTY_LEVELS: readonly QuizLevel[] = [
   "Foundation",
   "Intermediate",
@@ -118,33 +120,41 @@ export default function PracticeSetupView({
 }: PracticeSetupViewProps) {
   const shouldReduce = useReducedMotion();
   const [confirmClear, setConfirmClear] = useState(false);
+  const [shortSubject, setShortSubject] = useState(
+    config.subjects[0] || filters.subjects[0] || "",
+  );
   const [desiredCustomCount, setDesiredCustomCount] = useState<number>(
-    () => config.questionCount ?? 10
+    () => config.questionCount ?? 10,
   );
   const [customCountDraft, setCustomCountDraft] = useState<string | null>(null);
   const [customMinutes, setCustomMinutes] = useState<number>(() =>
-    Math.max(1, Math.min(180, Math.round(config.durationSec / 60)))
+    Math.max(1, Math.min(180, Math.round(config.durationSec / 60))),
   );
   const [customMinutesDraft, setCustomMinutesDraft] = useState<string | null>(
-    null
+    null,
   );
   const [linkCopied, setLinkCopied] = useState<boolean>(false);
-  const [mistakeTagDrawerOpen, setMistakeTagDrawerOpen] = useState<boolean>(false);
+  const [mistakeTagDrawerOpen, setMistakeTagDrawerOpen] =
+    useState<boolean>(false);
 
   const mistakeCauses = useSyncExternalStore<MistakeCauseMap>(
     subscribeMistakeCauses,
     readMistakeCauses,
-    () => EMPTY_MISTAKE_CAUSES
+    () => EMPTY_MISTAKE_CAUSES,
   );
 
   const allSubjectsSelected =
     filters.subjects.length > 0 &&
     filters.subjects.every((s) => config.subjects.includes(s));
 
-  const selectedCustomLevels: QuizLevel[] =
-    config.levels ?? [...DIFFICULTY_LEVELS];
-  const selectedCustomTypes: QuestionType[] =
-    config.questionTypes ?? ["MCQ", "MSQ", "NAT"];
+  const selectedCustomLevels: QuizLevel[] = config.levels ?? [
+    ...DIFFICULTY_LEVELS,
+  ];
+  const selectedCustomTypes: QuestionType[] = config.questionTypes ?? [
+    "MCQ",
+    "MSQ",
+    "NAT",
+  ];
 
   const clampedCustomCount =
     matchedCount <= 0
@@ -156,7 +166,11 @@ export default function PracticeSetupView({
     const nextSubjects = exists
       ? config.subjects.filter((s) => s !== subject)
       : [...config.subjects, subject];
-    onChangeConfig({ ...config, subjects: nextSubjects, questionIds: undefined });
+    onChangeConfig({
+      ...config,
+      subjects: nextSubjects,
+      questionIds: undefined,
+    });
   }
 
   function handleSelectAllSubjects() {
@@ -277,7 +291,9 @@ export default function PracticeSetupView({
 
   function handleExpandTopicToSubjectDrill() {
     const targetSubject = expandTargetSubject?.trim() || null;
-    const nextSubjects = targetSubject ? [targetSubject] : [...filters.subjects];
+    const nextSubjects = targetSubject
+      ? [targetSubject]
+      : [...filters.subjects];
     onChangeConfig({
       ...config,
       topics: undefined,
@@ -288,18 +304,18 @@ export default function PracticeSetupView({
         setupMode === "custom"
           ? matchedCount === 0
             ? [...DIFFICULTY_LEVELS]
-            : config.levels ?? [...DIFFICULTY_LEVELS]
+            : (config.levels ?? [...DIFFICULTY_LEVELS])
           : undefined,
       questionTypes:
         setupMode === "custom"
           ? matchedCount === 0
             ? ["MCQ", "MSQ", "NAT"]
-            : config.questionTypes ?? ["MCQ", "MSQ", "NAT"]
+            : (config.questionTypes ?? ["MCQ", "MSQ", "NAT"])
           : undefined,
       examType:
         setupMode === "custom"
           ? "Custom Practice"
-          : filters.examTypes[0] ?? "Engineering Mock",
+          : (filters.examTypes[0] ?? "Engineering Mock"),
       title: targetSubject ? `${targetSubject} Drill` : undefined,
     });
   }
@@ -309,14 +325,13 @@ export default function PracticeSetupView({
       ...config,
       level: "All Levels",
       levels: setupMode === "custom" ? [...DIFFICULTY_LEVELS] : undefined,
-      questionTypes:
-        setupMode === "custom" ? ["MCQ", "MSQ", "NAT"] : undefined,
+      questionTypes: setupMode === "custom" ? ["MCQ", "MSQ", "NAT"] : undefined,
       topics: undefined,
       title: undefined,
       examType:
         setupMode === "custom"
           ? "Custom Practice"
-          : filters.examTypes[0] ?? "Engineering Mock",
+          : (filters.examTypes[0] ?? "Engineering Mock"),
       subjects: [...filters.subjects],
       questionIds: undefined,
     });
@@ -327,9 +342,9 @@ export default function PracticeSetupView({
       ? Math.round(
           Math.max(
             ...attemptHistory.map((a) =>
-              a.maxScore > 0 ? Math.max(0, (a.score / a.maxScore) * 100) : 0
-            )
-          )
+              a.maxScore > 0 ? Math.max(0, (a.score / a.maxScore) * 100) : 0,
+            ),
+          ),
         )
       : 0;
 
@@ -337,14 +352,14 @@ export default function PracticeSetupView({
     attemptHistory.length > 0
       ? Math.round(
           attemptHistory.reduce((sum, a) => sum + a.accuracy, 0) /
-            attemptHistory.length
+            attemptHistory.length,
         )
       : 0;
 
   const durationMinutes = Math.round(config.durationSec / 60);
 
   return (
-    <div className="mx-auto w-full max-w-[1800px] px-4 py-8 sm:px-6 sm:py-10 lg:px-10 xl:px-12">
+    <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10 lg:px-10 xl:px-12">
       {/* Header */}
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
@@ -352,16 +367,18 @@ export default function PracticeSetupView({
             Practice &amp; Mock Test Simulator
           </p>
           <h1 className="m-0 text-2xl font-bold tracking-tight text-[var(--color-text-primary)] sm:text-3xl">
-            Quiz Prep &amp; Exam Simulator
+            Practice
           </h1>
           <p className="mt-1.5 mb-0 max-w-2xl text-base leading-relaxed text-[var(--color-text-secondary)]">
-            Configure a focused practice session, build a custom shuffled mock,
-            or launch a timed CBT exam across core engineering subjects.
+            Try a few questions, revisit mistakes, or set up a timed test.
           </p>
         </div>
 
         {/* Preferred Interface Toggle */}
-        <div className="shrink-0">
+        <details className="shrink-0">
+          <summary className="cursor-pointer text-xs text-[var(--color-text-secondary)]">
+            Exam appearance
+          </summary>
           <span className="mb-1 block text-[0.7rem] font-semibold tracking-wider text-[var(--color-text-muted)] uppercase">
             Default CBT Interface
           </span>
@@ -388,7 +405,7 @@ export default function PracticeSetupView({
                     className="absolute inset-0 rounded-md bg-[var(--color-accent)] will-change-transform"
                   />
                 )}
-                <span className="relative z-10">EXCELL UI</span>
+                <span className="relative z-10">Calm layout</span>
               </button>
               <button
                 type="button"
@@ -407,11 +424,11 @@ export default function PracticeSetupView({
                     className="absolute inset-0 rounded-md bg-[#2c5b8c] will-change-transform"
                   />
                 )}
-                <span className="relative z-10">TCS iON Classic UI</span>
+                <span className="relative z-10">Classic exam layout</span>
               </button>
             </div>
           </LayoutGroup>
-        </div>
+        </details>
       </div>
 
       {/* Interrupted Session Resume Banner */}
@@ -430,8 +447,12 @@ export default function PracticeSetupView({
                 {inProgressDraft.config.mode === "exam"
                   ? "Timed Exam Mode"
                   : "Practice Mode"}{" "}
-                · Question {Math.min(inProgressDraft.questionIds.length, inProgressDraft.currentIdx + 1)} of{" "}
-                {inProgressDraft.questionIds.length}
+                · Question{" "}
+                {Math.min(
+                  inProgressDraft.questionIds.length,
+                  inProgressDraft.currentIdx + 1,
+                )}{" "}
+                of {inProgressDraft.questionIds.length}
               </span>
             </div>
             <h2 className="mt-1.5 mb-0 text-sm font-bold text-[var(--color-text-primary)] sm:text-base">
@@ -440,7 +461,7 @@ export default function PracticeSetupView({
             <p className="mt-0.5 mb-0 text-xs text-[var(--color-text-secondary)]">
               {
                 Object.values(inProgressDraft.statusMap).filter(
-                  (st) => st === "answered" || st === "answered_marked"
+                  (st) => st === "answered" || st === "answered_marked",
                 ).length
               }{" "}
               answered · Elapsed {formatDuration(inProgressDraft.elapsedSec)}
@@ -448,8 +469,9 @@ export default function PracticeSetupView({
                 ? ` · ${formatDuration(
                     Math.max(
                       0,
-                      inProgressDraft.config.durationSec - inProgressDraft.elapsedSec
-                    )
+                      inProgressDraft.config.durationSec -
+                        inProgressDraft.elapsedSec,
+                    ),
                   )} left`
                 : ""}
             </p>
@@ -480,7 +502,10 @@ export default function PracticeSetupView({
         <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-4 py-2.5 text-xs text-[var(--color-text-secondary)]">
           <span>
             Loaded shared mock configuration ({clampedCustomCount} Qs ·{" "}
-            {config.mode === "exam" ? `${customMinutes} min timed` : "untimed practice"}).
+            {config.mode === "exam"
+              ? `${customMinutes} min timed`
+              : "untimed practice"}
+            ).
           </span>
           <span className="font-semibold text-[var(--color-accent)]">
             Adjust filters below or launch immediately
@@ -488,14 +513,58 @@ export default function PracticeSetupView({
         </div>
       )}
 
+      <section
+        aria-label="Short practice"
+        className="mb-6 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 sm:p-6"
+      >
+        <h2 className="mt-0 text-lg font-medium">Start with five questions</h2>
+        <p className="text-sm text-[var(--color-text-secondary)]">
+          No timer. A small check of what you remember.
+        </p>
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="text-sm">
+            Subject
+            <select
+              value={shortSubject}
+              onChange={(event) => setShortSubject(event.target.value)}
+              className="mt-2 block max-w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 py-2"
+            >
+              {filters.subjects.map((subject) => (
+                <option key={subject} value={subject}>
+                  {subject}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            disabled={isLoading || !shortSubject}
+            onClick={() =>
+              onLaunchCustomMock({
+                questionCount: 5,
+                durationMinutes: 10,
+                subject: shortSubject,
+              })
+            }
+            className="cursor-pointer rounded-lg bg-[var(--color-accent)] px-4 py-2 text-sm text-white disabled:opacity-50"
+          >
+            {isLoading ? "Loading…" : "Start a short practice"}
+          </button>
+        </div>
+      </section>
+
       {/* Main 2-column grid */}
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
         {/* Left: Session Configurator & Focused Notebooks */}
         <div className="space-y-6 lg:col-span-7">
-          <section
+          <details
+            open={isSharedPreset || undefined}
             aria-label="Configure test session"
             className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)] sm:p-6"
           >
+            <summary className="mb-5 cursor-pointer text-sm font-medium">
+              Build a longer or timed session
+            </summary>
             {/* Mode Switcher: Standard vs Custom Mock Builder */}
             <div className="mb-5 flex flex-col gap-3 border-b border-[var(--color-border)] pb-4 sm:flex-row sm:items-center sm:justify-between">
               <h2 className="m-0 text-lg font-semibold text-[var(--color-text-primary)]">
@@ -600,9 +669,9 @@ export default function PracticeSetupView({
                         className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--color-accent)]/45 bg-[var(--color-bg-surface)] px-3 py-1 text-xs font-semibold text-[var(--color-accent)] shadow-2xs transition-colors hover:border-[var(--color-accent)] hover:bg-[var(--color-accent)] hover:text-white"
                       >
                         <span>
-                          Only {matchedCount}{" "}
-                          {matchedCount === 1 ? "Q" : "Qs"} in this topic ·
-                          Expand to full {expandTargetSubject ?? "Subject"} drill →
+                          Only {matchedCount} {matchedCount === 1 ? "Q" : "Qs"}{" "}
+                          in this topic · Expand to full{" "}
+                          {expandTargetSubject ?? "Subject"} drill →
                         </span>
                       </button>
                     </div>
@@ -688,7 +757,9 @@ export default function PracticeSetupView({
                           questionIds: undefined,
                         })
                       }
-                      disabled={selectedCustomLevels.length === DIFFICULTY_LEVELS.length}
+                      disabled={
+                        selectedCustomLevels.length === DIFFICULTY_LEVELS.length
+                      }
                       className="cursor-pointer rounded border-0 bg-transparent px-1.5 py-0.5 text-xs font-semibold text-[var(--color-accent)] hover:underline disabled:cursor-default disabled:opacity-50"
                     >
                       All Levels
@@ -853,7 +924,8 @@ export default function PracticeSetupView({
                       Question Count
                     </label>
                     <span className="text-[0.7rem] font-semibold text-[var(--color-accent)]">
-                      {matchedCount} matching {matchedCount === 1 ? "question" : "questions"} available
+                      {matchedCount} matching{" "}
+                      {matchedCount === 1 ? "question" : "questions"} available
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
@@ -1055,7 +1127,9 @@ export default function PracticeSetupView({
                     }}
                     className="cursor-pointer rounded-lg border border-[var(--color-border)] bg-white px-3.5 py-2.5 text-xs font-semibold text-[var(--color-text-primary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)] disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    {linkCopied ? "Copied Test Link ✓" : "Copy Shareable Test Link"}
+                    {linkCopied
+                      ? "Copied Test Link ✓"
+                      : "Copy Shareable Test Link"}
                   </button>
                   <button
                     type="button"
@@ -1106,7 +1180,7 @@ export default function PracticeSetupView({
                 </button>
               </div>
             )}
-          </section>
+          </details>
 
           {/* Focused Practice Notebooks (Bookmarked & Mistake Notebook) */}
           <section
@@ -1128,6 +1202,7 @@ export default function PracticeSetupView({
 
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
               {/* Practice Bookmarked */}
+              <span id="saved-questions" className="scroll-mt-32" />
               <div className="flex flex-col justify-between rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-base)] p-4">
                 <div>
                   <div className="flex items-center justify-between gap-2">
@@ -1165,7 +1240,9 @@ export default function PracticeSetupView({
 
               {/* Mistake Notebook — Retry Wrong */}
               <div
-                data-empty-state={mistakeCount === 0 ? "mistake-notebook-empty" : undefined}
+                data-empty-state={
+                  mistakeCount === 0 ? "mistake-notebook-empty" : undefined
+                }
                 className="flex flex-col justify-between rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-base)] p-4"
               >
                 <div>
@@ -1289,7 +1366,9 @@ export default function PracticeSetupView({
                               key={opt.id}
                               type="button"
                               aria-pressed={isSelected}
-                              onClick={() => setQuestionMistakeCause(mq.id, opt.id)}
+                              onClick={() =>
+                                setQuestionMistakeCause(mq.id, opt.id)
+                              }
                               className={`cursor-pointer rounded-full border px-2.5 py-0.5 text-[0.68rem] font-semibold transition-colors ${
                                 isSelected
                                   ? opt.pillClasses
@@ -1327,7 +1406,9 @@ export default function PracticeSetupView({
                       : "bg-[var(--color-bg-muted)] text-[var(--color-text-secondary)]"
                   }`}
                 >
-                  {dataMode === "supabase" ? "Cloud Synced" : "Guest / Local"}
+                  {dataMode === "supabase"
+                    ? "Account connected"
+                    : "On this device"}
                 </span>
                 {attemptHistory.length > 0 && (
                   <span className="rounded-full bg-[var(--color-accent-light)] px-2.5 py-0.5 text-xs font-semibold text-[var(--color-accent)]">
@@ -1386,7 +1467,7 @@ export default function PracticeSetupView({
                         ? Math.round((attempt.score / attempt.maxScore) * 100)
                         : 0;
                     const dateLabel = new Date(
-                      attempt.timestamp
+                      attempt.timestamp,
                     ).toLocaleDateString("en-IN", {
                       day: "numeric",
                       month: "short",

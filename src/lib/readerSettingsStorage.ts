@@ -1,3 +1,4 @@
+import { studyStorage } from "@/lib/studyStorage";
 export type ReaderFontSize = "sm" | "base" | "lg" | "xl";
 export type ReaderPaperTint = "white" | "sepia" | "night";
 
@@ -31,7 +32,7 @@ function isBrowser(): boolean {
 export function subscribeReaderSettings(callback: () => void): () => void {
   if (!isBrowser()) return () => {};
   const handleStorage = (event: StorageEvent) => {
-    if (event.key === null || event.key === READER_SETTINGS_KEY) {
+    if (event.key == null || event.key === studyStorage.key(READER_SETTINGS_KEY)) {
       cachedSettingsRaw = undefined;
       callback();
     }
@@ -51,7 +52,7 @@ export function subscribeReaderSettings(callback: () => void): () => void {
 export function readReaderSettings(): ReaderSettings {
   if (!isBrowser()) return DEFAULT_READER_SETTINGS;
   try {
-    const raw = window.localStorage.getItem(READER_SETTINGS_KEY);
+    const raw = studyStorage.getItem(READER_SETTINGS_KEY);
     if (raw === cachedSettingsRaw) {
       return cachedSettingsVal;
     }
@@ -87,7 +88,7 @@ export function writeReaderSettings(next: ReaderSettings): ReaderSettings {
   if (!isBrowser()) return next;
   try {
     const serialized = JSON.stringify(next);
-    window.localStorage.setItem(READER_SETTINGS_KEY, serialized);
+    studyStorage.setItem(READER_SETTINGS_KEY, serialized);
     cachedSettingsRaw = serialized;
     cachedSettingsVal = next;
     window.dispatchEvent(new Event(READER_SETTINGS_EVENT));
@@ -115,7 +116,7 @@ export function setReaderPaperTint(paperTint: ReaderPaperTint): ReaderSettings {
 export function subscribeStudyDeskScratchpad(callback: () => void): () => void {
   if (!isBrowser()) return () => {};
   const handleStorage = (event: StorageEvent) => {
-    if (event.key === null || event.key === STUDY_DESK_SCRATCHPAD_KEY) {
+    if (event.key == null || event.key === studyStorage.key(STUDY_DESK_SCRATCHPAD_KEY)) {
       cachedScratchRaw = undefined;
       callback();
     }
@@ -135,7 +136,7 @@ export function subscribeStudyDeskScratchpad(callback: () => void): () => void {
 export function readStudyDeskScratchpad(): string {
   if (!isBrowser()) return "";
   try {
-    const raw = window.localStorage.getItem(STUDY_DESK_SCRATCHPAD_KEY);
+    const raw = studyStorage.getItem(STUDY_DESK_SCRATCHPAD_KEY);
     if (raw === cachedScratchRaw) {
       return cachedScratchVal;
     }
@@ -152,7 +153,7 @@ export function readStudyDeskScratchpad(): string {
 export function writeStudyDeskScratchpad(value: string): void {
   if (!isBrowser()) return;
   try {
-    window.localStorage.setItem(STUDY_DESK_SCRATCHPAD_KEY, value);
+    studyStorage.setItem(STUDY_DESK_SCRATCHPAD_KEY, value);
     cachedScratchRaw = value;
     cachedScratchVal = value;
     window.dispatchEvent(new Event(STUDY_DESK_SCRATCHPAD_EVENT));

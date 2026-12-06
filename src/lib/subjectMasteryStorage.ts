@@ -1,3 +1,4 @@
+import { studyStorage } from "@/lib/studyStorage";
 import { FLASHCARDS, type FlashcardSubject } from "@/data/flashcards";
 import type { SubjectRecord } from "@/data/subjects";
 import {
@@ -123,7 +124,7 @@ function normalizeSubjectMasteryState(raw: unknown): SubjectMasteryState {
 export function subscribeSubjectMastery(callback: () => void): () => void {
   if (!isBrowser()) return () => {};
   const handleStorage = (event: StorageEvent) => {
-    if (event.key === null || event.key === SUBJECT_MASTERY_STORAGE_KEY) {
+    if (event.key == null || event.key === studyStorage.key(SUBJECT_MASTERY_STORAGE_KEY)) {
       cachedRawMastery = undefined;
       callback();
     }
@@ -143,7 +144,7 @@ export function subscribeSubjectMastery(callback: () => void): () => void {
 export function readSubjectMasteryState(): SubjectMasteryState {
   if (!isBrowser()) return EMPTY_SUBJECT_MASTERY_STATE;
   try {
-    const raw = window.localStorage.getItem(SUBJECT_MASTERY_STORAGE_KEY);
+    const raw = studyStorage.getItem(SUBJECT_MASTERY_STORAGE_KEY);
     if (raw === cachedRawMastery) {
       return cachedParsedMastery;
     }
@@ -170,7 +171,7 @@ export function writeSubjectMasteryState(
   if (!isBrowser()) return clean;
   try {
     const serialized = JSON.stringify(clean);
-    window.localStorage.setItem(SUBJECT_MASTERY_STORAGE_KEY, serialized);
+    studyStorage.setItem(SUBJECT_MASTERY_STORAGE_KEY, serialized);
     cachedRawMastery = serialized;
     cachedParsedMastery = clean;
     window.dispatchEvent(new Event(SUBJECT_MASTERY_CHANGE_EVENT));

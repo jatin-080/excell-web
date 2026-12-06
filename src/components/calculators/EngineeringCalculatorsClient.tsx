@@ -6,17 +6,18 @@ import {
   motion,
   useReducedMotion,
 } from "framer-motion";
+import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { EXEC_EASE, EXEC_SPRING } from "@/components/MotionPrimitives";
-import AcPhasorCalculator from "@/components/calculators/AcPhasorCalculator";
-import BooleanTruthTableCalculator from "@/components/calculators/BooleanTruthTableCalculator";
-import KMapSimplifierCalculator from "@/components/calculators/KMapSimplifierCalculator";
-import NumberSystemCalculator from "@/components/calculators/NumberSystemCalculator";
-import OpAmpGainCalculator from "@/components/calculators/OpAmpGainCalculator";
-import ResistorRcRlCalculator from "@/components/calculators/ResistorRcRlCalculator";
-import SecondOrderResponseCalculator from "@/components/calculators/SecondOrderResponseCalculator";
-import Timer555ResistorCalculator from "@/components/calculators/Timer555ResistorCalculator";
+const AcPhasorCalculator = dynamic(() => import("@/components/calculators/AcPhasorCalculator"), { loading: () => <p role="status" className="p-6 text-sm">Opening calculator…</p> });
+const BooleanTruthTableCalculator = dynamic(() => import("@/components/calculators/BooleanTruthTableCalculator"), { loading: () => <p role="status" className="p-6 text-sm">Opening calculator…</p> });
+const KMapSimplifierCalculator = dynamic(() => import("@/components/calculators/KMapSimplifierCalculator"), { loading: () => <p role="status" className="p-6 text-sm">Opening calculator…</p> });
+const NumberSystemCalculator = dynamic(() => import("@/components/calculators/NumberSystemCalculator"), { loading: () => <p role="status" className="p-6 text-sm">Opening calculator…</p> });
+const OpAmpGainCalculator = dynamic(() => import("@/components/calculators/OpAmpGainCalculator"), { loading: () => <p role="status" className="p-6 text-sm">Opening calculator…</p> });
+const ResistorRcRlCalculator = dynamic(() => import("@/components/calculators/ResistorRcRlCalculator"), { loading: () => <p role="status" className="p-6 text-sm">Opening calculator…</p> });
+const SecondOrderResponseCalculator = dynamic(() => import("@/components/calculators/SecondOrderResponseCalculator"), { loading: () => <p role="status" className="p-6 text-sm">Opening calculator…</p> });
+const Timer555ResistorCalculator = dynamic(() => import("@/components/calculators/Timer555ResistorCalculator"), { loading: () => <p role="status" className="p-6 text-sm">Opening calculator…</p> });
 
 type UtilityTab =
   | "number-system"

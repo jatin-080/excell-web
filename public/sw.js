@@ -1,143 +1,52 @@
-const STATIC_CACHE = "excell-static-v2";
-const PAGE_CACHE = "excell-pages-v2";
-
-const PRECACHE_URLS = [
-  "/",
-  "/streams",
-  "/resources",
-  "/pyqs",
-  "/flashcards",
-  "/pinboard",
-  "/practice",
-  "/progress",
-  "/tools",
-  "/tools/calculators",
-  "/manifest.json",
-  "/manifest.webmanifest",
-  "/icons/icon-192x192.png",
-  "/icons/icon-512x512.png",
-  "/icons/apple-touch-icon.png",
-  "/icons/icon.svg",
-  "/diagrams/inverting-opamp.svg",
-  "/diagrams/logic-gate-circuit.svg",
-  "/diagrams/rc-lowpass-filter.svg",
-  "/diagrams/voltage-divider.svg",
-];
-
-self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches
-      .open(STATIC_CACHE)
-      .then((cache) =>
-        Promise.allSettled(
-          PRECACHE_URLS.map((url) =>
-            fetch(url, { cache: "no-cache" }).then((response) => {
-              if (response.ok) {
-                return cache.put(url, response);
-              }
-              return undefined;
-            })
-          )
-        )
-      )
-      .finally(() => self.skipWaiting())
-  );
-});
-
+const STATIC_CACHE = "excell-static-v3";
+const CONTROL_CACHE = "excell-offline-control-v1";
+const POINTER = "/__excell_active_pack__";
+self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => {
-  const allowedCaches = new Set([STATIC_CACHE, PAGE_CACHE]);
-  event.waitUntil(
-    caches
-      .keys()
-      .then((keys) =>
-        Promise.all(
-          keys
-            .filter((key) => !allowedCaches.has(key))
-            .map((key) => caches.delete(key))
-        )
-      )
-      .then(() => self.clients.claim())
-  );
+  event.waitUntil((async () => {
+    // Only remove EXCELL's known obsolete caches; never touch another app's data.
+    for (const key of await caches.keys()) if (/^excell-(static|pages)-v[12]$/.test(key)) await caches.delete(key);
+    await self.clients.claim();
+  })());
 });
-
-function isStaticAssetRequest(pathname) {
-  return (
-    pathname.startsWith("/_next/static/") ||
-    pathname.startsWith("/diagrams/") ||
-    pathname.startsWith("/icons/") ||
-    pathname === "/manifest.json" ||
-    pathname === "/manifest.webmanifest" ||
-    /\.(?:css|js|woff2?|ttf|eot|svg|png|jpe?g|webp|ico)$/i.test(pathname)
-  );
+async function fromPack(request, ignoreSearch = false) {
+  const pointer = await (await caches.open(CONTROL_CACHE)).match(POINTER);
+  if (!pointer) return null;
+  const name = await pointer.text();
+  const current = await (await caches.open(name)).match(request, { ignoreSearch });
+  if (current || ignoreSearch) return current;
+  // An already-open tab may still need an asset from the previous build.
+  for (const previous of (await caches.keys()).filter((key) => key.startsWith("excell-pack-") && key !== name)) {
+    const cached = await (await caches.open(previous)).match(request);
+    if (cached) return cached;
+  }
+  return null;
 }
-
 self.addEventListener("fetch", (event) => {
   const request = event.request;
-  if (request.method !== "GET") return;
-
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin) return;
-
-  if (
-    url.pathname.startsWith("/auth/") ||
-    url.pathname.startsWith("/api/") ||
-    url.pathname.includes("webpack-hmr")
-  ) {
-    return;
-  }
-
-  // Network-First with Cache Fallback for HTML page navigations & App Router routes
+  if (request.method !== "GET" || url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith("/auth/") || url.pathname.startsWith("/api/") || url.pathname === "/signin" || url.pathname === "/offline-manifest.json") return;
   if (request.mode === "navigate") {
-    event.respondWith(
-      fetch(request)
-        .then((networkResponse) => {
-          if (networkResponse.ok) {
-            const copy = networkResponse.clone();
-            event.waitUntil(
-              caches.open(PAGE_CACHE).then((cache) => cache.put(request, copy))
-            );
-          }
-          return networkResponse;
-        })
-        .catch(async () => {
-          const exactPage = await caches.match(request);
-          if (exactPage) return exactPage;
-          const baseRoutePage = await caches.match(request, {
-            ignoreSearch: true,
-          });
-          if (baseRoutePage) return baseRoutePage;
-          const cachedHome = await caches.match("/");
-          if (cachedHome) return cachedHome;
-          return new Response("Offline — local progress saved", {
-            status: 503,
-            statusText: "Offline",
-            headers: { "Content-Type": "text/plain; charset=utf-8" },
-          });
-        })
-    );
+    event.respondWith(fetch(request).catch(async () => {
+      const cached = await fromPack(request, true);
+      if (cached) return cached;
+      return new Response('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><title>EXCELL · Offline</title><body style="font:16px system-ui;max-width:38rem;margin:12vh auto;padding:24px;line-height:1.6"><h1>This page is not downloaded yet</h1><p>Connect again, then download an offline study pack from Tools. Your saved study data stays on this browser.</p><a href="/tools">Open Tools</a></body></html>', {status:503,headers:{"Content-Type":"text/html; charset=utf-8"}});
+    }));
     return;
   }
-
-  // Stale-While-Revalidate for static assets (_next/static, diagrams, icons, fonts, styles)
-  if (isStaticAssetRequest(url.pathname)) {
-    event.respondWith(
-      caches.open(STATIC_CACHE).then(async (cache) => {
-        const cached = await cache.match(request);
-        const networkFetch = fetch(request)
-          .then((response) => {
-            if (response.ok) {
-              cache.put(request, response.clone());
-            }
-            return response;
-          })
-          .catch(() => cached);
-
-        if (cached) {
-          event.waitUntil(networkFetch);
-          return cached;
-        }
-        return networkFetch;
-      })
-    );
+  // RSC responses are not documents. Never substitute HTML into an App Router fetch.
+  if (request.headers.get("RSC") === "1" || url.searchParams.has("_rsc")) return;
+  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/diagrams/") || url.pathname.startsWith("/icons/")) {
+    event.respondWith((async () => {
+      const cache = await caches.open(STATIC_CACHE);
+      const cached = await cache.match(request) || await fromPack(request);
+      if (cached) return cached;
+      try {
+        const response = await fetch(request);
+        if (response.ok) await cache.put(request,response.clone());
+        return response;
+      } catch { return new Response("Asset unavailable offline",{status:503}); }
+    })());
   }
 });

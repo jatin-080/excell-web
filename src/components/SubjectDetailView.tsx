@@ -479,7 +479,7 @@ export default function SubjectDetailView({
               href={`/practice?subject=${encodeURIComponent(subject.practiceSubject)}&subjectSlug=${encodeURIComponent(subject.slug)}&count=10&timer=15&mode=exam&drill=1`}
               className="rounded-lg border border-[var(--color-accent)] bg-[var(--color-accent)] px-4 py-2 text-center text-xs font-semibold text-white no-underline hover:bg-[var(--color-accent-hover)]"
             >
-              10-Min Practice Drill →
+              15-min related practice →
             </Link>
             {subject.calculatorCourseCode && (
               <Link
@@ -515,13 +515,13 @@ export default function SubjectDetailView({
               <span className="font-semibold">Not Started</span> →{" "}
               <span className="font-semibold text-amber-800">Revising</span> →{" "}
               <span className="font-semibold text-emerald-800">Mastered</span>{" "}
-              and update your live Subject Readiness Ring.
+              to keep your own revision checklist.
             </p>
           </div>
 
           <div className="flex shrink-0 items-center gap-2 text-xs">
             <span className="rounded-full border border-[var(--color-border)] bg-[var(--color-bg-base)] px-2.5 py-1 font-mono font-semibold text-[var(--color-text-primary)]">
-              {readiness.masteredUnits}/{readiness.totalUnits} Mastered
+              {readiness.masteredUnits}/{readiness.totalUnits} reviewed
             </span>
             {readiness.revisingUnits > 0 && (
               <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 font-mono font-semibold text-amber-900">

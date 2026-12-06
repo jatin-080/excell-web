@@ -7,7 +7,7 @@ import { buildPageMetadata } from "@/lib/siteConfig";
 export const metadata: Metadata = buildPageMetadata({
   title: "Subject Notes & Printable Formula Sheets | EXCELL",
   description:
-    "Concise unit-wise engineering notes, highlighted KaTeX formula boxes, and printable quick formula sheets for Electronics and Electrical subjects.",
+    "Short engineering notes and printable formula sheets, organised by subject.",
   path: "/resources",
 });
 
@@ -18,8 +18,8 @@ export default function ResourcesPage() {
       <main id="main-content" className="flex-1">
         <ResourceBrowserClient
           mode="notes"
-          title="Subject Notes & Study Summaries"
-          subtitle="Concise unit-wise notes and printable quick formula sheets organized by stream and topic."
+          title="Notes"
+          subtitle="Pick a subject, then choose a topic. Your notes and formulas are all here."
         />
       </main>
       <Footer />
