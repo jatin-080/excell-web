@@ -80,9 +80,10 @@ export default function Footer() {
                 EXCELL
               </Link>
               <p className="mt-2 mb-3 max-w-sm text-xs leading-relaxed text-[var(--color-text-secondary)]">
-                Brand-neutral, offline-ready engineering study workspace.
-                Original unit notes, curated practice sets, spaced-repetition
-                flashcards, and diagnostic solvers built for calm focus.
+                Fast, distraction-free exam prep, worked notes, and circuit
+                tools for engineering students. Original unit notes, curated
+                practice sets, spaced-repetition flashcards, and diagnostic
+                solvers built for calm focus.
               </p>
               <div className="flex flex-wrap items-center gap-2 text-[0.7rem] text-[var(--color-text-muted)]">
                 <span className="rounded-full border border-[var(--color-border)] bg-[var(--color-bg-base)] px-2.5 py-0.5 font-medium">

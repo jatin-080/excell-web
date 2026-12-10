@@ -4,17 +4,11 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import HeroOrbitalConstellation from "@/components/HeroOrbitalConstellation";
 import {
-  AnimatedNumber,
   ScrollParallax,
   StaggerContainer,
   StaggerItem,
 } from "@/components/MotionPrimitives";
 import { triggerRouteProgress } from "@/components/RouteProgressBar";
-import { FLASHCARDS } from "@/data/flashcards";
-import importedQuestionsRaw from "@/data/importedQuestions.json";
-import { mockQuestions } from "@/data/mockQuestions";
-import { TOOLS_TRAY_ITEMS } from "@/data/navigation";
-import { SUBJECTS } from "@/data/subjects";
 
 const QUICK_SEARCH_TERMS = [
   "Circuit Theory",
@@ -23,16 +17,24 @@ const QUICK_SEARCH_TERMS = [
   "Signals & Systems",
 ];
 
-const TOTAL_SUBJECTS = SUBJECTS.length;
-const TOTAL_STUDY_MODULES = SUBJECTS.reduce(
-  (sum, s) => sum + s.pyqs.length + s.notes.length,
-  0
-);
-const TOTAL_PRACTICE_QUESTIONS =
-  mockQuestions.length +
-  (Array.isArray(importedQuestionsRaw) ? importedQuestionsRaw.length : 0);
-const TOTAL_FLASHCARDS = FLASHCARDS.length;
-const TOTAL_TOOLS = TOOLS_TRAY_ITEMS.length;
+const HERO_CAPABILITIES = [
+  {
+    title: "Dual-Mode CBT",
+    sublabel: "EXCELL & TCS iON views",
+  },
+  {
+    title: "Worked PYQs & Notes",
+    sublabel: "KaTeX math & A4 print sheets",
+  },
+  {
+    title: "Live Circuit Tools",
+    sublabel: "555 timer, phasor & K-Map",
+  },
+  {
+    title: "Offline-Ready Desk",
+    sublabel: "Zero login wall, instant local save",
+  },
+] as const;
 
 export default function HeroSearch() {
   const [query, setQuery] = useState("");
@@ -67,7 +69,7 @@ export default function HeroSearch() {
         />
       </ScrollParallax>
       <div className="relative mx-auto grid w-full max-w-[1800px] grid-cols-1 items-center gap-6 px-4 sm:px-6 lg:grid-cols-12 lg:gap-10 lg:px-10 xl:px-12">
-        {/* Left: Core Copy, Search & Verifiable Metrics */}
+        {/* Left: Core Copy, Search & Capability Highlights */}
         <StaggerContainer
           immediate
           staggerDelay={0.055}
@@ -151,47 +153,22 @@ export default function HeroSearch() {
 
           <StaggerItem>
             <div
-              aria-label="Available catalog overview"
-              className="mx-auto mt-6 grid max-w-[540px] grid-cols-2 gap-2.5 sm:grid-cols-4 lg:mx-0"
+              aria-label="Platform capabilities"
+              className="mx-auto mt-6 grid max-w-[540px] auto-rows-fr grid-cols-2 gap-2.5 lg:mx-0"
             >
-              <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-base)] px-3 py-2.5 text-center lg:text-left">
-                <div className="text-lg font-bold text-[var(--color-text-primary)]">
-                  <AnimatedNumber value={TOTAL_SUBJECTS} duration={0.85} />
+              {HERO_CAPABILITIES.map((item) => (
+                <div
+                  key={item.title}
+                  className="flex h-full flex-col justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-base)] px-3 py-2.5 text-center sm:px-3.5 lg:text-left"
+                >
+                  <div className="text-[13.5px] leading-snug font-semibold text-slate-900 sm:text-sm">
+                    {item.title}
+                  </div>
+                  <div className="mt-0.5 text-xs leading-snug text-[var(--color-text-muted)]">
+                    {item.sublabel}
+                  </div>
                 </div>
-                <div className="text-[0.7rem] font-medium text-[var(--color-text-muted)]">
-                  Core Subjects
-                </div>
-              </div>
-              <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-base)] px-3 py-2.5 text-center lg:text-left">
-                <div className="text-lg font-bold text-[var(--color-accent)]">
-                  <AnimatedNumber value={TOTAL_STUDY_MODULES} duration={0.85} />
-                </div>
-                <div className="text-[0.7rem] font-medium text-[var(--color-text-muted)]">
-                  PYQ &amp; Note Sets
-                </div>
-              </div>
-              <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-base)] px-3 py-2.5 text-center lg:text-left">
-                <div className="text-lg font-bold text-[var(--color-text-primary)]">
-                  <AnimatedNumber
-                    value={TOTAL_PRACTICE_QUESTIONS}
-                    duration={0.85}
-                  />
-                </div>
-                <div className="text-[0.7rem] font-medium text-[var(--color-text-muted)]">
-                  CBT Practice Qs
-                </div>
-              </div>
-              <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-base)] px-3 py-2.5 text-center lg:text-left">
-                <div className="text-lg font-bold text-[var(--color-accent)]">
-                  <AnimatedNumber
-                    value={TOTAL_FLASHCARDS + TOTAL_TOOLS}
-                    duration={0.85}
-                  />
-                </div>
-                <div className="text-[0.7rem] font-medium text-[var(--color-text-muted)]">
-                  Cards &amp; Tools
-                </div>
-              </div>
+              ))}
             </div>
           </StaggerItem>
         </StaggerContainer>
