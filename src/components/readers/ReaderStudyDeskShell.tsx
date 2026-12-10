@@ -163,17 +163,17 @@ export default function ReaderStudyDeskShell({
 
       {/* Main Container */}
       <div className="mx-auto w-full max-w-[1800px] px-4 py-6 sm:px-6 sm:py-8 lg:px-10 xl:px-12">
-        {/* Sleek Reader Comfort Bar + Study Desk Toggle */}
+        {/* Quiet Reader Comfort Bar + Study Desk Toggle */}
         <div
           data-print-hide="true"
-          className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3.5 py-2.5 shadow-[var(--shadow-card)] print:hidden"
+          className="mb-5 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[var(--color-border)]/80 bg-[var(--color-bg-surface)]/80 px-3 py-2 print:hidden"
         >
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             {/* Font Size A- / A+ */}
             <div
               role="group"
               aria-label="Reader font size"
-              className="inline-flex items-center gap-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] p-0.5"
+              className="inline-flex items-center gap-0.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] p-0.5"
             >
               <button
                 type="button"
@@ -181,11 +181,11 @@ export default function ReaderStudyDeskShell({
                 aria-label="Decrease font size"
                 disabled={readerSettings.fontSize === "sm"}
                 onClick={() => stepReaderFontSize(-1)}
-                className="cursor-pointer rounded-md border-0 bg-transparent px-2 py-1 text-xs font-bold text-[var(--color-text-primary)] hover:bg-[var(--color-bg-muted)] disabled:cursor-not-allowed disabled:opacity-40"
+                className="cursor-pointer rounded-md border-0 bg-transparent px-2 py-1 text-xs font-semibold text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 A-
               </button>
-              <span className="px-1 font-mono text-[0.68rem] font-semibold text-[var(--color-text-muted)] uppercase">
+              <span className="px-1 font-mono text-[0.65rem] font-medium text-[var(--color-text-muted)] uppercase">
                 {readerSettings.fontSize}
               </span>
               <button
@@ -194,7 +194,7 @@ export default function ReaderStudyDeskShell({
                 aria-label="Increase font size"
                 disabled={readerSettings.fontSize === "xl"}
                 onClick={() => stepReaderFontSize(1)}
-                className="cursor-pointer rounded-md border-0 bg-transparent px-2 py-1 text-xs font-bold text-[var(--color-text-primary)] hover:bg-[var(--color-bg-muted)] disabled:cursor-not-allowed disabled:opacity-40"
+                className="cursor-pointer rounded-md border-0 bg-transparent px-2 py-1 text-xs font-semibold text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 A+
               </button>
@@ -204,7 +204,7 @@ export default function ReaderStudyDeskShell({
             <div
               role="group"
               aria-label="Paper tint"
-              className="inline-flex items-center gap-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] p-0.5"
+              className="inline-flex items-center gap-0.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] p-0.5"
             >
               {(
                 [
@@ -221,7 +221,7 @@ export default function ReaderStudyDeskShell({
                     data-paper-tint-btn={tint.id}
                     aria-pressed={active}
                     onClick={() => setReaderPaperTint(tint.id)}
-                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border-0 px-2.5 py-1 text-xs font-semibold transition-colors ${
+                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border-0 px-2.5 py-1 text-xs font-medium transition-colors ${
                       active
                         ? "bg-[var(--color-accent)] text-white"
                         : "bg-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
@@ -247,10 +247,10 @@ export default function ReaderStudyDeskShell({
           <div className="flex flex-wrap items-center gap-2">
             <Link
               href="/pinboard"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] px-2.5 py-1.5 text-xs font-semibold text-[var(--color-text-secondary)] no-underline hover:border-[var(--color-accent)] hover:text-[var(--color-text-primary)]"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] px-2.5 py-1 text-xs font-medium text-[var(--color-text-secondary)] no-underline hover:border-[var(--color-accent)]/60 hover:text-[var(--color-text-primary)]"
             >
               <span>Pinboard</span>
-              <span className="rounded bg-[var(--color-accent-light)] px-1.5 py-0.5 font-mono text-[0.65rem] font-bold text-[var(--color-accent)]">
+              <span className="rounded bg-[var(--color-bg-muted)] px-1.5 py-0.5 font-mono text-[0.65rem] font-semibold text-[var(--color-accent)]">
                 {pinnedItems.length}
               </span>
             </Link>
@@ -260,10 +260,10 @@ export default function ReaderStudyDeskShell({
               id="study-desk-toggle-btn"
               aria-expanded={studyDeskOpen}
               onClick={() => setStudyDeskOpen((v) => !v)}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
                 studyDeskOpen
                   ? "border-[var(--color-accent)] bg-[var(--color-accent)] text-white"
-                  : "border-[var(--color-accent)]/50 bg-[var(--color-accent-light)] text-[var(--color-accent)] hover:bg-[var(--color-accent)] hover:text-white"
+                  : "border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]/60 hover:text-[var(--color-accent)]"
               }`}
             >
               <span>{studyDeskOpen ? "Close Study Desk" : "Study Desk"}</span>

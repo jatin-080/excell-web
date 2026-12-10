@@ -40,10 +40,36 @@ export default function NotesReaderView({
   const [readProgress, setReadProgress] = useState<number>(0);
   const [copiedFormulaKey, setCopiedFormulaKey] = useState<string | null>(null);
   const [trapsExpanded, setTrapsExpanded] = useState<boolean>(false);
+  const [printMenuOpen, setPrintMenuOpen] = useState<boolean>(false);
 
   const examTraps = getUnitExamTraps(activeNote);
 
   const articleRef = useRef<HTMLDivElement | null>(null);
+  const printMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!printMenuOpen) return;
+    function handleOutside(event: PointerEvent) {
+      if (
+        printMenuRef.current &&
+        event.target instanceof Node &&
+        !printMenuRef.current.contains(event.target)
+      ) {
+        setPrintMenuOpen(false);
+      }
+    }
+    function handleEsc(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setPrintMenuOpen(false);
+      }
+    }
+    document.addEventListener("pointerdown", handleOutside);
+    window.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("pointerdown", handleOutside);
+      window.removeEventListener("keydown", handleEsc);
+    };
+  }, [printMenuOpen]);
 
   function handleCopyFormula(key: string, formulaText: string) {
     const cleaned = normalizeFormulaForCopy(formulaText);
@@ -184,18 +210,18 @@ export default function NotesReaderView({
     <ReaderStudyDeskShell readProgress={readProgress}>
       <div>
         <div data-print-hide-on-formula-sheet="true">
-        {/* Top Navigation & Print Trigger */}
+        {/* Quiet Breadcrumb & Compact Print / Study Tips Popover */}
         <nav
           aria-label="Unit notes navigation"
           data-print-hide="true"
-          className="mb-5 flex flex-wrap items-center justify-between gap-3 print:hidden"
+          className="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden"
         >
           <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--color-text-muted)]">
             <Link
               href="/resources"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 py-1.5 font-semibold text-[var(--color-text-primary)] no-underline transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
+              className="font-medium text-[var(--color-text-secondary)] no-underline transition-colors hover:text-[var(--color-accent)]"
             >
-              ← All Subject Notes
+              ← All Notes
             </Link>
             <span aria-hidden="true">/</span>
             <Link
@@ -209,65 +235,121 @@ export default function NotesReaderView({
           <div className="flex flex-wrap items-center gap-2">
             <Link
               href={`/pyqs?subject=${encodeURIComponent(subject.slug)}`}
-              className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text-secondary)] no-underline transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text-primary)]"
+              className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--color-text-secondary)] no-underline transition-colors hover:border-[var(--color-accent)]/60 hover:text-[var(--color-text-primary)]"
             >
-              View Subject PYQs
+              Subject PYQs
             </Link>
-            <button
-              type="button"
-              onClick={handlePrintTwoColFormulaSheet}
-              className="cursor-pointer rounded-lg border border-[var(--color-accent)] bg-[var(--color-accent-light)] px-3 py-1.5 text-xs font-semibold text-[var(--color-accent)] transition-colors hover:bg-[var(--color-accent)] hover:text-white"
-            >
-              Print 2-Col Formula Sheet
-            </button>
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--color-accent)] bg-[var(--color-accent)] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[var(--color-accent-hover)]"
-            >
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 16 16"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
+
+            <div ref={printMenuRef} className="relative">
+              <button
+                type="button"
+                id="notes-print-menu-btn"
+                aria-expanded={printMenuOpen}
+                aria-haspopup="menu"
+                aria-controls="notes-print-menu"
+                onClick={() => setPrintMenuOpen((v) => !v)}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-accent)]/60 hover:text-[var(--color-text-primary)]"
               >
-                <polyline points="4 6 4 2 12 2 12 6" />
-                <path d="M4 12H2.5A1.5 1.5 0 0 1 1 10.5v-3A1.5 1.5 0 0 1 2.5 6h11A1.5 1.5 0 0 1 15 7.5v3a1.5 1.5 0 0 1-1.5 1.5H12" />
-                <rect x="4" y="9.5" width="8" height="4.5" />
-              </svg>
-              <span>Print / Save as PDF</span>
-            </button>
+                <svg
+                  width="13"
+                  height="13"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <polyline points="4 6 4 2 12 2 12 6" />
+                  <path d="M4 12H2.5A1.5 1.5 0 0 1 1 10.5v-3A1.5 1.5 0 0 1 2.5 6h11A1.5 1.5 0 0 1 15 7.5v3a1.5 1.5 0 0 1-1.5 1.5H12" />
+                  <rect x="4" y="9.5" width="8" height="4.5" />
+                </svg>
+                <span>Print &amp; tips</span>
+                <svg
+                  width="11"
+                  height="11"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.75"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                  className={`transition-transform duration-150 ${
+                    printMenuOpen ? "rotate-180" : "rotate-0"
+                  }`}
+                >
+                  <polyline points="4 6 8 10 12 6" />
+                </svg>
+              </button>
+
+              {printMenuOpen && (
+                <div
+                  id="notes-print-menu"
+                  role="menu"
+                  aria-label="Print and study options"
+                  className="absolute top-full right-0 z-30 mt-1.5 w-64 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-1.5 shadow-[var(--shadow-tray)]"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setPrintMenuOpen(false);
+                      window.print();
+                    }}
+                    className="block w-full cursor-pointer rounded-lg border-0 bg-transparent px-3 py-2 text-left text-xs font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-bg-muted)]"
+                  >
+                    Print / Save Notes (PDF)
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setPrintMenuOpen(false);
+                      handlePrintTwoColFormulaSheet();
+                    }}
+                    className="block w-full cursor-pointer rounded-lg border-0 bg-transparent px-3 py-2 text-left text-xs font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-bg-muted)]"
+                  >
+                    Print 2-Col A4 Formula Sheet
+                  </button>
+                  <div className="mt-1 border-t border-[var(--color-border)] px-3 pt-2 pb-1 text-[0.7rem] leading-relaxed text-[var(--color-text-muted)]">
+                    Tip: Pin formulas below to build a custom cheat sheet on your{" "}
+                    <Link
+                      href="/pinboard"
+                      onClick={() => setPrintMenuOpen(false)}
+                      className="font-medium text-[var(--color-accent)] no-underline hover:underline"
+                    >
+                      Pinboard
+                    </Link>
+                    .
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </nav>
 
-        {/* Unit Header Card */}
+        {/* Calm Unit Header */}
         <header className="mb-6 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 shadow-[var(--shadow-card)] sm:p-6">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-            <div className="max-w-3xl">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded bg-[var(--color-accent-light)] px-2.5 py-0.5 font-mono text-xs font-semibold text-[var(--color-accent)]">
+            <div className="max-w-[65ch]">
+              <p className="m-0 flex flex-wrap items-center gap-1.5 text-xs font-medium text-[var(--color-text-muted)]">
+                <span className="font-mono font-semibold text-[var(--color-accent)]">
                   {subject.code}
                 </span>
-                <span className="rounded border border-[var(--color-border)] bg-[var(--color-bg-muted)] px-2 py-0.5 text-xs font-semibold text-[var(--color-text-secondary)]">
-                  {streamLabel} · Sem {subject.semester}
-                </span>
-                <span className="rounded bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
-                  {activeNote.unit}
-                </span>
-                <span className="text-xs font-medium text-[var(--color-text-muted)]">
-                  ~{activeNote.readTimeMinutes} min read
-                </span>
-              </div>
+                <span aria-hidden="true">·</span>
+                <span>{streamLabel}</span>
+                <span aria-hidden="true">·</span>
+                <span>{activeNote.unit}</span>
+                <span aria-hidden="true">·</span>
+                <span>~{activeNote.readTimeMinutes} min read</span>
+              </p>
 
-              <h1 className="mt-3 mb-1.5 text-2xl font-bold tracking-tight text-[var(--color-text-primary)] sm:text-3xl">
+              <h1 className="mt-2 mb-1.5 text-2xl font-bold tracking-tight text-[var(--color-text-primary)] sm:text-[1.85rem]">
                 {activeNote.title}
               </h1>
-              <p className="m-0 text-sm leading-relaxed text-[var(--color-text-secondary)]">
+              <p className="m-0 text-[0.94rem] leading-relaxed text-[var(--color-text-secondary)]">
                 {activeNote.summary}
               </p>
             </div>
@@ -455,23 +537,26 @@ export default function NotesReaderView({
               </div>
             </div>
 
-            {/* Main Structured Study Notes Article */}
-            <div ref={articleRef} className="space-y-5 lg:col-span-9 print:col-span-12">
+            {/* Main Structured Study Notes Article — comfortable reading measure */}
+            <div
+              ref={articleRef}
+              className="max-w-[840px] space-y-6 lg:col-span-9 print:col-span-12 print:max-w-none"
+            >
               {/* Highlighted Core Formulas Overview Box */}
               <section
                 aria-label="Key formulas summary"
-                className="rounded-xl border border-[var(--color-accent)]/30 bg-[var(--color-bg-surface)] p-5 shadow-[var(--shadow-card)] sm:p-6 print:break-inside-avoid"
+                className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 shadow-[var(--shadow-card)] sm:p-6 print:break-inside-avoid"
               >
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="m-0 text-sm font-bold tracking-wider text-[var(--color-accent)] uppercase">
+                <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="m-0 text-xs font-bold tracking-wider text-[var(--color-accent)] uppercase">
                     Core Unit Formulas
                   </h2>
                   <button
                     type="button"
                     onClick={() => setActiveTab("formulas")}
-                    className="cursor-pointer border-0 bg-transparent p-0 text-xs font-semibold text-[var(--color-accent)] hover:underline print:hidden"
+                    className="cursor-pointer border-0 bg-transparent p-0 text-xs font-medium text-[var(--color-text-muted)] hover:text-[var(--color-accent)] print:hidden"
                   >
-                    Switch to Quick Formula Sheet →
+                    Quick Formula Sheet →
                   </button>
                 </div>
 
@@ -481,12 +566,12 @@ export default function NotesReaderView({
                     return (
                       <div
                         key={idx}
-                        className="flex items-start justify-between gap-2 rounded-lg border border-[var(--color-border)] border-l-4 border-l-[var(--color-accent)] bg-[var(--color-bg-base)] px-3.5 py-2.5 text-sm text-[var(--color-text-primary)]"
+                        className="group flex items-start justify-between gap-2 rounded-lg border border-[var(--color-border)] border-l-3 border-l-[var(--color-accent)]/75 bg-[var(--color-bg-base)] px-3.5 py-2.5 text-sm text-[var(--color-text-primary)]"
                       >
                         <div className="reader-prose min-w-0 flex-1">
                           <MathText text={formula} />
                         </div>
-                        <div className="flex shrink-0 items-center gap-1.5 print:hidden">
+                        <div className="flex shrink-0 items-center gap-1 opacity-65 transition-opacity group-hover:opacity-100 focus-within:opacity-100 print:hidden">
                           <PinToggleButton
                             id={`pin-note-${activeNote.id}-kf-${idx}`}
                             sourceType="note"
@@ -499,7 +584,7 @@ export default function NotesReaderView({
                           <button
                             type="button"
                             onClick={() => handleCopyFormula(copyKey, formula)}
-                            className="shrink-0 cursor-pointer rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2 py-0.5 text-[0.68rem] font-semibold text-[var(--color-text-secondary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
+                            className="shrink-0 cursor-pointer rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2 py-0.5 text-[0.68rem] font-medium text-[var(--color-text-secondary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
                           >
                             {copiedFormulaKey === copyKey
                               ? "Copied ✓"
@@ -517,28 +602,28 @@ export default function NotesReaderView({
                 <section
                   key={section.id}
                   id={section.id}
-                  className="scroll-mt-24 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 shadow-[var(--shadow-card)] sm:p-6 print:break-inside-avoid"
+                  className="scroll-mt-24 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-6 shadow-[var(--shadow-card)] sm:p-7 print:break-inside-avoid"
                 >
-                  <div className="mb-2 flex items-center gap-2">
-                    <span className="rounded bg-[var(--color-bg-muted)] px-2 py-0.5 font-mono text-xs font-bold text-[var(--color-text-muted)]">
+                  <div className="mb-3 flex items-center gap-2.5">
+                    <span className="rounded bg-[var(--color-bg-muted)] px-2 py-0.5 font-mono text-xs font-semibold text-[var(--color-text-muted)]">
                       {String(idx + 1).padStart(2, "0")}
                     </span>
-                    <h2 className="m-0 text-lg font-bold text-[var(--color-text-primary)]">
+                    <h2 className="m-0 text-lg font-bold tracking-tight text-[var(--color-text-primary)]">
                       {section.heading}
                     </h2>
                   </div>
 
-                  <div className="reader-prose text-[0.95rem] leading-relaxed text-[var(--color-text-secondary)]">
+                  <div className="reader-prose max-w-[68ch] text-[0.95rem] leading-[1.72] text-[var(--color-text-secondary)]">
                     <MathText text={section.body} />
                   </div>
 
                   {section.formula && (
-                    <div className="mt-4 rounded-xl border border-[var(--color-accent)]/35 bg-[var(--color-accent-light)]/30 p-4">
-                      <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <div className="group mt-5 max-w-[68ch] rounded-xl border border-[var(--color-border)] border-l-3 border-l-[var(--color-accent)] bg-[var(--color-bg-base)] p-4">
+                      <div className="mb-2 flex items-center justify-between gap-2">
                         <div className="text-[0.7rem] font-bold tracking-wider text-[var(--color-accent)] uppercase">
                           {section.formulaTitle ?? "Formula"}
                         </div>
-                        <div className="flex items-center gap-1.5 print:hidden">
+                        <div className="flex items-center gap-1.5 opacity-65 transition-opacity group-hover:opacity-100 focus-within:opacity-100 print:hidden">
                           <PinToggleButton
                             id={`pin-note-${activeNote.id}-sec-${section.id}`}
                             sourceType="note"
@@ -555,11 +640,11 @@ export default function NotesReaderView({
                                 section.formula ?? ""
                               )
                             }
-                            className="cursor-pointer rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2 py-0.5 text-[0.68rem] font-semibold text-[var(--color-text-secondary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
+                            className="cursor-pointer rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2 py-0.5 text-[0.68rem] font-medium text-[var(--color-text-secondary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
                           >
                             {copiedFormulaKey === `sec-${section.id}`
                               ? "Copied ✓"
-                              : "Copy Formula"}
+                              : "Copy"}
                           </button>
                         </div>
                       </div>
@@ -570,7 +655,7 @@ export default function NotesReaderView({
                   )}
 
                   {section.callout && (
-                    <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50/75 px-3.5 py-2.5 text-xs leading-relaxed text-amber-950">
+                    <div className="mt-4 max-w-[68ch] rounded-lg border border-amber-200/80 bg-amber-50/55 px-3.5 py-2.5 text-xs leading-relaxed text-amber-950">
                       <strong className="font-semibold">Exam Tip:</strong>{" "}
                       <MathText text={section.callout} inline />
                     </div>
@@ -583,7 +668,7 @@ export default function NotesReaderView({
                 <section
                   aria-label="Common exam traps"
                   data-exam-traps-callout="true"
-                  className="rounded-xl border border-amber-300/80 bg-[var(--color-bg-surface)] p-5 shadow-[var(--shadow-card)] sm:p-6 print:break-inside-avoid print:border-slate-300"
+                  className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 shadow-[var(--shadow-card)] sm:p-6 print:break-inside-avoid print:border-slate-300"
                 >
                   <button
                     type="button"
@@ -592,17 +677,12 @@ export default function NotesReaderView({
                     onClick={() => setTrapsExpanded((v) => !v)}
                     className="flex w-full cursor-pointer items-center justify-between gap-3 border-0 bg-transparent p-0 text-left"
                   >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded bg-amber-100 px-2 py-0.5 text-[0.65rem] font-bold tracking-wider text-amber-900 uppercase print:border print:border-slate-300 print:bg-white print:text-slate-900">
-                        High-Frequency Pitfalls
-                      </span>
-                      <h2 className="m-0 text-base font-bold text-[var(--color-text-primary)]">
-                        Common Exam Traps ({examTraps.length})
-                      </h2>
-                    </div>
+                    <h2 className="m-0 text-base font-semibold text-[var(--color-text-primary)]">
+                      Common Exam Traps ({examTraps.length})
+                    </h2>
 
-                    <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-[var(--color-accent)] print:hidden">
-                      <span>{trapsExpanded ? "Collapse" : "Inspect Traps"}</span>
+                    <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-[var(--color-text-secondary)] print:hidden">
+                      <span>{trapsExpanded ? "Hide" : "Show"}</span>
                       <svg
                         width="14"
                         height="14"
@@ -701,22 +781,31 @@ export default function NotesReaderView({
         ) : (
           /* Dedicated Quick Formula Sheet Tab (Last-Night Revision + Print Ready) */
           <div ref={articleRef} className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--color-accent)]/30 bg-[var(--color-accent-light)]/35 p-4 print:border-slate-300 print:bg-white">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)] print:border-slate-300 print:bg-white">
               <div>
                 <h2 className="m-0 text-base font-bold text-[var(--color-text-primary)]">
                   Quick Formula Sheet — {subject.code} ({activeNote.unit})
                 </h2>
                 <p className="mt-0.5 mb-0 text-xs text-[var(--color-text-secondary)]">
-                  Condensed equations, sign conventions, and high-yield exam rules for rapid last-night revision.
+                  Condensed equations and key rules for rapid revision.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="cursor-pointer rounded-lg border border-[var(--color-accent)] bg-white px-3.5 py-1.5 text-xs font-semibold text-[var(--color-accent)] hover:bg-[var(--color-accent-light)] print:hidden"
-              >
-                Print Formula Sheet
-              </button>
+              <div className="flex items-center gap-2 print:hidden">
+                <button
+                  type="button"
+                  onClick={handlePrintTwoColFormulaSheet}
+                  className="cursor-pointer rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-secondary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
+                >
+                  2-Col A4 Sheet
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="cursor-pointer rounded-lg border border-[var(--color-accent)] bg-white px-3.5 py-1.5 text-xs font-semibold text-[var(--color-accent)] hover:bg-[var(--color-accent-light)]"
+                >
+                  Print Sheet
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -725,13 +814,13 @@ export default function NotesReaderView({
                 return (
                   <article
                     key={idx}
-                    className="rounded-xl border border-[var(--color-border)] border-l-4 border-l-[var(--color-accent)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)] sm:p-5 print:break-inside-avoid"
+                    className="group rounded-xl border border-[var(--color-border)] border-l-3 border-l-[var(--color-accent)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)] sm:p-5 print:break-inside-avoid"
                   >
                     <div className="mb-2 flex items-center justify-between gap-2">
                       <div className="text-xs font-bold tracking-wider text-[var(--color-accent)] uppercase">
                         {item.label}
                       </div>
-                      <div className="flex items-center gap-1.5 print:hidden">
+                      <div className="flex items-center gap-1.5 opacity-65 transition-opacity group-hover:opacity-100 focus-within:opacity-100 print:hidden">
                         <PinToggleButton
                           id={`pin-note-${activeNote.id}-fs-${idx}`}
                           sourceType="note"
@@ -746,11 +835,11 @@ export default function NotesReaderView({
                           onClick={() =>
                             handleCopyFormula(copyKey, item.expression)
                           }
-                          className="cursor-pointer rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2 py-0.5 text-[0.68rem] font-semibold text-[var(--color-text-secondary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
+                          className="cursor-pointer rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2 py-0.5 text-[0.68rem] font-medium text-[var(--color-text-secondary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
                         >
                           {copiedFormulaKey === copyKey
                             ? "Copied ✓"
-                            : "Copy Formula"}
+                            : "Copy"}
                         </button>
                       </div>
                     </div>

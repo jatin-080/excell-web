@@ -348,22 +348,19 @@ export default function PracticeSetupView({
       {/* Header */}
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="mt-0 mb-1.5 text-xs font-semibold tracking-widest text-[var(--color-accent)] uppercase">
-            Practice &amp; Mock Test Simulator
-          </p>
           <h1 className="m-0 text-2xl font-bold tracking-tight text-[var(--color-text-primary)] sm:text-3xl">
-            Quiz Prep &amp; Exam Simulator
+            Practice Simulator
           </h1>
-          <p className="mt-1.5 mb-0 max-w-2xl text-base leading-relaxed text-[var(--color-text-secondary)]">
-            Configure a focused practice session, build a custom shuffled mock,
-            or launch a timed CBT exam across core engineering subjects.
+          <p className="mt-1.5 mb-0 max-w-2xl text-sm leading-relaxed text-[var(--color-text-secondary)] sm:text-base">
+            Pick your subjects, mode, and timer to start a practice set or
+            timed mock.
           </p>
         </div>
 
         {/* Preferred Interface Toggle */}
         <div className="shrink-0">
           <span className="mb-1 block text-[0.7rem] font-semibold tracking-wider text-[var(--color-text-muted)] uppercase">
-            Default CBT Interface
+            CBT Interface
           </span>
           <LayoutGroup id="practice-setup-theme">
             <div
@@ -499,7 +496,7 @@ export default function PracticeSetupView({
             {/* Mode Switcher: Standard vs Custom Mock Builder */}
             <div className="mb-5 flex flex-col gap-3 border-b border-[var(--color-border)] pb-4 sm:flex-row sm:items-center sm:justify-between">
               <h2 className="m-0 text-lg font-semibold text-[var(--color-text-primary)]">
-                1. Configure Your Session
+                1. Session Setup
               </h2>
 
               <LayoutGroup id="practice-setup-mode">
@@ -552,7 +549,7 @@ export default function PracticeSetupView({
                         className="absolute inset-0 rounded-md bg-[var(--color-accent)] will-change-transform"
                       />
                     )}
-                    <span className="relative z-10">Custom Mock Builder</span>
+                    <span className="relative z-10">Custom Mock</span>
                   </button>
                 </div>
               </LayoutGroup>
@@ -673,11 +670,11 @@ export default function PracticeSetupView({
               </>
             ) : (
               <>
-                {/* Custom Mock Builder: Multi-select Difficulty Levels */}
+                {/* Custom Mock: Difficulty Levels */}
                 <div className="mb-5">
                   <div className="mb-2 flex items-center justify-between gap-2">
                     <span className="text-sm font-medium text-[var(--color-text-secondary)]">
-                      Difficulty Levels (Multi-select)
+                      Difficulty
                     </span>
                     <button
                       type="button"
@@ -726,11 +723,11 @@ export default function PracticeSetupView({
                   </div>
                 </div>
 
-                {/* Custom Mock Builder: Multi-select Question Types */}
+                {/* Custom Mock: Question Types */}
                 <div className="mb-5">
                   <div className="mb-2 flex items-center justify-between gap-2">
                     <span className="text-sm font-medium text-[var(--color-text-secondary)]">
-                      Question Types (Multi-select)
+                      Question Types
                     </span>
                     <button
                       type="button"
@@ -883,7 +880,7 @@ export default function PracticeSetupView({
                     />
                   </div>
                   <p className="mt-1.5 mb-0 text-[0.7rem] text-[var(--color-text-muted)]">
-                    Shuffled randomly from matching questions on launch.
+                    Shuffled on launch.
                   </p>
                 </div>
 
@@ -949,12 +946,11 @@ export default function PracticeSetupView({
                       Practice Mode
                     </span>
                     <span className="rounded bg-emerald-100 px-2 py-0.5 text-[0.68rem] font-semibold text-emerald-800">
-                      Guided + Hints
+                      Guided
                     </span>
                   </div>
                   <p className="mt-1 mb-0 text-xs leading-relaxed text-[var(--color-text-secondary)]">
-                    Includes conceptual hints, instant &ldquo;Show Answer &amp;
-                    Explanation&rdquo;, and relaxed elapsed time tracking.
+                    Hints, instant answers, and step-by-step explanations.
                   </p>
                 </button>
 
@@ -972,12 +968,11 @@ export default function PracticeSetupView({
                       Exam Mode
                     </span>
                     <span className="rounded bg-amber-100 px-2 py-0.5 text-[0.68rem] font-semibold text-amber-800">
-                      Strict Timer
+                      Timed CBT
                     </span>
                   </div>
                   <p className="mt-1 mb-0 text-xs leading-relaxed text-[var(--color-text-secondary)]">
-                    Auto-submits when countdown expires. Answers &amp;
-                    explanations unlock after final submission.
+                    Countdown timer; answers unlock after submission.
                   </p>
                 </button>
               </div>
@@ -1114,16 +1109,12 @@ export default function PracticeSetupView({
             className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)] sm:p-6"
           >
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="m-0 text-base font-semibold text-[var(--color-text-primary)]">
-                  2. Focused Revision Sets
-                </h2>
-                <p className="mt-0.5 mb-0 text-xs text-[var(--color-text-secondary)]">
-                  {dataMode === "supabase"
-                    ? "Launch targeted practice sessions synced with your account."
-                    : "Launch targeted practice sessions saved locally in your browser."}
-                </p>
-              </div>
+              <h2 className="m-0 text-base font-semibold text-[var(--color-text-primary)]">
+                2. Revision Sets
+              </h2>
+              <span className="text-xs text-[var(--color-text-muted)]">
+                {dataMode === "supabase" ? "Cloud synced" : "Saved locally"}
+              </span>
             </div>
 
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
@@ -1132,7 +1123,7 @@ export default function PracticeSetupView({
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-semibold text-[var(--color-text-primary)]">
-                      Practice Bookmarked
+                      Bookmarked
                     </span>
                     <span
                       className={`rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums ${
@@ -1146,10 +1137,10 @@ export default function PracticeSetupView({
                   </div>
                   <p className="mt-1.5 mb-3 text-xs leading-relaxed text-[var(--color-text-secondary)]">
                     {bookmarkedCount > 0
-                      ? `Review ${bookmarkedCount} bookmarked ${
+                      ? `${bookmarkedCount} saved ${
                           bookmarkedCount === 1 ? "question" : "questions"
-                        } in guided Practice Mode.`
-                      : "Bookmark questions during an exam or review to build your custom set."}
+                        } ready for guided review.`
+                      : "Bookmark questions during practice or review."}
                   </p>
                 </div>
 
@@ -1202,10 +1193,10 @@ export default function PracticeSetupView({
                   </div>
                   <p className="mt-1.5 mb-3 text-xs leading-relaxed text-[var(--color-text-secondary)]">
                     {mistakeCount > 0
-                      ? `Retry ${mistakeCount} previously missed ${
+                      ? `${mistakeCount} missed ${
                           mistakeCount === 1 ? "question" : "questions"
-                        }. Solving them right removes them automatically.`
-                      : "All clear — missed questions from completed tests are collected here automatically."}
+                        } — cleared automatically once solved right.`
+                      : "Missed questions from completed tests collect here."}
                   </p>
                 </div>
 
@@ -1317,7 +1308,7 @@ export default function PracticeSetupView({
           >
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h2 className="m-0 text-lg font-semibold text-[var(--color-text-primary)]">
-                Past Attempts / Progress
+                Recent Attempts
               </h2>
               <div className="flex items-center gap-1.5">
                 <span
@@ -1327,7 +1318,7 @@ export default function PracticeSetupView({
                       : "bg-[var(--color-bg-muted)] text-[var(--color-text-secondary)]"
                   }`}
                 >
-                  {dataMode === "supabase" ? "Cloud Synced" : "Guest / Local"}
+                  {dataMode === "supabase" ? "Cloud Synced" : "Local"}
                 </span>
                 {attemptHistory.length > 0 && (
                   <span className="rounded-full bg-[var(--color-accent-light)] px-2.5 py-0.5 text-xs font-semibold text-[var(--color-accent)]">
@@ -1340,12 +1331,11 @@ export default function PracticeSetupView({
             {attemptHistory.length === 0 ? (
               <div className="rounded-lg border border-dashed border-[var(--color-border)] bg-[var(--color-bg-base)] p-4">
                 <p className="mt-0 mb-1 text-sm font-medium text-[var(--color-text-primary)]">
-                  No completed mock attempts yet
+                  No completed attempts yet
                 </p>
                 <p className="m-0 text-xs leading-relaxed text-[var(--color-text-secondary)]">
-                  Complete any Practice or Exam session to save your score
-                  history and unlock accuracy trends, topic strength breakdowns,
-                  and question-by-question pacing insights.
+                  Completed tests appear here with scores, accuracy, and full
+                  solution review.
                 </p>
               </div>
             ) : (

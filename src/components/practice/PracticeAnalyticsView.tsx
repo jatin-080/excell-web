@@ -12,7 +12,6 @@ import EmptyStateCard from "@/components/EmptyStateCard";
 import FeedbackModal from "@/components/FeedbackModal";
 import MathText from "@/components/MathText";
 import {
-  AnimatedNumber,
   EXEC_EASE,
   EXEC_SPRING,
 } from "@/components/MotionPrimitives";
@@ -63,10 +62,11 @@ export interface PracticeAnalyticsViewProps {
 
 type ReviewFilter =
   | "all"
-  | "correct"
   | "incorrect"
   | "unattempted"
-  | "marked";
+  | "marked"
+  | "correct"
+  | "ungraded";
 
 type OutcomeSegmentKey = "correct" | "incorrect" | "unattempted";
 
@@ -150,6 +150,7 @@ export default function PracticeAnalyticsView({
   const [copiedSummary, setCopiedSummary] = useState<boolean>(false);
   const [downloadedPng, setDownloadedPng] = useState<boolean>(false);
   const [isExportingPng, setIsExportingPng] = useState<boolean>(false);
+  const [analyticsExpanded, setAnalyticsExpanded] = useState<boolean>(false);
   const [expandAllSolutions, setExpandAllSolutions] = useState<boolean>(false);
   const [reportedQuestion, setReportedQuestion] = useState<{
     id: string;
@@ -293,13 +294,6 @@ export default function PracticeAnalyticsView({
     ? donutSegments.find((s) => s.key === activeOutcome) ?? null
     : null;
 
-  // Marks gained vs negative lost proportions
-  const marksTotalMagnitude =
-    analytics.marksGained + analytics.negativeMarksLost;
-  const gainedBarPct =
-    marksTotalMagnitude > 0
-      ? (analytics.marksGained / marksTotalMagnitude) * 100
-      : 100;
 
   // Pacing breakdown metrics
   const pacingTotalSec = Math.max(
@@ -431,6 +425,8 @@ export default function PracticeAnalyticsView({
             return !detail.isAttempted;
           case "marked":
             return Boolean(detail.isMarkedForReview);
+          case "ungraded":
+            return detail.isAttempted && isDetailUngraded(detail);
           case "all":
           default:
             return true;
@@ -441,18 +437,27 @@ export default function PracticeAnalyticsView({
   const filterPills: Array<{ key: ReviewFilter; label: string; count: number }> =
     [
       { key: "all", label: "All", count: analytics.totalQuestions },
-      { key: "correct", label: "Correct", count: analytics.correctCount },
       { key: "incorrect", label: "Incorrect", count: analytics.incorrectCount },
       {
         key: "unattempted",
-        label: "Unattempted",
+        label: "Skipped",
         count: analytics.unattemptedCount,
       },
       {
         key: "marked",
-        label: "Marked for Review",
+        label: "Flagged",
         count: analytics.markedForReviewCount,
       },
+      { key: "correct", label: "Correct", count: analytics.correctCount },
+      ...(analytics.ungradedCount > 0
+        ? [
+            {
+              key: "ungraded" as const,
+              label: "Ungraded",
+              count: analytics.ungradedCount,
+            },
+          ]
+        : []),
     ];
 
   async function handleCopyResultSummary() {
@@ -501,302 +506,331 @@ export default function PracticeAnalyticsView({
     }
   }
 
+  const gradedAttemptedCount = analytics.correctCount + analytics.incorrectCount;
+
   return (
     <div className="mx-auto w-full max-w-[1800px] px-4 py-8 sm:px-6 sm:py-10 lg:px-10 xl:px-12">
       {/* Header & Top Action Bar */}
-      <div className="mb-6 flex flex-col gap-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 shadow-[var(--shadow-card)] lg:flex-row lg:items-center lg:justify-between">
+      <div className="mb-5 flex flex-col gap-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 shadow-[var(--shadow-card)] lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <div className="mb-1.5 flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-[var(--color-accent-light)] px-2.5 py-0.5 text-xs font-semibold text-[var(--color-accent)]">
-              Stage 4 · Performance Analytics
-            </span>
-            <span
-              className={`rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase ${
-                record.config.mode === "exam"
-                  ? "bg-amber-100 text-amber-800"
-                  : "bg-emerald-100 text-emerald-800"
-              }`}
-            >
-              {record.config.mode} Mode
+          <div className="mb-1 flex flex-wrap items-center gap-2 text-xs">
+            <span className="font-semibold text-[var(--color-accent)]">
+              {record.config.mode === "exam"
+                ? "Exam Review"
+                : "Practice Review"}
             </span>
             {isPastAttemptReview && (
-              <span className="rounded-full border border-[var(--color-border)] bg-[var(--color-bg-muted)] px-2.5 py-0.5 text-xs font-medium text-[var(--color-text-secondary)]">
-                Reviewing Saved Attempt
-              </span>
+              <>
+                <span aria-hidden="true" className="text-[var(--color-text-muted)]">
+                  ·
+                </span>
+                <span className="text-[var(--color-text-secondary)]">
+                  Saved Attempt
+                </span>
+              </>
             )}
+            <span aria-hidden="true" className="text-[var(--color-text-muted)]">
+              ·
+            </span>
+            <span className="text-[var(--color-text-muted)]">
+              {new Date(record.timestamp).toLocaleString("en-IN", {
+                dateStyle: "medium",
+                timeStyle: "short",
+              })}
+            </span>
           </div>
           <h1 className="m-0 text-2xl font-bold tracking-tight text-[var(--color-text-primary)] sm:text-3xl">
             {record.config.title ||
               `${record.config.examType} — ${record.config.level}`}
           </h1>
-          <p className="mt-1 mb-0 text-xs text-[var(--color-text-muted)]">
-            Completed on{" "}
-            {new Date(record.timestamp).toLocaleString("en-IN", {
-              dateStyle: "medium",
-              timeStyle: "short",
-            })}
-          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 print:hidden">
-          <button
-            type="button"
-            id="analytics-copy-summary-btn"
-            onClick={handleCopyResultSummary}
-            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${
-              copiedSummary
-                ? "border-emerald-300 bg-emerald-50 text-emerald-800"
-                : "border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-primary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
-            }`}
-          >
-            <AnimatePresence mode="wait" initial={false}>
-              {copiedSummary ? (
-                <motion.span
-                  key="copied-icon"
-                  initial={
-                    shouldReduce ? { opacity: 1 } : { scale: 0.6, opacity: 0 }
-                  }
-                  animate={{ scale: 1, opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
-                  className="inline-flex items-center gap-1.5"
-                >
-                  <svg
-                    width="14"
-                    height="14"
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.1"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <polyline points="3 8.5 6.5 12 13 4.5" />
-                  </svg>
-                  <span>Copied</span>
-                </motion.span>
-              ) : (
-                <motion.span
-                  key="copy-icon"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.12 }}
-                  className="inline-flex items-center gap-1.5"
-                >
-                  <svg
-                    width="14"
-                    height="14"
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.6"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <rect x="5" y="5" width="9" height="9" rx="1.5" />
-                    <path d="M11 3.5V3a1.5 1.5 0 0 0-1.5-1.5H3A1.5 1.5 0 0 0 1.5 3v6.5A1.5 1.5 0 0 0 3 11h.5" />
-                  </svg>
-                  <span>Copy Result Summary</span>
-                </motion.span>
-              )}
-            </AnimatePresence>
-          </button>
-
-          <button
-            type="button"
-            id="analytics-download-png-btn"
-            disabled={isExportingPng}
-            onClick={() => {
-              void handleDownloadResultCardPng();
-            }}
-            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${
-              downloadedPng
-                ? "border-emerald-300 bg-emerald-50 text-emerald-800"
-                : "border-[var(--color-accent)]/50 bg-[var(--color-accent-light)] text-[var(--color-accent)] hover:bg-[var(--color-accent)] hover:text-white"
-            }`}
-          >
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
+        <div className="flex flex-col items-start gap-2 lg:items-end print:hidden">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={incorrectQuestionIds.length === 0}
+              onClick={() => onRetakeIncorrectOnly(incorrectQuestionIds)}
+              className="cursor-pointer rounded-lg border border-[var(--color-accent)] bg-white px-3.5 py-2 text-xs font-semibold text-[var(--color-accent)] hover:bg-[var(--color-accent-light)] disabled:cursor-not-allowed disabled:border-[var(--color-border)] disabled:text-[var(--color-text-muted)] disabled:hover:bg-white sm:text-sm"
             >
-              <path d="M8 2.5v7.5" />
-              <polyline points="5 7.5 8 10.5 11 7.5" />
-              <path d="M2.5 12v1.5h11V12" />
-            </svg>
-            <span>
-              {isExportingPng
-                ? "Rendering PNG..."
-                : downloadedPng
-                ? "Downloaded PNG ✓"
-                : "Download Result Card (.png)"}
-            </span>
-          </button>
+              {incorrectQuestionIds.length > 0
+                ? `Retry Incorrect (${incorrectQuestionIds.length})`
+                : "0 Incorrect to Retry"}
+            </button>
 
-          <button
-            type="button"
-            id="analytics-print-report-btn"
-            onClick={() => window.print()}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] px-3 py-2 text-xs font-semibold text-[var(--color-text-primary)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
-          >
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
+            <button
+              type="button"
+              onClick={onStartNewTest}
+              className="cursor-pointer rounded-lg border-0 bg-[var(--color-accent)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--color-accent-hover)] sm:text-sm"
             >
-              <polyline points="4 6 4 2 12 2 12 6" />
-              <path d="M4 12H2.5A1.5 1.5 0 0 1 1 10.5v-3A1.5 1.5 0 0 1 2.5 6h11A1.5 1.5 0 0 1 15 7.5v3a1.5 1.5 0 0 1-1.5 1.5H12" />
-              <rect x="4" y="9.5" width="8" height="4.5" />
-            </svg>
-            <span>Print / Save Report (PDF)</span>
-          </button>
+              Back to Practice
+            </button>
+          </div>
 
-          <button
-            type="button"
-            disabled={incorrectQuestionIds.length === 0}
-            onClick={() => onRetakeIncorrectOnly(incorrectQuestionIds)}
-            className="cursor-pointer rounded-lg border border-[var(--color-accent)] bg-white px-3.5 py-2 text-xs font-semibold text-[var(--color-accent)] hover:bg-[var(--color-accent-light)] disabled:cursor-not-allowed disabled:border-[var(--color-border)] disabled:text-[var(--color-text-muted)] disabled:hover:bg-white sm:text-sm"
-          >
-            {incorrectQuestionIds.length > 0
-              ? `Re-Test Wrong Questions Only (${incorrectQuestionIds.length})`
-              : "0 Wrong to Re-Test"}
-          </button>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              id="analytics-copy-summary-btn"
+              onClick={handleCopyResultSummary}
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-[0.72rem] font-medium transition-colors ${
+                copiedSummary
+                  ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                  : "border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]/60 hover:text-[var(--color-text-primary)]"
+              }`}
+            >
+              <AnimatePresence mode="wait" initial={false}>
+                {copiedSummary ? (
+                  <motion.span
+                    key="copied-icon"
+                    initial={
+                      shouldReduce ? { opacity: 1 } : { scale: 0.6, opacity: 0 }
+                    }
+                    animate={{ scale: 1, opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
+                    className="inline-flex items-center gap-1"
+                  >
+                    <svg
+                      width="12"
+                      height="12"
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.1"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <polyline points="3 8.5 6.5 12 13 4.5" />
+                    </svg>
+                    <span>Copied</span>
+                  </motion.span>
+                ) : (
+                  <motion.span
+                    key="copy-icon"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.12 }}
+                    className="inline-flex items-center gap-1"
+                  >
+                    <svg
+                      width="12"
+                      height="12"
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <rect x="5" y="5" width="9" height="9" rx="1.5" />
+                      <path d="M11 3.5V3a1.5 1.5 0 0 0-1.5-1.5H3A1.5 1.5 0 0 0 1.5 3v6.5A1.5 1.5 0 0 0 3 11h.5" />
+                    </svg>
+                    <span>Copy Summary</span>
+                  </motion.span>
+                )}
+              </AnimatePresence>
+            </button>
 
-          <button
-            type="button"
-            onClick={onStartNewTest}
-            className="cursor-pointer rounded-lg border-0 bg-[var(--color-accent)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--color-accent-hover)] sm:text-sm"
-          >
-            Start New Test
-          </button>
+            <button
+              type="button"
+              id="analytics-download-png-btn"
+              disabled={isExportingPng}
+              onClick={() => {
+                void handleDownloadResultCardPng();
+              }}
+              className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-2.5 py-1 text-[0.72rem] font-medium transition-colors ${
+                downloadedPng
+                  ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                  : "border-[var(--color-border)] bg-[var(--color-bg-base)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]/60 hover:text-[var(--color-text-primary)]"
+              }`}
+            >
+              <svg
+                width="12"
+                height="12"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M8 2.5v7.5" />
+                <polyline points="5 7.5 8 10.5 11 7.5" />
+                <path d="M2.5 12v1.5h11V12" />
+              </svg>
+              <span>
+                {isExportingPng
+                  ? "Rendering..."
+                  : downloadedPng
+                  ? "Saved PNG ✓"
+                  : "Result PNG"}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              id="analytics-print-report-btn"
+              onClick={() => window.print()}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-base)] px-2.5 py-1 text-[0.72rem] font-medium text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-accent)]/60 hover:text-[var(--color-text-primary)]"
+            >
+              <svg
+                width="12"
+                height="12"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <polyline points="4 6 4 2 12 2 12 6" />
+                <path d="M4 12H2.5A1.5 1.5 0 0 1 1 10.5v-3A1.5 1.5 0 0 1 2.5 6h11A1.5 1.5 0 0 1 15 7.5v3a1.5 1.5 0 0 1-1.5 1.5H12" />
+                <rect x="4" y="9.5" width="8" height="4.5" />
+              </svg>
+              <span>Print / PDF</span>
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* 1. KPI Summary Cards */}
+      {/* 1. Scannable Performance Summary Strip */}
       <section
-        aria-label="Key performance indicators"
-        className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5"
+        aria-label="Performance summary"
+        className={`mb-5 grid divide-y divide-[var(--color-border)] rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] shadow-[var(--shadow-card)] sm:divide-x sm:divide-y-0 print:break-inside-avoid ${
+          analytics.ungradedCount > 0
+            ? "grid-cols-2 sm:grid-cols-4"
+            : "grid-cols-1 sm:grid-cols-3"
+        }`}
       >
-        <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)] print:break-inside-avoid">
+        <div className="px-4 py-3.5 sm:px-5">
           <div className="text-xs font-medium text-[var(--color-text-muted)]">
-            Total Score
+            Score
           </div>
-          <div className="mt-1 flex items-baseline gap-1.5">
-            <span className="text-2xl font-bold text-[var(--color-text-primary)]">
-              <AnimatedNumber
-                value={analytics.score}
-                decimals={Number.isInteger(analytics.score) ? 0 : 2}
-              />
+          <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
+            <span className="text-xl font-bold tabular-nums text-[var(--color-text-primary)] sm:text-2xl">
+              {analytics.score}{" "}
+              <span className="text-sm font-medium text-[var(--color-text-muted)]">
+                / {analytics.maxScore}
+              </span>
             </span>
-            <span className="text-sm font-medium text-[var(--color-text-muted)]">
-              / {analytics.maxScore}
+            <span className="text-xs font-semibold text-[var(--color-accent)]">
+              {analytics.percentage}%
             </span>
           </div>
-          <div className="mt-1 text-xs font-semibold text-[var(--color-accent)]">
-            <AnimatedNumber value={analytics.percentage} suffix="% score" />
-          </div>
+          {analytics.negativeMarksLost > 0 && (
+            <div className="mt-0.5 text-[0.7rem] text-[var(--color-text-muted)]">
+              +{analytics.marksGained} gained · -{analytics.negativeMarksLost}{" "}
+              penalty
+            </div>
+          )}
         </div>
 
-        <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)] print:break-inside-avoid">
+        <div className="px-4 py-3.5 sm:px-5">
           <div className="text-xs font-medium text-[var(--color-text-muted)]">
             Accuracy
           </div>
-          <div className="mt-1 text-2xl font-bold text-emerald-700">
-            <AnimatedNumber value={analytics.accuracy} suffix="%" />
-          </div>
-          <div className="mt-1 text-xs text-[var(--color-text-secondary)]">
-            {analytics.correctCount} /{" "}
-            {analytics.correctCount + analytics.incorrectCount} attempted
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)] print:break-inside-avoid">
-          <div className="text-xs font-medium text-[var(--color-text-muted)]">
-            Total Time Spent
-          </div>
-          <div className="mt-1 font-mono text-2xl font-bold text-[var(--color-text-primary)]">
-            {formatDuration(analytics.totalTimeSec)}
-          </div>
-          <div className="mt-1 text-xs text-[var(--color-text-secondary)]">
-            Across {analytics.totalQuestions} questions
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)] print:break-inside-avoid">
-          <div className="text-xs font-medium text-[var(--color-text-muted)]">
-            Avg Time / Question
-          </div>
-          <div className="mt-1 font-mono text-2xl font-bold text-[var(--color-text-primary)]">
-            <AnimatedNumber value={analytics.avgTimePerQuestionSec} suffix="s" />
-          </div>
-          <div className="mt-1 text-xs text-[var(--color-text-secondary)]">
-            Mean question dwell
-          </div>
-        </div>
-
-        <div className="col-span-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)] sm:col-span-1 print:break-inside-avoid">
-          <div className="text-xs font-medium text-[var(--color-text-muted)]">
-            Gained vs Negative Lost
-          </div>
-          <div className="mt-1 flex items-baseline justify-between gap-2 text-sm font-bold">
-            <span className="text-emerald-700">
-              +
-              <AnimatedNumber
-                value={analytics.marksGained}
-                decimals={Number.isInteger(analytics.marksGained) ? 0 : 2}
-              />
+          <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
+            <span className="text-xl font-bold tabular-nums text-emerald-700 sm:text-2xl">
+              {analytics.accuracy}%
             </span>
-            <span className="text-rose-700">
-              -
-              <AnimatedNumber
-                value={analytics.negativeMarksLost}
-                decimals={
-                  Number.isInteger(analytics.negativeMarksLost) ? 0 : 2
-                }
-              />
+            <span className="text-xs text-[var(--color-text-secondary)]">
+              {analytics.correctCount} / {gradedAttemptedCount} graded
             </span>
           </div>
-          <div
-            role="img"
-            aria-label={`Marks gained proportion ${Math.round(gainedBarPct)}%`}
-            className="mt-2 h-2 w-full overflow-hidden rounded-full bg-rose-100"
-          >
-            <motion.div
-              data-print-bar="true"
-              className="h-full rounded-full bg-[#16a34a]"
-              style={{ "--print-width": `${gainedBarPct}%` } as CSSProperties}
-              initial={shouldReduce ? { width: `${gainedBarPct}%` } : { width: "0%" }}
-              animate={{ width: `${gainedBarPct}%` }}
-              transition={
-                shouldReduce
-                  ? { duration: 0 }
-                  : { duration: 0.55, ease: EXEC_EASE }
-              }
-            />
+        </div>
+
+        {analytics.ungradedCount > 0 && (
+          <div className="px-4 py-3.5 sm:px-5">
+            <div className="text-xs font-medium text-[var(--color-text-muted)]">
+              Ungraded
+            </div>
+            <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
+              <span className="text-xl font-bold tabular-nums text-amber-800 sm:text-2xl">
+                {analytics.ungradedCount}
+              </span>
+              <span className="text-xs text-amber-700">
+                Waiting for key
+              </span>
+            </div>
           </div>
-          <div className="mt-1 text-[0.7rem] text-[var(--color-text-muted)]">
-            Net marks: {analytics.score}
+        )}
+
+        <div className="px-4 py-3.5 sm:px-5">
+          <div className="text-xs font-medium text-[var(--color-text-muted)]">
+            Time Spent
+          </div>
+          <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
+            <span className="font-mono text-xl font-bold text-[var(--color-text-primary)] sm:text-2xl">
+              {formatDuration(analytics.totalTimeSec)}
+            </span>
+            <span className="text-xs text-[var(--color-text-secondary)]">
+              {analytics.avgTimePerQuestionSec}s / Q
+            </span>
           </div>
         </div>
       </section>
 
-      {/* Row 2: Outcome Donut + Subject/Topic Bars */}
-      <div className="mb-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
+      {/* Progressive Disclosure: Detailed Breakdown, Pacing & Attempt History */}
+      <div className="mb-5 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] shadow-[var(--shadow-card)] print:hidden">
+        <button
+          type="button"
+          id="analytics-details-toggle"
+          aria-expanded={analyticsExpanded}
+          aria-controls="analytics-details-panel"
+          onClick={() => setAnalyticsExpanded((v) => !v)}
+          className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-2 border-0 bg-transparent px-4 py-3 text-left transition-colors hover:bg-[var(--color-bg-base)]/70 sm:px-5"
+        >
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="font-semibold text-[var(--color-text-primary)]">
+              Topic Breakdown, Pacing &amp; Attempt History
+            </span>
+            <span className="text-[var(--color-text-muted)]">
+              {analytics.subjectBreakdown.length}{" "}
+              {analytics.subjectBreakdown.length === 1
+                ? "subject"
+                : "subjects"}{" "}
+              · {chronologicalHistory.length}{" "}
+              {chronologicalHistory.length === 1 ? "attempt" : "attempts"}
+              {diagnosticTiming.timeTrapIds.size > 0
+                ? ` · ${diagnosticTiming.timeTrapIds.size} time ${
+                    diagnosticTiming.timeTrapIds.size === 1 ? "trap" : "traps"
+                  }`
+                : ""}
+            </span>
+          </div>
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--color-accent)]">
+            <span>{analyticsExpanded ? "Hide details" : "Show details"}</span>
+            <svg
+              width="13"
+              height="13"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.75"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+              className={`transition-transform duration-150 ${
+                analyticsExpanded ? "rotate-180" : "rotate-0"
+              }`}
+            >
+              <polyline points="4 6 8 10 12 6" />
+            </svg>
+          </span>
+        </button>
+
+        {analyticsExpanded && (
+          <div
+            id="analytics-details-panel"
+            className="border-t border-[var(--color-border)] p-4 sm:p-5"
+          >
+            {/* Row 2: Outcome Donut + Subject/Topic Bars */}
+            <div className="mb-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* 2. Outcome Breakdown Donut Chart */}
         <section
           aria-label="Outcome breakdown donut chart"
@@ -1493,13 +1527,9 @@ export default function PracticeAnalyticsView({
           )}
         </div>
       </section>
-
-      {/* Analytics Result Card Ad Slot */}
-      <AdSlot
-        variant="result-card"
-        slotId="practice-analytics-result-card"
-        className="mb-6 print:hidden"
-      />
+          </div>
+        )}
+      </div>
 
       {/* 6. Filterable Question-by-Question Review */}
       <section
@@ -1509,11 +1539,11 @@ export default function PracticeAnalyticsView({
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="m-0 text-lg font-semibold text-[var(--color-text-primary)]">
-              Question-by-Question Review
+              Question Review
             </h2>
             <p className="mt-0.5 mb-0 text-xs text-[var(--color-text-secondary)]">
-              Inspect pacing flags, tag root causes on missed items, and reveal
-              hints, formulas, and explanations progressively
+              Incorrect and skipped questions expand automatically; correct items
+              stay compact until opened.
             </p>
           </div>
 
@@ -1523,7 +1553,7 @@ export default function PracticeAnalyticsView({
               onClick={() => setExpandAllSolutions((v) => !v)}
               className="cursor-pointer rounded-full border border-[var(--color-border)] bg-[var(--color-bg-base)] px-3 py-1 text-xs font-semibold text-[var(--color-text-secondary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
             >
-              {expandAllSolutions ? "Collapse Solutions" : "Expand All Solutions"}
+              {expandAllSolutions ? "Collapse Correct" : "Expand All"}
             </button>
 
             <LayoutGroup id="analytics-review-filters">
@@ -1567,21 +1597,38 @@ export default function PracticeAnalyticsView({
             icon="check"
             compact
             dataTestAttr="analytics-filter-empty"
-            title={`No ${reviewFilter} questions in this attempt`}
-            description="Switch back to All Questions to review the full solution breakdown."
+            title={`No ${
+              filterPills.find((p) => p.key === reviewFilter)?.label.toLowerCase() ??
+              reviewFilter
+            } questions in this attempt`}
+            description="Switch back to All to inspect the full review."
             primaryAction={{
               label: "Show All Questions",
               onClick: () => setReviewFilter("all"),
             }}
           />
         ) : (
-          <div className="space-y-4">
+          <div className="space-y-3">
             {filteredDetails.map(({ detail, index }) => {
               const question = questionMap.get(detail.questionId);
               if (!question) return null;
+              const ungradedItem =
+                isDetailUngraded(detail) ||
+                (detail.isAttempted &&
+                  !detail.isCorrect &&
+                  question.correctAnswer === undefined &&
+                  detail.correctAnswer === undefined &&
+                  detail.marksAwarded === 0);
+              const isIncorrectItem =
+                detail.isAttempted && !detail.isCorrect && !ungradedItem;
+              const defaultCardExpanded =
+                expandAllSolutions || !detail.isCorrect;
+              const initialRevealStep: 0 | 1 | 2 | 3 =
+                expandAllSolutions || isIncorrectItem ? 3 : 0;
+
               return (
                 <ReviewQuestionCard
-                  key={`${detail.questionId}-${expandAllSolutions ? "open" : "step"}`}
+                  key={`${detail.questionId}-${expandAllSolutions ? "all" : "smart"}`}
                   question={question}
                   detail={detail}
                   questionNumber={index + 1}
@@ -1589,7 +1636,8 @@ export default function PracticeAnalyticsView({
                   isTimeTrap={diagnosticTiming.timeTrapIds.has(detail.questionId)}
                   isFastWin={diagnosticTiming.fastWinIds.has(detail.questionId)}
                   activeRootCause={mistakeCauses[detail.questionId] ?? null}
-                  initialRevealStep={expandAllSolutions ? 3 : 0}
+                  defaultCardExpanded={defaultCardExpanded}
+                  initialRevealStep={initialRevealStep}
                   onSelectRootCause={(cause) =>
                     setQuestionMistakeCause(detail.questionId, cause)
                   }
@@ -1607,6 +1655,13 @@ export default function PracticeAnalyticsView({
           </div>
         )}
       </section>
+
+      {/* Analytics Result Card Ad Slot */}
+      <AdSlot
+        variant="result-card"
+        slotId="practice-analytics-result-card"
+        className="mt-6 print:hidden"
+      />
 
       <FeedbackModal
         isOpen={reportedQuestion !== null}
@@ -1632,6 +1687,7 @@ function ReviewQuestionCard({
   isTimeTrap,
   isFastWin,
   activeRootCause,
+  defaultCardExpanded,
   initialRevealStep,
   onSelectRootCause,
   onToggleBookmark,
@@ -1644,11 +1700,13 @@ function ReviewQuestionCard({
   isTimeTrap: boolean;
   isFastWin: boolean;
   activeRootCause: MistakeRootCause | null;
+  defaultCardExpanded: boolean;
   initialRevealStep: 0 | 1 | 2 | 3;
   onSelectRootCause: (cause: MistakeRootCause) => void;
   onToggleBookmark: (questionId: string) => void;
   onReportQuestion: (question: QuizQuestion) => void;
 }) {
+  const [cardExpanded, setCardExpanded] = useState<boolean>(defaultCardExpanded);
   const [revealStep, setRevealStep] = useState<0 | 1 | 2 | 3>(initialRevealStep);
   const ungraded =
     isDetailUngraded(detail) ||
@@ -1658,7 +1716,7 @@ function ReviewQuestionCard({
       detail.correctAnswer === undefined &&
       detail.marksAwarded === 0);
   const outcomeLabel = !detail.isAttempted
-    ? "Unattempted"
+    ? "Skipped"
     : ungraded
     ? "Saved — waiting to grade"
     : detail.isCorrect
@@ -1678,6 +1736,98 @@ function ReviewQuestionCard({
       : { ...question, correctAnswer: detail.correctAnswer }
   ) as QuizQuestion;
   const resolvedExplanation = resolvedQuestion.explanation ?? detail.explanation;
+
+  if (!cardExpanded) {
+    return (
+      <article
+        data-review-question-card={resolvedQuestion.id}
+        className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-base)] px-4 py-3 print:break-inside-avoid"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            <span className="text-sm font-bold text-[var(--color-text-primary)]">
+              Q{questionNumber}
+            </span>
+            <span className="rounded bg-[var(--color-accent-light)] px-2 py-0.5 text-[0.7rem] font-semibold text-[var(--color-accent)]">
+              {resolvedQuestion.subject}
+            </span>
+            <span className="truncate text-xs text-[var(--color-text-secondary)]">
+              {resolvedQuestion.topic}
+            </span>
+            {detail.isMarkedForReview && (
+              <span className="rounded border border-violet-200 bg-violet-50 px-2 py-0.5 text-[0.68rem] font-semibold text-violet-700">
+                Flagged
+              </span>
+            )}
+            {isFastWin && (
+              <span
+                data-diagnostic-badge="fast-win"
+                className="rounded border border-emerald-300 bg-emerald-100 px-2 py-0.5 text-[0.68rem] font-bold text-emerald-900"
+              >
+                Fast Win
+              </span>
+            )}
+          </div>
+
+          <div className="flex shrink-0 flex-wrap items-center gap-2 text-xs">
+            <button
+              type="button"
+              aria-pressed={isBookmarked}
+              aria-label={
+                isBookmarked
+                  ? `Remove bookmark for question ${questionNumber}`
+                  : `Bookmark question ${questionNumber}`
+              }
+              onClick={() => onToggleBookmark(resolvedQuestion.id)}
+              className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 text-[0.7rem] font-semibold transition-colors print:hidden ${
+                isBookmarked
+                  ? "border-[var(--color-accent)] bg-[var(--color-accent-light)] text-[var(--color-accent)]"
+                  : "border-[var(--color-border)] bg-white text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]/60 hover:text-[var(--color-text-primary)]"
+              }`}
+            >
+              <svg
+                width="12"
+                height="12"
+                viewBox="0 0 16 16"
+                fill={isBookmarked ? "currentColor" : "none"}
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M4 2.5h8a.5.5 0 0 1 .5.5v10.5l-4.5-3-4.5 3V3a.5.5 0 0 1 .5-.5z" />
+              </svg>
+              <span>{isBookmarked ? "Bookmarked" : "Bookmark"}</span>
+            </button>
+
+            <span className="font-mono text-[var(--color-text-muted)]">
+              {formatDuration(detail.timeSpentSec)}
+            </span>
+            <span className="font-mono font-semibold text-[var(--color-text-primary)]">
+              {detail.marksAwarded > 0
+                ? `+${detail.marksAwarded}`
+                : detail.marksAwarded}{" "}
+              / {detail.maxMarks}
+            </span>
+            <span
+              className={`rounded-full border px-2.5 py-0.5 text-[0.7rem] font-semibold ${outcomeBadgeClasses}`}
+            >
+              {outcomeLabel}
+            </span>
+            <button
+              type="button"
+              aria-expanded={false}
+              onClick={() => setCardExpanded(true)}
+              className="cursor-pointer rounded-md border border-[var(--color-border)] bg-white px-2.5 py-0.5 text-[0.7rem] font-semibold text-[var(--color-text-secondary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)] print:hidden"
+            >
+              Details ▾
+            </button>
+          </div>
+        </div>
+      </article>
+    );
+  }
 
   return (
     <article
@@ -1701,7 +1851,7 @@ function ReviewQuestionCard({
           </span>
           {detail.isMarkedForReview && (
             <span className="rounded border border-violet-200 bg-violet-50 px-2 py-0.5 text-[0.68rem] font-semibold text-violet-700">
-              Marked for Review
+              Flagged
             </span>
           )}
           {isTimeTrap && (
@@ -1789,7 +1939,7 @@ function ReviewQuestionCard({
             <span>Report</span>
           </button>
           <span className="font-mono text-[var(--color-text-secondary)]">
-            Time: {formatDuration(detail.timeSpentSec)}
+            {formatDuration(detail.timeSpentSec)}
           </span>
           <span className="font-mono font-semibold text-[var(--color-text-primary)]">
             {detail.marksAwarded > 0
@@ -1802,6 +1952,14 @@ function ReviewQuestionCard({
           >
             {outcomeLabel}
           </span>
+          <button
+            type="button"
+            aria-expanded={true}
+            onClick={() => setCardExpanded(false)}
+            className="cursor-pointer rounded-md border border-[var(--color-border)] bg-white px-2 py-0.5 text-[0.7rem] font-semibold text-[var(--color-text-secondary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)] print:hidden"
+          >
+            Compact ▴
+          </button>
         </div>
       </div>
 
@@ -1951,13 +2109,22 @@ function ReviewQuestionCard({
       <div className="space-y-2.5 print:hidden">
         <div className="flex flex-wrap items-center gap-2">
           {revealStep === 0 ? (
-            <button
-              type="button"
-              onClick={() => setRevealStep(1)}
-              className="cursor-pointer rounded-lg border border-[var(--color-border)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--color-text-primary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
-            >
-              Step 1: Show Hint →
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => setRevealStep(1)}
+                className="cursor-pointer rounded-lg border border-[var(--color-border)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--color-text-primary)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
+              >
+                Show Hint
+              </button>
+              <button
+                type="button"
+                onClick={() => setRevealStep(resolvedExplanation ? 3 : 2)}
+                className="cursor-pointer rounded-lg border border-[var(--color-accent)]/50 bg-[var(--color-accent-light)] px-3 py-1.5 text-xs font-semibold text-[var(--color-accent)] hover:bg-[var(--color-accent)] hover:text-white"
+              >
+                Show Solution
+              </button>
+            </>
           ) : (
             <>
               <button
@@ -1973,7 +2140,7 @@ function ReviewQuestionCard({
                   onClick={() => setRevealStep(2)}
                   className="cursor-pointer rounded-lg border border-[var(--color-accent)]/50 bg-[var(--color-accent-light)] px-3 py-1.5 text-xs font-semibold text-[var(--color-accent)] hover:bg-[var(--color-accent)] hover:text-white"
                 >
-                  Step 2: Reveal Key Formula →
+                  Reveal Key Formula →
                 </button>
               )}
               {revealStep === 2 && resolvedExplanation && (
@@ -1982,7 +2149,7 @@ function ReviewQuestionCard({
                   onClick={() => setRevealStep(3)}
                   className="cursor-pointer rounded-lg border border-emerald-400 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-600 hover:text-white"
                 >
-                  Step 3: Full Solution →
+                  Full Solution →
                 </button>
               )}
             </>
@@ -1990,16 +2157,18 @@ function ReviewQuestionCard({
         </div>
 
         {revealStep >= 1 && (
-          <div className="rounded-lg border border-amber-200 bg-amber-50/75 px-3 py-2 text-xs text-amber-950">
-            <strong className="font-bold uppercase">Step 1 · Hint:</strong>{" "}
+          <div className="rounded-lg border border-[var(--color-border)] bg-white/80 px-3 py-2 text-xs text-[var(--color-text-secondary)]">
+            <strong className="font-semibold text-[var(--color-text-primary)]">
+              Hint:
+            </strong>{" "}
             <MathText text={getQuestionHint(resolvedQuestion)} inline />
           </div>
         )}
 
         {revealStep >= 2 && (
-          <div className="rounded-lg border border-[var(--color-accent)]/35 bg-[var(--color-accent-light)]/35 px-3 py-2 text-xs text-[var(--color-text-primary)]">
+          <div className="rounded-lg border border-[var(--color-border)] border-l-3 border-l-[var(--color-accent)] bg-white px-3 py-2 text-xs text-[var(--color-text-primary)]">
             <div className="mb-1 text-[0.68rem] font-bold tracking-wider text-[var(--color-accent)] uppercase">
-              Step 2 · Key Formula
+              Key Formula
             </div>
             <MathText text={getQuestionFormulaCue(resolvedQuestion)} />
           </div>
@@ -2008,7 +2177,7 @@ function ReviewQuestionCard({
         {revealStep >= 3 && resolvedExplanation && (
           <div className="rounded-lg border border-[var(--color-border)] bg-white p-3 text-xs leading-relaxed text-[var(--color-text-secondary)] sm:text-[0.83rem]">
             <div className="mb-1 font-semibold text-[var(--color-text-primary)]">
-              Step 3 · Full Solution
+              Solution
             </div>
             <MathText text={resolvedExplanation} />
           </div>

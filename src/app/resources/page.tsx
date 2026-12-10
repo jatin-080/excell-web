@@ -18,8 +18,8 @@ export default function ResourcesPage() {
       <main id="main-content" className="flex-1">
         <ResourceBrowserClient
           mode="notes"
-          title="Subject Notes & Study Summaries"
-          subtitle="Concise unit-wise notes and printable quick formula sheets organized by stream and topic."
+          title="Subject Notes"
+          subtitle="Unit-wise summaries, key equations, and printable formula sheets."
         />
       </main>
       <Footer />

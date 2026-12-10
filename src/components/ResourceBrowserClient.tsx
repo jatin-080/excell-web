@@ -63,6 +63,7 @@ function BrowserInner({
     mode === "pyqs" ? "pyqs" : mode === "notes" ? "notes" : "all"
   );
   const [dismissedNotFound, setDismissedNotFound] = useState(false);
+  const [tipsOpen, setTipsOpen] = useState(false);
 
   const normalizedQuery = query.trim().toLowerCase();
 
@@ -123,81 +124,115 @@ function BrowserInner({
         </div>
       )}
 
-      {mode === "notes" && (
-        <div className="mb-6 flex flex-col gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-[var(--shadow-card)] sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <span className="text-[0.68rem] font-semibold tracking-wider text-[var(--color-accent)] uppercase">
-              Quick-Recall &amp; Cheat Sheet Builder
-            </span>
-            <p className="mt-0.5 mb-0 text-sm text-[var(--color-text-secondary)]">
-              Review high-yield formula flip-cards or compile pinned equations
-              on your Exam-Eve Pinboard.
-            </p>
-          </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <Link
-              href="/pinboard"
-              className="inline-flex items-center justify-center rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-base)] px-3.5 py-2 text-xs font-semibold text-[var(--color-text-primary)] no-underline hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
-            >
-              Exam-Eve Pinboard →
-            </Link>
-            <Link
-              href="/flashcards"
-              className="inline-flex items-center justify-center rounded-lg border border-[var(--color-accent)] bg-[var(--color-accent-light)] px-4 py-2 text-xs font-semibold text-[var(--color-accent)] no-underline hover:bg-[var(--color-accent)] hover:text-white"
-            >
-              Open Formula Flashcards →
-            </Link>
-          </div>
-        </div>
-      )}
-
-      {/* Page Header + Subtle Summary Stat */}
-      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      {/* Page Header + Quiet Availability Summary */}
+      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="m-0 text-2xl font-bold tracking-tight text-[var(--color-text-primary)] sm:text-3xl">
             {title}
           </h1>
-          <p className="mt-1.5 mb-0 max-w-2xl text-base text-[var(--color-text-secondary)]">
+          <p className="mt-1.5 mb-0 max-w-2xl text-sm leading-relaxed text-[var(--color-text-secondary)] sm:text-base">
             {subtitle}
           </p>
         </div>
 
-        <div
-          aria-label="Available material summary"
-          className="flex shrink-0 items-center self-start divide-x divide-[var(--color-border)] rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] shadow-[var(--shadow-card)] sm:self-auto"
-        >
-          <div className="px-4 py-2 text-center">
-            <div className="text-base font-bold tabular-nums text-[var(--color-text-primary)]">
-              {matchingSubjects.length}
-            </div>
-            <div className="text-[0.7rem] font-medium text-[var(--color-text-muted)]">
-              {matchingSubjects.length === 1 ? "Subject" : "Subjects"}
-            </div>
+        {mode === "notes" ? (
+          <div className="flex shrink-0 flex-wrap items-center gap-2.5 self-start sm:self-auto">
+            <span className="text-xs font-medium text-[var(--color-text-muted)] tabular-nums">
+              {matchingSubjects.length}{" "}
+              {matchingSubjects.length === 1 ? "subject" : "subjects"} ·{" "}
+              {totalNotes} {totalNotes === 1 ? "unit note" : "unit notes"}
+            </span>
+            <button
+              type="button"
+              id="notes-study-tips-toggle"
+              aria-expanded={tipsOpen}
+              aria-controls="notes-study-tips-panel"
+              onClick={() => setTipsOpen((v) => !v)}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-accent)]/50 hover:text-[var(--color-text-primary)]"
+            >
+              <span>Study &amp; print tips</span>
+              <svg
+                width="12"
+                height="12"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+                className={`transition-transform duration-150 ${
+                  tipsOpen ? "rotate-180" : "rotate-0"
+                }`}
+              >
+                <polyline points="4 6 8 10 12 6" />
+              </svg>
+            </button>
           </div>
-
-          {kindFilter !== "notes" && (
+        ) : (
+          <div
+            aria-label="Available material summary"
+            className="flex shrink-0 items-center self-start divide-x divide-[var(--color-border)] rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] shadow-[var(--shadow-card)] sm:self-auto"
+          >
             <div className="px-4 py-2 text-center">
-              <div className="text-base font-bold tabular-nums text-[var(--color-accent)]">
-                {totalPyqs}
+              <div className="text-base font-bold tabular-nums text-[var(--color-text-primary)]">
+                {matchingSubjects.length}
               </div>
               <div className="text-[0.7rem] font-medium text-[var(--color-text-muted)]">
-                {totalPyqs === 1 ? "Practice Set" : "Practice Sets"}
+                {matchingSubjects.length === 1 ? "Subject" : "Subjects"}
               </div>
             </div>
-          )}
 
-          {kindFilter !== "pyqs" && (
-            <div className="px-4 py-2 text-center">
-              <div className="text-base font-bold tabular-nums text-[var(--color-accent)]">
-                {totalNotes}
+            {kindFilter !== "notes" && (
+              <div className="px-4 py-2 text-center">
+                <div className="text-base font-bold tabular-nums text-[var(--color-accent)]">
+                  {totalPyqs}
+                </div>
+                <div className="text-[0.7rem] font-medium text-[var(--color-text-muted)]">
+                  {totalPyqs === 1 ? "Practice Set" : "Practice Sets"}
+                </div>
               </div>
-              <div className="text-[0.7rem] font-medium text-[var(--color-text-muted)]">
-                {totalNotes === 1 ? "Unit Note" : "Unit Notes"}
+            )}
+
+            {kindFilter !== "pyqs" && (
+              <div className="px-4 py-2 text-center">
+                <div className="text-base font-bold tabular-nums text-[var(--color-accent)]">
+                  {totalNotes}
+                </div>
+                <div className="text-[0.7rem] font-medium text-[var(--color-text-muted)]">
+                  {totalNotes === 1 ? "Unit Note" : "Unit Notes"}
+                </div>
               </div>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        )}
       </div>
+
+      {mode === "notes" && tipsOpen && (
+        <div
+          id="notes-study-tips-panel"
+          className="mb-5 flex flex-col gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-4 py-3 text-xs text-[var(--color-text-secondary)] sm:flex-row sm:items-center sm:justify-between"
+        >
+          <p className="m-0 leading-relaxed">
+            Pin formulas while reading to compile a 2-column A4 cheat sheet,
+            or switch any unit to its Quick Formula Sheet before printing.
+          </p>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <Link
+              href="/pinboard"
+              className="inline-flex items-center rounded-md border border-[var(--color-border)] bg-[var(--color-bg-base)] px-2.5 py-1 text-xs font-semibold text-[var(--color-text-primary)] no-underline hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
+            >
+              Pinboard →
+            </Link>
+            <Link
+              href="/flashcards"
+              className="inline-flex items-center rounded-md border border-[var(--color-accent)]/40 bg-[var(--color-accent-light)] px-2.5 py-1 text-xs font-semibold text-[var(--color-accent)] no-underline hover:bg-[var(--color-accent)] hover:text-white"
+            >
+              Flashcards →
+            </Link>
+          </div>
+        </div>
+      )}
 
       {/* Filters */}
       <section
@@ -316,22 +351,37 @@ function BrowserInner({
               >
                 <div>
                   {/* Card Meta Header */}
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="inline-flex items-center rounded-md bg-[var(--color-accent-light)] px-2.5 py-0.5 font-mono text-xs font-semibold tracking-wide text-[var(--color-accent)]">
-                        {subject.code}
+                  {mode === "notes" ? (
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-mono font-semibold text-[var(--color-accent)]">
+                        {subject.code}{" "}
+                        <span className="font-sans font-medium text-[var(--color-text-muted)]">
+                          · {streamBadge}
+                        </span>
                       </span>
-                      <span className="inline-flex items-center rounded-md border border-[var(--color-border)] bg-[var(--color-bg-muted)] px-2 py-0.5 text-[0.7rem] font-semibold text-[var(--color-text-secondary)]">
-                        {streamBadge}
+                      <span className="font-medium text-[var(--color-text-muted)]">
+                        {subject.notes.length}{" "}
+                        {subject.notes.length === 1 ? "unit" : "units"}
                       </span>
                     </div>
-                    <span className="text-xs font-medium text-[var(--color-text-muted)]">
-                      Sem {subject.semester} · {subject.level}
-                    </span>
-                  </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="inline-flex items-center rounded-md bg-[var(--color-accent-light)] px-2.5 py-0.5 font-mono text-xs font-semibold tracking-wide text-[var(--color-accent)]">
+                          {subject.code}
+                        </span>
+                        <span className="inline-flex items-center rounded-md border border-[var(--color-border)] bg-[var(--color-bg-muted)] px-2 py-0.5 text-[0.7rem] font-semibold text-[var(--color-text-secondary)]">
+                          {streamBadge}
+                        </span>
+                      </div>
+                      <span className="text-xs font-medium text-[var(--color-text-muted)]">
+                        Sem {subject.semester} · {subject.level}
+                      </span>
+                    </div>
+                  )}
 
                   {/* Subject Title & Overview */}
-                  <h2 className="mt-3 mb-1.5 text-[1.0625rem] leading-snug font-semibold text-[var(--color-text-primary)]">
+                  <h2 className="mt-2.5 mb-1.5 text-[1.0625rem] leading-snug font-semibold text-[var(--color-text-primary)]">
                     <Link
                       href={primaryHref}
                       className="text-inherit no-underline transition-colors duration-150 hover:text-[var(--color-accent)]"
@@ -341,7 +391,9 @@ function BrowserInner({
                   </h2>
 
                   <p className="mt-0 mb-4 line-clamp-2 text-xs leading-relaxed text-[var(--color-text-secondary)]">
-                    {subject.overview}
+                    {mode === "notes"
+                      ? subject.topics.slice(0, 3).join(" · ")
+                      : subject.overview}
                   </p>
 
                   {/* Practice Question Sets */}
@@ -402,20 +454,37 @@ function BrowserInner({
                 </div>
 
                 {/* Card Footer */}
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border)]/75 pt-3 text-xs">
-                  <span className="text-[var(--color-text-muted)]">
-                    {subject.credits} Credits · {subject.pyqs.length}{" "}
-                    {subject.pyqs.length === 1 ? "PYQ" : "PYQs"} ·{" "}
-                    {subject.notes.length}{" "}
-                    {subject.notes.length === 1 ? "Note" : "Notes"}
-                  </span>
-                  <Link
-                    href={primaryHref}
-                    className="font-semibold text-[var(--color-accent)] no-underline hover:text-[var(--color-accent-hover)]"
-                  >
-                    {primaryCtaLabel}
-                  </Link>
-                </div>
+                {mode === "notes" ? (
+                  <div className="mt-4 flex items-center justify-between gap-2 border-t border-[var(--color-border)]/75 pt-3 text-xs">
+                    <Link
+                      href={`/streams/${subject.streamSlug}/${subject.slug}?tab=notes`}
+                      className="text-[var(--color-text-muted)] no-underline hover:text-[var(--color-accent)]"
+                    >
+                      Subject hub
+                    </Link>
+                    <Link
+                      href={primaryHref}
+                      className="font-semibold text-[var(--color-accent)] no-underline hover:text-[var(--color-accent-hover)]"
+                    >
+                      {primaryCtaLabel}
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border)]/75 pt-3 text-xs">
+                    <span className="text-[var(--color-text-muted)]">
+                      {subject.credits} Credits · {subject.pyqs.length}{" "}
+                      {subject.pyqs.length === 1 ? "PYQ" : "PYQs"} ·{" "}
+                      {subject.notes.length}{" "}
+                      {subject.notes.length === 1 ? "Note" : "Notes"}
+                    </span>
+                    <Link
+                      href={primaryHref}
+                      className="font-semibold text-[var(--color-accent)] no-underline hover:text-[var(--color-accent-hover)]"
+                    >
+                      {primaryCtaLabel}
+                    </Link>
+                  </div>
+                )}
               </article>
             );
           })}
