@@ -5,65 +5,176 @@ export interface NavTrayItem {
   badge: string;
 }
 
-export interface NavTrayFooterLink {
+export type NavClusterKey = "study" | "practice" | "tools";
+
+export interface NavClusterItem {
   href: string;
   label: string;
+  description: string;
+  matchPrefixes: readonly string[];
+  exactMatch?: boolean;
 }
 
-export interface PrimaryNavLink {
-  href: string;
+export interface NavMenuCluster {
+  kind: "menu";
+  key: NavClusterKey;
   label: string;
-  matchPrefixes: string[];
+  align: "left" | "right";
+  matchPrefixes: readonly string[];
+  items: readonly NavClusterItem[];
 }
 
-export const PRIMARY_NAV_LINKS: PrimaryNavLink[] = [
-  { href: "/", label: "Home", matchPrefixes: ["/"] },
+export interface NavLinkCluster {
+  kind: "link";
+  key: "pinboard";
+  label: string;
+  href: string;
+  matchPrefixes: readonly string[];
+}
+
+export type NavCluster = NavMenuCluster | NavLinkCluster;
+
+/**
+ * Primary 4-cluster header navigation model used by both desktop popovers
+ * and flat grouped mobile drawer sections.
+ */
+export const NAV_CLUSTERS: readonly NavCluster[] = [
   {
-    href: "/streams",
-    label: "Streams",
-    matchPrefixes: ["/streams", "/electronics", "/electrical"],
+    kind: "menu",
+    key: "study",
+    label: "Study",
+    align: "left",
+    matchPrefixes: [
+      "/resources",
+      "/pyqs",
+      "/streams",
+      "/stream",
+      "/electronics",
+      "/electrical",
+      "/subjects",
+    ],
+    items: [
+      {
+        href: "/resources",
+        label: "Notes",
+        description: "Unit-wise notes and formula sheets.",
+        matchPrefixes: ["/resources"],
+      },
+      {
+        href: "/pyqs",
+        label: "PYQs",
+        description: "Worked previous-year papers by subject.",
+        matchPrefixes: ["/pyqs"],
+      },
+      {
+        href: "/streams",
+        label: "Streams",
+        description: "Electronics and Electrical subject hubs.",
+        matchPrefixes: [
+          "/streams",
+          "/stream",
+          "/electronics",
+          "/electrical",
+          "/subjects",
+        ],
+      },
+    ],
   },
-  { href: "/pyqs", label: "PYQs", matchPrefixes: ["/pyqs"] },
-  { href: "/resources", label: "Notes", matchPrefixes: ["/resources"] },
-  { href: "/flashcards", label: "Flashcards", matchPrefixes: ["/flashcards"] },
-  { href: "/pinboard", label: "Pinboard", matchPrefixes: ["/pinboard"] },
-  { href: "/practice", label: "Practice", matchPrefixes: ["/practice"] },
-  { href: "/progress", label: "Progress", matchPrefixes: ["/progress"] },
-  { href: "/tools", label: "Tools", matchPrefixes: ["/tools"] },
+  {
+    kind: "menu",
+    key: "practice",
+    label: "Practice",
+    align: "left",
+    matchPrefixes: ["/practice", "/flashcards", "/progress"],
+    items: [
+      {
+        href: "/practice",
+        label: "Practice Simulator",
+        description: "Timed CBT mocks with step-by-step review.",
+        matchPrefixes: ["/practice"],
+      },
+      {
+        href: "/flashcards",
+        label: "Flashcards",
+        description: "Spaced-repetition formula and concept decks.",
+        matchPrefixes: ["/flashcards"],
+      },
+      {
+        href: "/progress",
+        label: "Progress",
+        description: "Session history, topic accuracy, and backup.",
+        matchPrefixes: ["/progress"],
+      },
+    ],
+  },
+  {
+    kind: "link",
+    key: "pinboard",
+    label: "Pinboard",
+    href: "/pinboard",
+    matchPrefixes: ["/pinboard"],
+  },
+  {
+    kind: "menu",
+    key: "tools",
+    label: "Tools",
+    align: "right",
+    matchPrefixes: ["/tools"],
+    items: [
+      {
+        href: "/tools",
+        label: "Grade Calculator",
+        description: "Grade calculation and score eligibility.",
+        matchPrefixes: ["/tools"],
+        exactMatch: true,
+      },
+      {
+        href: "/tools/predictor",
+        label: "Grade Predictor",
+        description: "Target score estimates for final exams.",
+        matchPrefixes: ["/tools/predictor"],
+      },
+      {
+        href: "/tools/cgpa",
+        label: "CGPA Planner",
+        description: "Credit-weighted GPA across semesters.",
+        matchPrefixes: ["/tools/cgpa"],
+      },
+      {
+        href: "/tools/quiz-evaluator",
+        label: "Quiz Evaluator",
+        description: "Evaluate and score quiz responses.",
+        matchPrefixes: ["/tools/quiz-evaluator"],
+      },
+      {
+        href: "/tools/calculators",
+        label: "Engg. Calculators",
+        description: "K-Map, resistor, RC/RL, 555 timer, and op-amp tools.",
+        matchPrefixes: ["/tools/calculators"],
+      },
+    ],
+  },
 ];
 
-export const STREAMS_TRAY_ITEMS: NavTrayItem[] = [
-  {
-    href: "/streams/electronics-engineering",
-    title: "Electronics Engineering",
-    description: "Circuits, analog & digital systems, signals, DSP, and VLSI.",
-    badge: "ECE",
-  },
-  {
-    href: "/streams/electrical-engineering",
-    title: "Electrical Engineering",
-    description: "Machines, power systems, control engineering, and fields.",
-    badge: "EEE",
-  },
-  {
-    href: "/pyqs",
-    title: "PYQ Browser",
-    description: "Original practice question sets organized by subject and term.",
-    badge: "PYQs",
-  },
-  {
-    href: "/resources",
-    title: "Subject Notes",
-    description: "Concise unit-wise notes, core derivations, and formula sheets.",
-    badge: "Notes",
-  },
-];
+/** Returns whether the given pathname matches any configured route prefix. */
+export function isNavRouteActive(
+  pathname: string | null,
+  prefixes: readonly string[],
+  exactMatch = false
+): boolean {
+  if (!pathname) return false;
+  return prefixes.some((prefix) => {
+    if (prefix === "/" || exactMatch) {
+      return pathname === prefix;
+    }
+    return pathname === prefix || pathname.startsWith(`${prefix}/`);
+  });
+}
 
-export const STREAMS_TRAY_FOOTER: NavTrayFooterLink = {
-  href: "/streams",
-  label: "Browse all engineering streams",
-};
-
+/**
+ * Canonical tools metadata consumed by homepage tools cards, ToolsNav sub-tabs,
+ * HeroSearch metrics, and CommandSearch.
+ */
 export const TOOLS_TRAY_ITEMS: NavTrayItem[] = [
   {
     href: "/tools",
@@ -96,8 +207,3 @@ export const TOOLS_TRAY_ITEMS: NavTrayItem[] = [
     badge: "ECE/EE",
   },
 ];
-
-export const TOOLS_TRAY_FOOTER: NavTrayFooterLink = {
-  href: "/tools",
-  label: "Open interactive toolkit",
-};

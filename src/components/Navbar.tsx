@@ -9,7 +9,7 @@ import {
 } from "framer-motion";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useNavbarHost } from "@/components/AppShellProviders";
 import AuthSignInCard from "@/components/AuthSignInCard";
 import { useCommandSearch } from "@/components/CommandSearch";
@@ -17,26 +17,26 @@ import { useKeyboardShortcuts } from "@/components/KeyboardShortcutsModal";
 import { EXEC_EASE, EXEC_SPRING } from "@/components/MotionPrimitives";
 import NavDropdownTray from "@/components/NavDropdownTray";
 import {
-  STREAMS_TRAY_FOOTER,
-  STREAMS_TRAY_ITEMS,
-  TOOLS_TRAY_FOOTER,
-  TOOLS_TRAY_ITEMS,
+  isNavRouteActive,
+  NAV_CLUSTERS,
+  type NavClusterKey,
 } from "@/data/navigation";
 import { createClient } from "@/lib/supabase/client";
 
-type TrayKey = "streams" | "tools" | null;
+const POPOVER_CLOSE_GRACE_MS = 120;
 
 interface NavbarContentProps {
   pathname: string | null;
 }
 
-function isRouteActive(pathname: string | null, prefixes: string[]): boolean {
-  if (!pathname) return false;
-  return prefixes.some((prefix) =>
-    prefix === "/"
-      ? pathname === "/"
-      : pathname === prefix || pathname.startsWith(`${prefix}/`)
-  );
+interface PathScopedOpenState {
+  open: boolean;
+  pathname: string | null;
+}
+
+interface PopoverOpenState {
+  cluster: NavClusterKey | null;
+  pathname: string | null;
 }
 
 function getUserDisplayInfo(user: User): {
@@ -79,31 +79,65 @@ function NavbarContent({ pathname }: NavbarContentProps) {
   const { openSearch } = useCommandSearch();
   const { openShortcuts } = useKeyboardShortcuts();
   const shouldReduce = useReducedMotion();
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [openTray, setOpenTray] = useState<TrayKey>(null);
+
+  // Scope transient open state to the pathname on which it was opened so any
+  // route change (via link click, search modal, or browser navigation) closes
+  // popovers, drawers, and menus immediately without a post-render effect.
+  const [menuState, setMenuState] = useState<PathScopedOpenState>({
+    open: false,
+    pathname: null,
+  });
+  const [popoverState, setPopoverState] = useState<PopoverOpenState>({
+    cluster: null,
+    pathname: null,
+  });
+  const [accountMenuState, setAccountMenuState] =
+    useState<PathScopedOpenState>({
+      open: false,
+      pathname: null,
+    });
   const [signInModalOpen, setSignInModalOpen] = useState(false);
-  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
 
-  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const headerRef = useRef<HTMLElement | null>(null);
+  const navRef = useRef<HTMLElement | null>(null);
   const accountMenuRef = useRef<HTMLDivElement | null>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const menuOpen = menuState.open && menuState.pathname === pathname;
+  const openCluster =
+    popoverState.cluster && popoverState.pathname === pathname
+      ? popoverState.cluster
+      : null;
+  const accountMenuOpen =
+    accountMenuState.open && accountMenuState.pathname === pathname;
+
+  const clearCloseTimer = useCallback(() => {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    clearCloseTimer();
+  }, [pathname, clearCloseTimer]);
 
   useEffect(() => {
     const handlePopState = () => {
-      setOpenTray(null);
-      setMenuOpen(false);
-      setAccountMenuOpen(false);
+      clearCloseTimer();
+      setPopoverState({ cluster: null, pathname: null });
+      setMenuState({ open: false, pathname: null });
+      setAccountMenuState({ open: false, pathname: null });
     };
     window.addEventListener("popstate", handlePopState);
     return () => {
       window.removeEventListener("popstate", handlePopState);
-      if (closeTimerRef.current) {
-        clearTimeout(closeTimerRef.current);
-      }
+      clearCloseTimer();
     };
-  }, []);
+  }, [clearCloseTimer]);
 
   // Subscribe to Supabase SSR auth session on client (no-op in local guest mode)
   useEffect(() => {
@@ -131,7 +165,7 @@ function NavbarContent({ pathname }: NavbarContentProps) {
       if (nextUser) {
         setSignInModalOpen(false);
       } else {
-        setAccountMenuOpen(false);
+        setAccountMenuState({ open: false, pathname: null });
       }
     });
 
@@ -141,70 +175,126 @@ function NavbarContent({ pathname }: NavbarContentProps) {
     };
   }, []);
 
-  // Close account dropdown on outside pointer click
+  // Dismiss open cluster popovers, mobile drawer, or account menu on outside click/tap
   useEffect(() => {
-    if (!accountMenuOpen) return;
-    function handleOutsideClick(event: MouseEvent) {
-      if (
-        accountMenuRef.current &&
-        event.target instanceof Node &&
-        !accountMenuRef.current.contains(event.target)
-      ) {
-        setAccountMenuOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleOutsideClick);
-    return () => {
-      document.removeEventListener("mousedown", handleOutsideClick);
-    };
-  }, [accountMenuOpen]);
+    if (!openCluster && !menuOpen && !accountMenuOpen) return;
 
-  // Close modal or account menu on Escape key
-  useEffect(() => {
-    if (!signInModalOpen && !accountMenuOpen) return;
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setSignInModalOpen(false);
-        setAccountMenuOpen(false);
+    function handleOutsidePointerDown(event: PointerEvent) {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+
+      if (openCluster && navRef.current && !navRef.current.contains(target)) {
+        clearCloseTimer();
+        setPopoverState({ cluster: null, pathname });
+      }
+
+      if (
+        accountMenuOpen &&
+        accountMenuRef.current &&
+        !accountMenuRef.current.contains(target)
+      ) {
+        setAccountMenuState({ open: false, pathname });
+      }
+
+      if (menuOpen && headerRef.current && !headerRef.current.contains(target)) {
+        setMenuState({ open: false, pathname });
       }
     }
+
+    document.addEventListener("pointerdown", handleOutsidePointerDown);
+    return () => {
+      document.removeEventListener("pointerdown", handleOutsidePointerDown);
+    };
+  }, [openCluster, menuOpen, accountMenuOpen, pathname, clearCloseTimer]);
+
+  // Dismiss open overlays on Escape key
+  useEffect(() => {
+    if (!signInModalOpen && !accountMenuOpen && !openCluster && !menuOpen) {
+      return;
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+
+      if (signInModalOpen) {
+        setSignInModalOpen(false);
+        return;
+      }
+      if (accountMenuOpen) {
+        setAccountMenuState({ open: false, pathname });
+        return;
+      }
+      if (openCluster) {
+        clearCloseTimer();
+        setPopoverState({ cluster: null, pathname });
+        return;
+      }
+      if (menuOpen) {
+        setMenuState({ open: false, pathname });
+      }
+    }
+
     window.addEventListener("keydown", handleKeyDown);
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [signInModalOpen, accountMenuOpen]);
+  }, [
+    signInModalOpen,
+    accountMenuOpen,
+    openCluster,
+    menuOpen,
+    pathname,
+    clearCloseTimer,
+  ]);
 
-  function handleOpenTray(tray: Exclude<TrayKey, null>) {
-    if (closeTimerRef.current) {
-      clearTimeout(closeTimerRef.current);
-      closeTimerRef.current = null;
-    }
-    setOpenTray(tray);
+  function handleHoverOpenCluster(cluster: NavClusterKey) {
+    clearCloseTimer();
+    setAccountMenuState({ open: false, pathname });
+    setPopoverState({ cluster, pathname });
   }
 
-  function handleCloseTray() {
-    if (closeTimerRef.current) {
-      clearTimeout(closeTimerRef.current);
-    }
+  function handleScheduleCloseCluster() {
+    clearCloseTimer();
     closeTimerRef.current = setTimeout(() => {
-      setOpenTray(null);
+      setPopoverState((prev) => ({ cluster: null, pathname: prev.pathname }));
       closeTimerRef.current = null;
-    }, 100);
+    }, POPOVER_CLOSE_GRACE_MS);
+  }
+
+  function handleCloseClusterImmediate() {
+    clearCloseTimer();
+    setPopoverState({ cluster: null, pathname });
+  }
+
+  function handleToggleCluster(cluster: NavClusterKey) {
+    clearCloseTimer();
+    setAccountMenuState({ open: false, pathname });
+    setPopoverState((prev) =>
+      prev.cluster === cluster && prev.pathname === pathname
+        ? { cluster: null, pathname }
+        : { cluster, pathname }
+    );
   }
 
   function handleNavigate() {
-    if (closeTimerRef.current) {
-      clearTimeout(closeTimerRef.current);
-      closeTimerRef.current = null;
-    }
-    setOpenTray(null);
-    setMenuOpen(false);
-    setAccountMenuOpen(false);
+    clearCloseTimer();
+    setPopoverState({ cluster: null, pathname });
+    setMenuState({ open: false, pathname });
+    setAccountMenuState({ open: false, pathname });
+  }
+
+  function handleOpenSearch() {
+    handleNavigate();
+    openSearch();
+  }
+
+  function handleOpenShortcuts() {
+    handleNavigate();
+    openShortcuts();
   }
 
   function handleOpenSignInModal() {
-    setOpenTray(null);
-    setMenuOpen(false);
+    handleNavigate();
     setSignInModalOpen(true);
   }
 
@@ -212,8 +302,8 @@ function NavbarContent({ pathname }: NavbarContentProps) {
     const supabase = createClient();
     if (!supabase || isSigningOut) {
       setUser(null);
-      setAccountMenuOpen(false);
-      setMenuOpen(false);
+      setAccountMenuState({ open: false, pathname });
+      setMenuState({ open: false, pathname });
       return;
     }
 
@@ -224,25 +314,11 @@ function NavbarContent({ pathname }: NavbarContentProps) {
       // Ignore network issues on sign-out and clear local UI cleanly.
     } finally {
       setUser(null);
-      setAccountMenuOpen(false);
-      setMenuOpen(false);
+      setAccountMenuState({ open: false, pathname });
+      setMenuState({ open: false, pathname });
       setIsSigningOut(false);
     }
   }
-
-  const isHomeActive = isRouteActive(pathname, ["/"]);
-  const isStreamsActive = isRouteActive(pathname, [
-    "/streams",
-    "/electronics",
-    "/electrical",
-  ]);
-  const isPyqsActive = isRouteActive(pathname, ["/pyqs"]);
-  const isNotesActive = isRouteActive(pathname, ["/resources"]);
-  const isFlashcardsActive = isRouteActive(pathname, ["/flashcards"]);
-  const isPinboardActive = isRouteActive(pathname, ["/pinboard"]);
-  const isPracticeActive = isRouteActive(pathname, ["/practice"]);
-  const isProgressActive = isRouteActive(pathname, ["/progress"]);
-  const isToolsActive = isRouteActive(pathname, ["/tools"]);
 
   const userInfo = user ? getUserDisplayInfo(user) : null;
   const showAvatarImg = Boolean(
@@ -253,7 +329,11 @@ function NavbarContent({ pathname }: NavbarContentProps) {
 
   return (
     <>
-      <header data-print-hide="true" className="sticky top-0 z-50 print:hidden">
+      <header
+        ref={headerRef}
+        data-print-hide="true"
+        className="sticky top-0 z-50 print:hidden"
+      >
         {/* Main translucent sticky bar */}
         <div className="relative z-20 border-b border-[var(--color-border)]/85 bg-white/82 backdrop-blur-md">
           <div className="mx-auto flex h-14 w-full max-w-[1800px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-10 xl:px-12">
@@ -267,206 +347,77 @@ function NavbarContent({ pathname }: NavbarContentProps) {
               EXCELL
             </Link>
 
-            {/* Desktop nav with shared-element sliding indicator + smooth dropdown trays */}
+            {/* Desktop 4-cluster navigation */}
             <LayoutGroup id="navbar-primary-nav">
               <nav
+                ref={navRef}
                 aria-label="Main navigation"
-                className="hidden items-center gap-0.5 md:flex lg:gap-1"
+                className="hidden items-center gap-1 md:flex"
               >
-                <Link
-                  href="/"
-                  onClick={handleNavigate}
-                  className={`relative rounded-[var(--radius-md)] px-2.5 py-1.5 text-[0.875rem] font-medium whitespace-nowrap no-underline transition-colors duration-150 lg:px-3 ${
-                    isHomeActive
-                      ? "text-[var(--color-text-primary)]"
-                      : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]/70 hover:text-[var(--color-text-primary)]"
-                  }`}
-                >
-                  {isHomeActive && (
-                    <motion.span
-                      layoutId="nav-active-pill"
-                      transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 rounded-[var(--radius-md)] bg-[var(--color-bg-muted)] will-change-transform"
-                    >
-                      <span className="absolute inset-x-2 bottom-0.5 h-[2px] rounded-full bg-[var(--color-accent)]" />
-                    </motion.span>
-                  )}
-                  <span className="relative z-10">Home</span>
-                </Link>
+                {NAV_CLUSTERS.map((cluster) => {
+                  const isClusterActive = isNavRouteActive(
+                    pathname,
+                    cluster.matchPrefixes
+                  );
 
-                <NavDropdownTray
-                  id="nav-tray-streams"
-                  label="Streams"
-                  href="/streams"
-                  isOpen={openTray === "streams"}
-                  isActiveRoute={isStreamsActive}
-                  align="left"
-                  items={STREAMS_TRAY_ITEMS}
-                  footerLink={STREAMS_TRAY_FOOTER}
-                  onOpen={() => handleOpenTray("streams")}
-                  onClose={handleCloseTray}
-                  onNavigate={handleNavigate}
-                />
+                  if (cluster.kind === "link") {
+                    return (
+                      <Link
+                        key={cluster.key}
+                        href={cluster.href}
+                        onClick={handleNavigate}
+                        aria-current={isClusterActive ? "page" : undefined}
+                        className={`relative inline-flex items-center rounded-[var(--radius-md)] px-3 py-1.5 text-[0.875rem] font-medium whitespace-nowrap no-underline transition-colors duration-150 ${
+                          isClusterActive
+                            ? "text-[var(--color-text-primary)]"
+                            : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]/70 hover:text-[var(--color-text-primary)]"
+                        }`}
+                      >
+                        {isClusterActive && (
+                          <motion.span
+                            layoutId="nav-active-pill"
+                            transition={
+                              shouldReduce ? { duration: 0 } : EXEC_SPRING
+                            }
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-0 rounded-[var(--radius-md)] bg-[var(--color-bg-muted)] will-change-transform"
+                          >
+                            <span className="absolute inset-x-2.5 bottom-0.5 h-[2px] rounded-full bg-[var(--color-accent)]" />
+                          </motion.span>
+                        )}
+                        <span className="relative z-10">{cluster.label}</span>
+                      </Link>
+                    );
+                  }
 
-                <Link
-                  href="/pyqs"
-                  onClick={handleNavigate}
-                  className={`relative rounded-[var(--radius-md)] px-2.5 py-1.5 text-[0.875rem] font-medium whitespace-nowrap no-underline transition-colors duration-150 lg:px-3 ${
-                    isPyqsActive
-                      ? "text-[var(--color-text-primary)]"
-                      : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]/70 hover:text-[var(--color-text-primary)]"
-                  }`}
-                >
-                  {isPyqsActive && (
-                    <motion.span
-                      layoutId="nav-active-pill"
-                      transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 rounded-[var(--radius-md)] bg-[var(--color-bg-muted)] will-change-transform"
-                    >
-                      <span className="absolute inset-x-2 bottom-0.5 h-[2px] rounded-full bg-[var(--color-accent)]" />
-                    </motion.span>
-                  )}
-                  <span className="relative z-10">PYQs</span>
-                </Link>
+                  return (
+                    <NavDropdownTray
+                      key={cluster.key}
+                      cluster={cluster}
+                      pathname={pathname}
+                      isOpen={openCluster === cluster.key}
+                      isActiveRoute={isClusterActive}
+                      onHoverOpen={() => handleHoverOpenCluster(cluster.key)}
+                      onScheduleClose={handleScheduleCloseCluster}
+                      onCloseImmediate={handleCloseClusterImmediate}
+                      onToggle={() => handleToggleCluster(cluster.key)}
+                      onNavigate={handleNavigate}
+                    />
+                  );
+                })}
+              </nav>
+            </LayoutGroup>
 
-                <Link
-                  href="/resources"
-                  onClick={handleNavigate}
-                  className={`relative rounded-[var(--radius-md)] px-2.5 py-1.5 text-[0.875rem] font-medium whitespace-nowrap no-underline transition-colors duration-150 lg:px-3 ${
-                    isNotesActive
-                      ? "text-[var(--color-text-primary)]"
-                      : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]/70 hover:text-[var(--color-text-primary)]"
-                  }`}
-                >
-                  {isNotesActive && (
-                    <motion.span
-                      layoutId="nav-active-pill"
-                      transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 rounded-[var(--radius-md)] bg-[var(--color-bg-muted)] will-change-transform"
-                    >
-                      <span className="absolute inset-x-2 bottom-0.5 h-[2px] rounded-full bg-[var(--color-accent)]" />
-                    </motion.span>
-                  )}
-                  <span className="relative z-10">Notes</span>
-                </Link>
-
-                <Link
-                  href="/flashcards"
-                  onClick={handleNavigate}
-                  title="Formula Flashcards"
-                  className={`relative rounded-[var(--radius-md)] px-2 py-1.5 text-[0.875rem] font-medium whitespace-nowrap no-underline transition-colors duration-150 lg:px-2.5 ${
-                    isFlashcardsActive
-                      ? "text-[var(--color-text-primary)]"
-                      : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]/70 hover:text-[var(--color-text-primary)]"
-                  }`}
-                >
-                  {isFlashcardsActive && (
-                    <motion.span
-                      layoutId="nav-active-pill"
-                      transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 rounded-[var(--radius-md)] bg-[var(--color-bg-muted)] will-change-transform"
-                    >
-                      <span className="absolute inset-x-2 bottom-0.5 h-[2px] rounded-full bg-[var(--color-accent)]" />
-                    </motion.span>
-                  )}
-                  <span className="relative z-10">Flashcards</span>
-                </Link>
-
-                <Link
-                  href="/pinboard"
-                  onClick={handleNavigate}
-                  title="Exam-Eve Pinboard"
-                  className={`relative rounded-[var(--radius-md)] px-2 py-1.5 text-[0.875rem] font-medium whitespace-nowrap no-underline transition-colors duration-150 lg:px-2.5 ${
-                    isPinboardActive
-                      ? "text-[var(--color-text-primary)]"
-                      : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]/70 hover:text-[var(--color-text-primary)]"
-                  }`}
-                >
-                  {isPinboardActive && (
-                    <motion.span
-                      layoutId="nav-active-pill"
-                      transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 rounded-[var(--radius-md)] bg-[var(--color-bg-muted)] will-change-transform"
-                    >
-                      <span className="absolute inset-x-2 bottom-0.5 h-[2px] rounded-full bg-[var(--color-accent)]" />
-                    </motion.span>
-                  )}
-                  <span className="relative z-10">Pinboard</span>
-                </Link>
-
-                <Link
-                  href="/practice"
-                  onClick={handleNavigate}
-                  title="Practice / Quiz Prep"
-                  className={`relative rounded-[var(--radius-md)] px-2.5 py-1.5 text-[0.875rem] font-medium whitespace-nowrap no-underline transition-colors duration-150 lg:px-3 ${
-                    isPracticeActive
-                      ? "text-[var(--color-text-primary)]"
-                      : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]/70 hover:text-[var(--color-text-primary)]"
-                  }`}
-                >
-                  {isPracticeActive && (
-                    <motion.span
-                      layoutId="nav-active-pill"
-                      transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 rounded-[var(--radius-md)] bg-[var(--color-bg-muted)] will-change-transform"
-                    >
-                      <span className="absolute inset-x-2 bottom-0.5 h-[2px] rounded-full bg-[var(--color-accent)]" />
-                    </motion.span>
-                  )}
-                  <span className="relative z-10">Practice</span>
-                </Link>
-
-                <Link
-                  href="/progress"
-                  onClick={handleNavigate}
-                  title="Topic-Wise Weakness Heatmap"
-                  className={`relative rounded-[var(--radius-md)] px-2.5 py-1.5 text-[0.875rem] font-medium whitespace-nowrap no-underline transition-colors duration-150 lg:px-3 ${
-                    isProgressActive
-                      ? "text-[var(--color-text-primary)]"
-                      : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]/70 hover:text-[var(--color-text-primary)]"
-                  }`}
-                >
-                  {isProgressActive && (
-                    <motion.span
-                      layoutId="nav-active-pill"
-                      transition={shouldReduce ? { duration: 0 } : EXEC_SPRING}
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 rounded-[var(--radius-md)] bg-[var(--color-bg-muted)] will-change-transform"
-                    >
-                      <span className="absolute inset-x-2 bottom-0.5 h-[2px] rounded-full bg-[var(--color-accent)]" />
-                    </motion.span>
-                  )}
-                  <span className="relative z-10">Progress</span>
-                </Link>
-
-                <NavDropdownTray
-                  id="nav-tray-tools"
-                  label="Tools"
-                  href="/tools"
-                  isOpen={openTray === "tools"}
-                  isActiveRoute={isToolsActive}
-                  align="right"
-                  items={TOOLS_TRAY_ITEMS}
-                  footerLink={TOOLS_TRAY_FOOTER}
-                  onOpen={() => handleOpenTray("tools")}
-                  onClose={handleCloseTray}
-                  onNavigate={handleNavigate}
-                />
-
+            {/* Desktop right-side utility controls */}
+            <div className="hidden items-center gap-1.5 md:flex">
               {/* Compact Command Search Trigger */}
               <button
                 type="button"
                 id="nav-search-trigger"
-                onClick={openSearch}
+                onClick={handleOpenSearch}
                 aria-label="Search study materials (Ctrl+K)"
                 title="Instant Search (Ctrl + K)"
-                className="ml-1 inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-base)] px-2.5 py-1.5 text-xs font-medium text-[var(--color-text-secondary)] transition-colors duration-150 hover:border-[var(--color-accent)]/60 hover:bg-[var(--color-bg-surface)] hover:text-[var(--color-text-primary)]"
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-base)] px-2.5 py-1.5 text-xs font-medium text-[var(--color-text-secondary)] transition-colors duration-150 hover:border-[var(--color-accent)]/60 hover:bg-[var(--color-bg-surface)] hover:text-[var(--color-text-primary)]"
               >
                 <svg
                   width="14"
@@ -492,20 +443,27 @@ function NavbarContent({ pathname }: NavbarContentProps) {
               <button
                 type="button"
                 id="nav-shortcuts-trigger"
-                onClick={openShortcuts}
+                onClick={handleOpenShortcuts}
                 aria-label="Keyboard shortcuts (?)"
                 title="Keyboard shortcuts (?)"
-                className="ml-1 inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-base)] font-mono text-xs font-bold text-[var(--color-text-secondary)] transition-colors duration-150 hover:border-[var(--color-accent)]/60 hover:bg-[var(--color-bg-surface)] hover:text-[var(--color-accent)]"
+                className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-base)] font-mono text-xs font-bold text-[var(--color-text-secondary)] transition-colors duration-150 hover:border-[var(--color-accent)]/60 hover:bg-[var(--color-bg-surface)] hover:text-[var(--color-accent)]"
               >
                 ?
               </button>
 
               {userInfo ? (
-                <div ref={accountMenuRef} className="relative ml-1.5 md:ml-2">
+                <div ref={accountMenuRef} className="relative ml-0.5 md:ml-1">
                   <button
                     type="button"
                     id="nav-account-btn"
-                    onClick={() => setAccountMenuOpen((v) => !v)}
+                    onClick={() => {
+                      handleCloseClusterImmediate();
+                      setAccountMenuState((prev) =>
+                        prev.open && prev.pathname === pathname
+                          ? { open: false, pathname }
+                          : { open: true, pathname }
+                      );
+                    }}
                     aria-expanded={accountMenuOpen}
                     aria-haspopup="menu"
                     aria-controls="nav-account-menu"
@@ -576,62 +534,62 @@ function NavbarContent({ pathname }: NavbarContentProps) {
                         }
                         className="absolute top-full right-0 z-50 mt-2 w-64 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-2 shadow-[var(--shadow-tray)]"
                       >
-                      <div className="rounded-lg bg-[var(--color-bg-base)] px-3 py-2.5">
-                        <p className="m-0 truncate text-sm font-semibold text-[var(--color-text-primary)]">
-                          {userInfo.displayName}
-                        </p>
-                        {userInfo.email && (
-                          <p className="mt-0.5 mb-0 truncate text-xs text-[var(--color-text-muted)]">
-                            {userInfo.email}
+                        <div className="rounded-lg bg-[var(--color-bg-base)] px-3 py-2.5">
+                          <p className="m-0 truncate text-sm font-semibold text-[var(--color-text-primary)]">
+                            {userInfo.displayName}
                           </p>
-                        )}
-                        <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[0.68rem] font-semibold text-emerald-700">
-                          <span
-                            aria-hidden="true"
-                            className="h-1.5 w-1.5 rounded-full bg-emerald-500"
-                          />
-                          Cloud Sync Active
+                          {userInfo.email && (
+                            <p className="mt-0.5 mb-0 truncate text-xs text-[var(--color-text-muted)]">
+                              {userInfo.email}
+                            </p>
+                          )}
+                          <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[0.68rem] font-semibold text-emerald-700">
+                            <span
+                              aria-hidden="true"
+                              className="h-1.5 w-1.5 rounded-full bg-emerald-500"
+                            />
+                            Cloud Sync Active
+                          </div>
                         </div>
-                      </div>
 
-                      <div className="mt-1.5 space-y-0.5">
-                        <Link
-                          href="/practice"
-                          role="menuitem"
-                          onClick={handleNavigate}
-                          className="block rounded-lg px-3 py-2 text-xs font-medium text-[var(--color-text-secondary)] no-underline transition-colors hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]"
-                        >
-                          Practice Simulator
-                        </Link>
-                        <Link
-                          href="/progress"
-                          role="menuitem"
-                          onClick={handleNavigate}
-                          className="block rounded-lg px-3 py-2 text-xs font-medium text-[var(--color-text-secondary)] no-underline transition-colors hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]"
-                        >
-                          Topic Progress Heatmap
-                        </Link>
-                        <Link
-                          href="/flashcards"
-                          role="menuitem"
-                          onClick={handleNavigate}
-                          className="block rounded-lg px-3 py-2 text-xs font-medium text-[var(--color-text-secondary)] no-underline transition-colors hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]"
-                        >
-                          Formula Flashcards
-                        </Link>
-                      </div>
+                        <div className="mt-1.5 space-y-0.5">
+                          <Link
+                            href="/practice"
+                            role="menuitem"
+                            onClick={handleNavigate}
+                            className="block rounded-lg px-3 py-2 text-xs font-medium text-[var(--color-text-secondary)] no-underline transition-colors hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]"
+                          >
+                            Practice Simulator
+                          </Link>
+                          <Link
+                            href="/progress"
+                            role="menuitem"
+                            onClick={handleNavigate}
+                            className="block rounded-lg px-3 py-2 text-xs font-medium text-[var(--color-text-secondary)] no-underline transition-colors hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]"
+                          >
+                            Topic Progress Heatmap
+                          </Link>
+                          <Link
+                            href="/flashcards"
+                            role="menuitem"
+                            onClick={handleNavigate}
+                            className="block rounded-lg px-3 py-2 text-xs font-medium text-[var(--color-text-secondary)] no-underline transition-colors hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]"
+                          >
+                            Formula Flashcards
+                          </Link>
+                        </div>
 
-                      <div className="mt-1.5 border-t border-[var(--color-border)] pt-1.5">
-                        <button
-                          type="button"
-                          role="menuitem"
-                          disabled={isSigningOut}
-                          onClick={handleSignOut}
-                          className="w-full cursor-pointer rounded-lg border-0 bg-transparent px-3 py-2 text-left text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-50 disabled:opacity-50"
-                        >
-                          {isSigningOut ? "Signing out..." : "Sign out"}
-                        </button>
-                      </div>
+                        <div className="mt-1.5 border-t border-[var(--color-border)] pt-1.5">
+                          <button
+                            type="button"
+                            role="menuitem"
+                            disabled={isSigningOut}
+                            onClick={handleSignOut}
+                            className="w-full cursor-pointer rounded-lg border-0 bg-transparent px-3 py-2 text-left text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-50 disabled:opacity-50"
+                          >
+                            {isSigningOut ? "Signing out..." : "Sign out"}
+                          </button>
+                        </div>
                       </motion.div>
                     )}
                   </AnimatePresence>
@@ -641,13 +599,12 @@ function NavbarContent({ pathname }: NavbarContentProps) {
                   type="button"
                   id="nav-signin-btn"
                   onClick={handleOpenSignInModal}
-                  className="ml-1.5 shrink-0 cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-accent)] bg-transparent px-3 py-1.5 text-sm font-medium whitespace-nowrap text-[var(--color-accent)] transition-colors duration-150 hover:bg-[var(--color-accent-light)] md:ml-2 md:px-4"
+                  className="ml-0.5 shrink-0 cursor-pointer rounded-[var(--radius-md)] border border-[var(--color-accent)] bg-transparent px-3 py-1.5 text-sm font-medium whitespace-nowrap text-[var(--color-accent)] transition-colors duration-150 hover:bg-[var(--color-accent-light)] md:ml-1 md:px-4"
                 >
                   Sign in
                 </button>
               )}
-            </nav>
-            </LayoutGroup>
+            </div>
 
             {/* Mobile Search + Hamburger */}
             <div className="flex items-center gap-1 md:hidden">
@@ -655,10 +612,7 @@ function NavbarContent({ pathname }: NavbarContentProps) {
                 type="button"
                 id="mobile-search-trigger"
                 aria-label="Open instant search"
-                onClick={() => {
-                  setMenuOpen(false);
-                  openSearch();
-                }}
+                onClick={handleOpenSearch}
                 className="flex cursor-pointer items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-base)] p-1.5 text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]/60 hover:text-[var(--color-text-primary)]"
               >
                 <svg
@@ -683,38 +637,44 @@ function NavbarContent({ pathname }: NavbarContentProps) {
                 aria-label={menuOpen ? "Close menu" : "Open menu"}
                 aria-expanded={menuOpen}
                 aria-controls="mobile-nav-drawer"
-                onClick={() => setMenuOpen((v) => !v)}
+                onClick={() =>
+                  setMenuState((prev) =>
+                    prev.open && prev.pathname === pathname
+                      ? { open: false, pathname }
+                      : { open: true, pathname }
+                  )
+                }
                 className="flex cursor-pointer items-center justify-center rounded-[var(--radius-md)] border-0 bg-transparent p-1.5 text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]"
               >
-              <svg
-                width="22"
-                height="22"
-                viewBox="0 0 22 22"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                aria-hidden="true"
-              >
-                {menuOpen ? (
-                  <>
-                    <line x1="4" y1="4" x2="18" y2="18" />
-                    <line x1="18" y1="4" x2="4" y2="18" />
-                  </>
-                ) : (
-                  <>
-                    <line x1="3" y1="6" x2="19" y2="6" />
-                    <line x1="3" y1="11" x2="19" y2="11" />
-                    <line x1="3" y1="16" x2="19" y2="16" />
-                  </>
-                )}
-              </svg>
+                <svg
+                  width="22"
+                  height="22"
+                  viewBox="0 0 22 22"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  aria-hidden="true"
+                >
+                  {menuOpen ? (
+                    <>
+                      <line x1="4" y1="4" x2="18" y2="18" />
+                      <line x1="18" y1="4" x2="4" y2="18" />
+                    </>
+                  ) : (
+                    <>
+                      <line x1="3" y1="6" x2="19" y2="6" />
+                      <line x1="3" y1="11" x2="19" y2="11" />
+                      <line x1="3" y1="16" x2="19" y2="16" />
+                    </>
+                  )}
+                </svg>
               </button>
             </div>
           </div>
         </div>
 
-        {/* Subtle top-anchored graduated frosted backdrop blur fading out downward */}
+        {/* Subtle top-anchored graduated frosted backdrop blur over scrolled page */}
         <div
           aria-hidden="true"
           className="nav-graduated-blur pointer-events-none absolute inset-x-0 top-full z-10 h-10"
@@ -722,18 +682,16 @@ function NavbarContent({ pathname }: NavbarContentProps) {
         <div
           aria-hidden="true"
           className={`nav-graduated-blur-tray pointer-events-none absolute inset-x-0 top-full z-10 h-24 transition-opacity duration-180 motion-reduce:transition-none ${
-            openTray ? "opacity-100" : "opacity-0"
+            openCluster ? "opacity-100" : "opacity-0"
           }`}
         />
 
-        {/* Mobile navigation drawer */}
+        {/* Mobile navigation drawer — flat grouped sections (no nested dropdowns) */}
         <AnimatePresence>
           {menuOpen && (
             <motion.div
               id="mobile-nav-drawer"
-              initial={
-                shouldReduce ? { opacity: 1 } : { opacity: 0, y: -8 }
-              }
+              initial={shouldReduce ? { opacity: 1 } : { opacity: 0, y: -8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={shouldReduce ? { opacity: 0 } : { opacity: 0, y: -8 }}
               transition={
@@ -741,179 +699,179 @@ function NavbarContent({ pathname }: NavbarContentProps) {
                   ? { duration: 0 }
                   : { duration: 0.18, ease: EXEC_EASE }
               }
-              className="relative z-20 max-h-[calc(100dvh-3.5rem)] overflow-y-auto border-t border-[var(--color-border)] bg-[var(--color-bg-surface)]/95 px-4 pt-2.5 pb-4 shadow-[var(--shadow-tray)] backdrop-blur-md md:hidden"
+              className="relative z-20 max-h-[calc(100dvh-3.5rem)] overflow-y-auto border-t border-[var(--color-border)] bg-[var(--color-bg-surface)]/95 px-4 pt-3 pb-4 shadow-[var(--shadow-tray)] backdrop-blur-md md:hidden"
             >
-            <div className="grid grid-cols-2 gap-1">
-              <Link
-                href="/"
-                onClick={handleNavigate}
-                className="block rounded-[var(--radius-md)] px-2.5 py-1.5 text-sm font-medium text-[var(--color-text-primary)] no-underline hover:bg-[var(--color-bg-muted)]"
+              <nav
+                aria-label="Mobile navigation"
+                className="flex flex-col gap-3"
               >
-                Home
-              </Link>
-              <Link
-                href="/pyqs"
-                onClick={handleNavigate}
-                className="block rounded-[var(--radius-md)] px-2.5 py-1.5 text-sm font-medium text-[var(--color-text-primary)] no-underline hover:bg-[var(--color-bg-muted)]"
-              >
-                PYQ Browser
-              </Link>
-              <Link
-                href="/resources"
-                onClick={handleNavigate}
-                className="block rounded-[var(--radius-md)] px-2.5 py-1.5 text-sm font-medium text-[var(--color-text-primary)] no-underline hover:bg-[var(--color-bg-muted)]"
-              >
-                Subject Notes
-              </Link>
-              <Link
-                href="/flashcards"
-                onClick={handleNavigate}
-                className="block rounded-[var(--radius-md)] px-2.5 py-1.5 text-sm font-medium text-[var(--color-text-primary)] no-underline hover:bg-[var(--color-bg-muted)]"
-              >
-                Flashcards
-              </Link>
-              <Link
-                href="/pinboard"
-                onClick={handleNavigate}
-                className="block rounded-[var(--radius-md)] px-2.5 py-1.5 text-sm font-medium text-[var(--color-text-primary)] no-underline hover:bg-[var(--color-bg-muted)]"
-              >
-                Pinboard
-              </Link>
-              <Link
-                href="/practice"
-                onClick={handleNavigate}
-                className="block rounded-[var(--radius-md)] px-2.5 py-1.5 text-sm font-medium text-[var(--color-text-primary)] no-underline hover:bg-[var(--color-bg-muted)]"
-              >
-                Practice Tests
-              </Link>
-              <Link
-                href="/progress"
-                onClick={handleNavigate}
-                className="block rounded-[var(--radius-md)] px-2.5 py-1.5 text-sm font-medium text-[var(--color-text-primary)] no-underline hover:bg-[var(--color-bg-muted)]"
-              >
-                Progress
-              </Link>
-            </div>
+                {NAV_CLUSTERS.map((cluster, index) => {
+                  const sectionBorderClass =
+                    index > 0
+                      ? "border-t border-[var(--color-border)] pt-2.5"
+                      : "";
 
-            <div className="mt-2.5 border-t border-[var(--color-border)] pt-2">
-              <div className="mb-1 flex items-center justify-between px-1">
-                <p className="m-0 text-[0.68rem] font-semibold tracking-wider text-[var(--color-text-muted)] uppercase">
-                  Streams
-                </p>
-                <Link
-                  href="/streams"
-                  onClick={handleNavigate}
-                  className="text-xs font-medium text-[var(--color-accent)] no-underline"
-                >
-                  View all →
-                </Link>
-              </div>
-              <div className="grid grid-cols-2 gap-1.5">
-                {STREAMS_TRAY_ITEMS.slice(0, 2).map((item) => (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={handleNavigate}
-                    className="flex items-center justify-between gap-1 rounded-[var(--radius-md)] bg-[var(--color-bg-base)] px-2.5 py-1.5 text-xs font-medium text-[var(--color-text-secondary)] no-underline hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]"
-                  >
-                    <span className="truncate">{item.title}</span>
-                    <span className="shrink-0 rounded bg-[var(--color-accent-light)] px-1.5 py-0.5 text-[0.65rem] font-semibold text-[var(--color-accent)]">
-                      {item.badge}
-                    </span>
-                  </Link>
-                ))}
-              </div>
-            </div>
+                  if (cluster.kind === "link") {
+                    const isPinboardActive = isNavRouteActive(
+                      pathname,
+                      cluster.matchPrefixes
+                    );
 
-            <div className="mt-2.5 border-t border-[var(--color-border)] pt-2">
-              <p className="mb-1 px-1 text-[0.68rem] font-semibold tracking-wider text-[var(--color-text-muted)] uppercase">
-                Academic Tools
-              </p>
-              <div className="grid grid-cols-2 gap-1.5">
-                {TOOLS_TRAY_ITEMS.map((item) => (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={handleNavigate}
-                    className="flex items-center justify-between gap-1 rounded-[var(--radius-md)] bg-[var(--color-bg-base)] px-2.5 py-1.5 text-xs font-medium text-[var(--color-text-secondary)] no-underline hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]"
-                  >
-                    <span className="truncate">{item.title}</span>
-                    <span className="shrink-0 rounded bg-[var(--color-accent-light)] px-1 py-0.5 text-[0.62rem] font-semibold text-[var(--color-accent)]">
-                      {item.badge}
-                    </span>
-                  </Link>
-                ))}
-              </div>
-            </div>
+                    return (
+                      <div key={cluster.key} className={sectionBorderClass}>
+                        <Link
+                          href={cluster.href}
+                          onClick={handleNavigate}
+                          aria-current={isPinboardActive ? "page" : undefined}
+                          className={`flex items-center justify-between rounded-[var(--radius-md)] px-2.5 py-2 text-sm font-medium no-underline transition-colors ${
+                            isPinboardActive
+                              ? "bg-[var(--color-accent-light)]/70 text-[var(--color-accent)]"
+                              : "text-[var(--color-text-primary)] hover:bg-[var(--color-bg-muted)]"
+                          }`}
+                        >
+                          <span className="flex items-center gap-2">
+                            <span
+                              aria-hidden="true"
+                              className={`h-1.5 w-1.5 rounded-full ${
+                                isPinboardActive
+                                  ? "bg-[var(--color-accent)]"
+                                  : "bg-[var(--color-border)]"
+                              }`}
+                            />
+                            <span>{cluster.label}</span>
+                          </span>
+                          <span
+                            aria-hidden="true"
+                            className="text-xs text-[var(--color-text-muted)]"
+                          >
+                            →
+                          </span>
+                        </Link>
+                      </div>
+                    );
+                  }
 
-            <div className="mt-3 flex flex-col gap-2 border-t border-[var(--color-border)] pt-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setMenuOpen(false);
-                  openShortcuts();
-                }}
-                className="inline-flex w-full cursor-pointer items-center justify-between rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-base)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text-secondary)] hover:border-[var(--color-accent)] hover:text-[var(--color-text-primary)]"
-              >
-                <span>Keyboard Shortcuts</span>
-                <kbd className="rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-1.5 py-0.5 font-mono text-[0.68rem]">
-                  ?
-                </kbd>
-              </button>
-
-              {userInfo ? (
-                <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-base)] p-2.5">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    {showAvatarImg && userInfo.avatarUrl ? (
-                      /* eslint-disable-next-line @next/next/no-img-element -- External OAuth provider avatar */
-                      <img
-                        src={userInfo.avatarUrl}
-                        alt={userInfo.displayName}
-                        referrerPolicy="no-referrer"
-                        onError={() => setFailedAvatarUrl(userInfo.avatarUrl)}
-                        className="h-8 w-8 shrink-0 rounded-full object-cover"
-                      />
-                    ) : (
-                      <span
-                        aria-hidden="true"
-                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--color-accent)] text-xs font-bold text-white"
-                      >
-                        {userInfo.initial}
-                      </span>
-                    )}
-                    <div className="min-w-0">
-                      <p className="m-0 truncate text-sm font-semibold text-[var(--color-text-primary)]">
-                        {userInfo.displayName}
+                  return (
+                    <div key={cluster.key} className={sectionBorderClass}>
+                      <p className="mt-0 mb-1.5 px-2.5 text-[0.68rem] font-semibold tracking-wider text-[var(--color-text-muted)] uppercase">
+                        {cluster.label}
                       </p>
-                      <p className="mt-0.5 mb-0 flex items-center gap-1.5 text-[0.7rem] font-medium text-emerald-700">
-                        <span
-                          aria-hidden="true"
-                          className="h-1.5 w-1.5 rounded-full bg-emerald-500"
-                        />
-                        Cloud Sync Active
-                      </p>
+                      <div className="flex flex-col gap-0.5">
+                        {cluster.items.map((item) => {
+                          const isItemActive = isNavRouteActive(
+                            pathname,
+                            item.matchPrefixes,
+                            item.exactMatch
+                          );
+
+                          return (
+                            <Link
+                              key={item.href}
+                              href={item.href}
+                              onClick={handleNavigate}
+                              aria-current={isItemActive ? "page" : undefined}
+                              className={`flex items-start gap-2 rounded-[var(--radius-md)] px-2.5 py-1.5 no-underline transition-colors ${
+                                isItemActive
+                                  ? "bg-[var(--color-accent-light)]/70"
+                                  : "hover:bg-[var(--color-bg-muted)]"
+                              }`}
+                            >
+                              <span
+                                aria-hidden="true"
+                                className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${
+                                  isItemActive
+                                    ? "bg-[var(--color-accent)]"
+                                    : "bg-[var(--color-border)]"
+                                }`}
+                              />
+                              <span className="min-w-0 flex-1">
+                                <span
+                                  className={`block text-[0.84rem] leading-snug font-medium ${
+                                    isItemActive
+                                      ? "text-[var(--color-accent)]"
+                                      : "text-[var(--color-text-primary)]"
+                                  }`}
+                                >
+                                  {item.label}
+                                </span>
+                                <span className="block text-xs leading-snug text-[var(--color-text-secondary)]">
+                                  {item.description}
+                                </span>
+                              </span>
+                            </Link>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
+                  );
+                })}
+              </nav>
 
-                  <button
-                    type="button"
-                    disabled={isSigningOut}
-                    onClick={handleSignOut}
-                    className="shrink-0 cursor-pointer rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
-                  >
-                    {isSigningOut ? "Signing out..." : "Sign out"}
-                  </button>
-                </div>
-              ) : (
+              <div className="mt-3 flex flex-col gap-2 border-t border-[var(--color-border)] pt-2.5">
                 <button
                   type="button"
-                  onClick={handleOpenSignInModal}
-                  className="inline-flex w-full cursor-pointer items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-accent)] bg-transparent px-4 py-2 text-sm font-semibold text-[var(--color-accent)] hover:bg-[var(--color-accent-light)]"
+                  onClick={handleOpenShortcuts}
+                  className="inline-flex w-full cursor-pointer items-center justify-between rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-base)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text-secondary)] hover:border-[var(--color-accent)] hover:text-[var(--color-text-primary)]"
                 >
-                  Sign in
+                  <span>Keyboard Shortcuts</span>
+                  <kbd className="rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-1.5 py-0.5 font-mono text-[0.68rem]">
+                    ?
+                  </kbd>
                 </button>
-              )}
-            </div>
+
+                {userInfo ? (
+                  <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-base)] p-2.5">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      {showAvatarImg && userInfo.avatarUrl ? (
+                        /* eslint-disable-next-line @next/next/no-img-element -- External OAuth provider avatar */
+                        <img
+                          src={userInfo.avatarUrl}
+                          alt={userInfo.displayName}
+                          referrerPolicy="no-referrer"
+                          onError={() => setFailedAvatarUrl(userInfo.avatarUrl)}
+                          className="h-8 w-8 shrink-0 rounded-full object-cover"
+                        />
+                      ) : (
+                        <span
+                          aria-hidden="true"
+                          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--color-accent)] text-xs font-bold text-white"
+                        >
+                          {userInfo.initial}
+                        </span>
+                      )}
+                      <div className="min-w-0">
+                        <p className="m-0 truncate text-sm font-semibold text-[var(--color-text-primary)]">
+                          {userInfo.displayName}
+                        </p>
+                        <p className="mt-0.5 mb-0 flex items-center gap-1.5 text-[0.7rem] font-medium text-emerald-700">
+                          <span
+                            aria-hidden="true"
+                            className="h-1.5 w-1.5 rounded-full bg-emerald-500"
+                          />
+                          Cloud Sync Active
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={isSigningOut}
+                      onClick={handleSignOut}
+                      className="shrink-0 cursor-pointer rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                    >
+                      {isSigningOut ? "Signing out..." : "Sign out"}
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleOpenSignInModal}
+                    className="inline-flex w-full cursor-pointer items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-accent)] bg-transparent px-4 py-2 text-sm font-semibold text-[var(--color-accent)] hover:bg-[var(--color-accent-light)]"
+                  >
+                    Sign in
+                  </button>
+                )}
+              </div>
             </motion.div>
           )}
         </AnimatePresence>
